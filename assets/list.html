@@ -28,6 +28,13 @@ td.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-si
 .running{background:#dcfce7;color:#166534}
 .stopped{background:#e5e7eb;color:#374151}
 .unresponsive{background:#fee2e2;color:#991b1b}
+.archived{background:#e0e7ff;color:#3730a3}
+.agent-entry .views{display:inline-flex;flex:0 0 auto;margin-left:auto;border:1px solid #d1d5db;border-radius:10px;overflow:hidden;background:#fff}
+.views button{font:inherit;font-size:13px;font-weight:600;min-height:32px;padding:4px 14px;border:0;border-right:1px solid #d1d5db;background:#fff;color:#374151;cursor:pointer}
+.views button:last-child{border-right:0}
+.views button[aria-pressed="true"]{background:#eff6ff;color:#1d4ed8}
+.views button:hover:not([aria-pressed="true"]){background:#f3f4f6}
+.views button:focus-visible{outline:2px solid #2563eb;outline-offset:-2px}
 .actions button{font:inherit;font-size:13px;padding:4px 11px;margin-right:6px;border:1px solid #d1d5db;border-radius:8px;background:#fff;cursor:pointer}
 .actions button:hover:not(:disabled){background:#f3f4f6}
 .actions button:disabled{opacity:.45;cursor:not-allowed}
@@ -96,7 +103,7 @@ header h1{font-size:20px}
 .lang select{min-height:40px;font-size:16px;padding:6px 8px}
 #summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .agent-entry a.for-agents,.agent-entry .custom-btn{min-height:44px;padding:8px 14px;font-size:15px}
-.agent-entry .hint{flex-basis:100%}
+.agent-entry .hint{flex:1 1 10em;min-width:8em}
 .agent-custom{max-width:none}
 .agent-custom-actions button{min-height:44px;font-size:15px}
 main{padding:8px 12px 28px}
@@ -105,6 +112,8 @@ main{padding:8px 12px 28px}
 footer{padding:0 14px 20px}
 .footer-about summary{cursor:pointer;color:#b0b6c0}
 .footer-about p{margin-top:6px;line-height:1.45}
+.agent-entry .views{width:auto;max-width:100%}
+.views button{min-height:44px;font-size:15px;padding:8px 14px}
 }
 </style>
 </head>
@@ -114,7 +123,7 @@ footer{padding:0 14px 20px}
 <h1 data-i18n="h.canvas_list">Canvas list</h1>
 <div class="lang"><label for="lang-select" data-i18n="l.lang">Language</label> <select id="lang-select"><option value="auto" data-i18n="l.langAuto">Auto (browser)</option><option value="zh">中文</option><option value="en">English</option></select></div>
 </div>
-<p class="agent-entry"><a class="for-agents" href="/agent" data-i18n="l.forAgents" data-i18n-title="l.forAgentsTitle" title="How an agent lists, starts and edits canvases on this server">For agents</a> <button type="button" id="agent-custom-open" class="custom-btn" data-i18n="l.agentCustom" data-i18n-title="l.agentCustomTitle" title="Markdown appended to /agent.md for every canvas on this list" aria-expanded="false" aria-controls="agent-custom">Additional instructions</button> <span class="hint" data-i18n="l.agentHint">Agents fetch /agent.md on this list</span></p>
+<div class="agent-entry"><a class="for-agents" href="/agent" data-i18n="l.forAgents" data-i18n-title="l.forAgentsTitle" title="How an agent lists, starts and edits canvases on this server">For agents</a> <button type="button" id="agent-custom-open" class="custom-btn" data-i18n="l.agentCustom" data-i18n-title="l.agentCustomTitle" title="Markdown appended to /agent.md for every canvas on this list" aria-expanded="false" aria-controls="agent-custom">Additional instructions</button> <span class="hint" data-i18n="l.agentHint">Agents fetch /agent.md on this list</span><div class="views" role="group" data-i18n-aria-label="l.viewLabel" aria-label="Which canvases to list"><button type="button" id="view-active" aria-pressed="true" data-i18n="l.viewActive">Canvases</button><button type="button" id="view-archived" aria-pressed="false" data-i18n="l.viewArchived">Archived</button></div></div>
 <div id="agent-custom" class="agent-custom" hidden>
 <label for="agent-custom-text" data-i18n="l.agentCustomHelp">One Markdown note for this whole list. It is appended to /agent.md in both languages, under Additional instructions. Leave it empty to remove it. At most 64 KiB.</label>
 <textarea id="agent-custom-text" rows="8"></textarea>
@@ -133,17 +142,17 @@ footer{padding:0 14px 20px}
 <div id="cards" class="cards" data-i18n-aria-label="l.tableLabel" aria-label="Canvases"><div class="empty" data-i18n="c.loading">Loading…</div></div>
 </main>
 <footer>
-<p class="footer-full" data-i18n="l.footer">Archiving only moves the canvas directory into trash/ inside the runtime directory; it can be restored. This page has no authentication: use it on trusted networks only.</p>
+<p class="footer-full" data-i18n="l.footer">Archiving only moves the canvas directory into trash/ inside the runtime directory. This page can show those canvases and restore them; content and history stay. This page has no authentication: use it on trusted networks only.</p>
 <details class="footer-about">
 <summary data-i18n="l.aboutSecurity">About security</summary>
-<p data-i18n="l.footer">Archiving only moves the canvas directory into trash/ inside the runtime directory; it can be restored. This page has no authentication: use it on trusted networks only.</p>
+<p data-i18n="l.footer">Archiving only moves the canvas directory into trash/ inside the runtime directory. This page can show those canvases and restore them; content and history stay. This page has no authentication: use it on trusted networks only.</p>
 </details>
 </footer>
 <script>
 (function(){
 'use strict';
 var rowsEl=document.getElementById('rows'),cardsEl=document.getElementById('cards'),summaryEl=document.getElementById('summary'),msgEl=document.getElementById('msg');
-var busy={},timer=null,STATUS={running:tr('l.st.running'),stopped:tr('l.st.stopped'),unresponsive:tr('l.st.unresponsive')};
+var busy={},timer=null,view='active',refreshGen=0,STATUS={running:tr('l.st.running'),stopped:tr('l.st.stopped'),unresponsive:tr('l.st.unresponsive'),archived:tr('l.st.archived')};
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
 function say(text,ok){msgEl.textContent=text||'';msgEl.className=ok?'ok':''}
 function canvasUrl(c){return location.protocol+'//'+location.hostname+':'+c.port+'/'}
@@ -151,6 +160,7 @@ function canvasUrl(c){return location.protocol+'//'+location.hostname+':'+c.port
 // (this page does not load that file): server display_id wins; otherwise '#' + digits unless the id is exactly 6 digits.
 function canvasLabel(c){if(c.display_id)return c.display_id;var id=String(c.id||'');return /^[1-9]\d*$/.test(id)&&id.length!==6?'#'+id:id}
 function canvasPath(c){return '/api/canvases/'+encodeURIComponent(c.id)}
+function busyKey(c){return c.archived&&c.trash?c.trash:c.id}
 function when(v){if(!v)return '';var d=new Date(v);return isNaN(d.getTime())?String(v):d.toLocaleString()}
 async function api(method,path,body){
   var opts={method:method,cache:'no-store'};
@@ -191,21 +201,32 @@ function menuVisible(){
   for(var i=0;i<menus.length;i++)if(!menus[i].hidden&&menus[i].getClientRects().length)return true;
   return false;
 }
+function nameNotes(c){
+  var sub=[];
+  if(c.archived&&c.archived_at)sub.push(tr('l.archivedWhen',{time:when(c.archived_at)}));
+  if(c.status_note)sub.push(c.status_note);if(c.project_path)sub.push(c.project_path);
+  return sub;
+}
 function renderRow(c){
-  var row=el('tr');row.dataset.id=c.id;
+  var row=el('tr');row.dataset.id=c.id;if(c.trash)row.dataset.trash=c.trash;
   row.append(el('td','mono',canvasLabel(c)));
   var nameTd=el('td','name');
-  if(c.status==='running'){
+  if(!c.archived&&c.status==='running'){
     var a=el('a','',c.name);a.href=canvasUrl(c);a.target='_blank';a.rel='noopener';nameTd.append(a);
   }else nameTd.append(el('span','plain',c.name));
-  var sub=[];if(c.status_note)sub.push(c.status_note);if(c.project_path)sub.push(c.project_path);
+  var sub=nameNotes(c);
   if(sub.length)nameTd.append(el('div','sub',sub.join(' · ')));
   row.append(nameTd);
   row.append(el('td','mono',String(c.port)));
   var st=el('td');st.append(el('span','badge '+c.status,STATUS[c.status]||c.status));row.append(st);
   row.append(el('td','sub',when(c.created_at)));
-  var act=el('td','actions'),isBusy=!!busy[c.id];
+  var act=el('td','actions'),isBusy=!!busy[busyKey(c)];
   act.append(previewControl(c,'mlink'));
+  if(c.archived){
+    act.append(button(tr('l.restore'),'',isBusy,tr('l.restoreTitle'),function(){restore(c)}));
+    row.append(act);
+    return row;
+  }
   if(!c.metadata_missing)act.append(renameButton(c,'',isBusy));
   if(c.status==='stopped'&&!c.metadata_missing)act.append(button(tr('l.start'),'',isBusy,tr('l.startTitle'),function(){start(c)}));
   if(c.status==='running'||(c.status==='unresponsive'&&!c.metadata_missing))act.append(stopButton(c,'',isBusy));
@@ -214,48 +235,71 @@ function renderRow(c){
   return row;
 }
 function renderCard(c){
-  var card=el('article','card');card.dataset.id=c.id;
+  var card=el('article','card');card.dataset.id=c.id;if(c.trash)card.dataset.trash=c.trash;
   var top=el('div','card-top'),title=el('div','card-title');
-  if(c.status==='running'){
+  if(!c.archived&&c.status==='running'){
     var link=el('a','',c.name);link.href=canvasUrl(c);link.target='_blank';link.rel='noopener';title.append(link);
   }else title.append(el('span','plain',c.name));
   top.append(title);
   top.append(el('span','badge '+c.status,STATUS[c.status]||c.status));
   card.append(top);
   card.append(el('p','meta',tr('l.cardMeta',{id:canvasLabel(c),port:String(c.port)})));
-  var notes=[];if(c.status_note)notes.push(c.status_note);if(c.project_path)notes.push(c.project_path);
+  var notes=nameNotes(c);
   if(notes.length)card.append(el('div','sub',notes.join(' · ')));
-  var isBusy=!!busy[c.id],actions=el('div','card-actions');
+  var isBusy=!!busy[busyKey(c)],actions=el('div','card-actions');
   actions.append(previewControl(c,'primary'));
   var menu=el('div','menu');
-  menu.id='menu-'+c.id;menu.hidden=true;menu.setAttribute('role','group');menu.setAttribute('aria-label',tr('l.actionsFor',{name:c.name}));
-  if(c.status==='running'){
-    var open=el('a','item',tr('l.open'));open.href=canvasUrl(c);open.target='_blank';open.rel='noopener';open.title=tr('l.openTitle');
-    menu.append(open);
+  menu.id='menu-'+(c.trash||c.id);menu.hidden=true;menu.setAttribute('role','group');menu.setAttribute('aria-label',tr('l.actionsFor',{name:c.name}));
+  if(c.archived){
+    menu.append(button(tr('l.restore'),'item',isBusy,tr('l.restoreTitle'),function(){restore(c)}));
+  }else{
+    if(c.status==='running'){
+      var open=el('a','item',tr('l.open'));open.href=canvasUrl(c);open.target='_blank';open.rel='noopener';open.title=tr('l.openTitle');
+      menu.append(open);
+    }
+    if(c.status==='stopped'&&!c.metadata_missing)menu.append(button(tr('l.start'),'item',isBusy,tr('l.startTitle'),function(){start(c)}));
+    if(c.status==='running'||(c.status==='unresponsive'&&!c.metadata_missing))menu.append(stopButton(c,'item',isBusy));
+    if(!c.metadata_missing)menu.append(renameButton(c,'item',isBusy));
+    menu.append(el('div','sep'));
+    menu.append(removeButton(c,'item danger',isBusy));
   }
-  if(c.status==='stopped'&&!c.metadata_missing)menu.append(button(tr('l.start'),'item',isBusy,tr('l.startTitle'),function(){start(c)}));
-  if(c.status==='running'||(c.status==='unresponsive'&&!c.metadata_missing))menu.append(stopButton(c,'item',isBusy));
-  if(!c.metadata_missing)menu.append(renameButton(c,'item',isBusy));
-  menu.append(el('div','sep'));
-  menu.append(removeButton(c,'item danger',isBusy));
   var more=button(tr('l.more'),'more-btn',false,tr('l.moreTitle'),function(){toggleMenu(more,menu)});
   more.setAttribute('aria-expanded','false');more.setAttribute('aria-controls',menu.id);more.setAttribute('aria-haspopup','true');
   actions.append(more);actions.append(menu);card.append(actions);
   return card;
 }
+function summaryText(list){
+  var time=new Date().toLocaleTimeString();
+  if(view==='archived')return tr('l.archivedSummary',{n:list.length,time:time});
+  return tr('l.summary',{n:list.length,time:time});
+}
+function emptyText(){
+  if(view==='archived')return tr('l.archivedEmpty');
+  return tr('l.empty');
+}
 function render(list){
   rowsEl.textContent='';cardsEl.textContent='';
-  summaryEl.textContent=tr('l.summary',{n:list.length,time:new Date().toLocaleTimeString()});
+  summaryEl.textContent=summaryText(list);
   if(!list.length){
-    var row=el('tr'),td=el('td','empty',tr('l.empty'));td.colSpan=6;row.append(td);rowsEl.append(row);
-    cardsEl.append(el('div','empty',tr('l.empty')));
+    var empty=emptyText();
+    var row=el('tr'),td=el('td','empty',empty);td.colSpan=6;row.append(td);rowsEl.append(row);
+    cardsEl.append(el('div','empty',empty));
     return;
   }
   list.forEach(function(c){rowsEl.append(renderRow(c));cardsEl.append(renderCard(c))});
 }
+function setViewPressed(){
+  document.getElementById('view-active').setAttribute('aria-pressed',view==='active'?'true':'false');
+  document.getElementById('view-archived').setAttribute('aria-pressed',view==='archived'?'true':'false');
+}
+function showView(next){
+  if(view===next)return;
+  view=next;closeMenus();setViewPressed();refresh();
+}
 async function refresh(){
-  try{var data=await api('GET','/api/canvases');render(data.canvases)}
-  catch(e){summaryEl.textContent=tr('l.readFail',{msg:e.message})}
+  var gen=++refreshGen,path=view==='archived'?'/api/canvases?archived=1':'/api/canvases';
+  try{var data=await api('GET',path);if(gen!==refreshGen)return;render(data.canvases)}
+  catch(e){if(gen!==refreshGen)return;summaryEl.textContent=tr('l.readFail',{msg:e.message})}
 }
 async function act(c,method,path,doing,done){
   if(busy[c.id])return;busy[c.id]=true;say(doing+' '+c.name+'…',true);await refresh();
@@ -292,6 +336,22 @@ async function remove(c){
   if(!window.confirm(text))return;
   await act(c,'DELETE',canvasPath(c),tr('l.removing'),function(r){return tr('l.removed',{name:c.name,trash:r.trash||'trash/'})});
 }
+async function restore(c){
+  var text=tr('l.restorePrompt',{name:c.name,id:canvasLabel(c),port:c.port});
+  if(!window.confirm(text))return;
+  var key=busyKey(c);
+  if(busy[key])return;
+  busy[key]=true;say(tr('l.restoring')+' '+c.name+'…',true);await refresh();
+  try{
+    var payload=c.trash?{trash:c.trash}:{};
+    var r=await api('POST',canvasPath(c)+'/restore',payload);
+    say(r&&r.port_changed?tr('l.restoredPort',{name:c.name,port:r.port}):tr('l.restored',{name:c.name}),true);
+    view='active';setViewPressed();
+  }catch(e){say(e.message,false)}
+  finally{busy[key]=false;await refresh()}
+}
+document.getElementById('view-active').addEventListener('click',function(){showView('active')});
+document.getElementById('view-archived').addEventListener('click',function(){showView('archived')});
 document.addEventListener('click',function(ev){
   if(ev.target.closest&&ev.target.closest('.more-btn'))return;
   closeMenus();
