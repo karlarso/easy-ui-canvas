@@ -52,6 +52,11 @@ class ListLayoutMarkupTest(unittest.TestCase):
         self.assertIn("tr('l.restore'", HTML)
         self.assertIn("'/restore'", HTML)
         self.assertLess(HTML.index('class="views"'), HTML.index('<main'))
+        entry = HTML.split('class="agent-entry"', 1)[1].split('id="agent-custom"', 1)[0]
+        self.assertIn('class="views"', entry)
+        self.assertIn('id="view-archived"', entry)
+        self.assertIn('margin-left:auto', compact)
+        self.assertNotIn('.views{display:flex;width:100%}', compact)
         card = HTML.split('function renderCard', 1)[1].split('function render', 1)[0]
         self.assertLess(card.index("previewControl(c,'primary')"), card.index("tr('l.restore'"))
         self.assertIn("button(tr('l.restore'),'item'", card)

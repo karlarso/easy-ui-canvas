@@ -75,6 +75,13 @@ class ListLayoutBrowser(ServerTest):
         page = self.open_list(1100, 800)
         self.assertEqual(page.evaluate('() => getComputedStyle(document.querySelector("#table")).display'), 'table')
         self.assertEqual(page.evaluate('() => getComputedStyle(document.querySelector("#cards")).display'), 'none')
+        self.assertTrue(page.evaluate('''() => {
+          const hint = document.querySelector('.agent-entry .hint').getBoundingClientRect();
+          const views = document.querySelector('.views').getBoundingClientRect();
+          const entry = document.querySelector('.agent-entry').getBoundingClientRect();
+          const sameRow = Math.abs((views.top + views.height / 2) - (hint.top + hint.height / 2)) < 12;
+          return sameRow && views.left >= hint.right - 1 && views.right <= entry.right + 1;
+        }'''), 'Canvases / Archived should sit on the right of the For agents row')
         self.assertEqual(page.evaluate('() => getComputedStyle(document.querySelector(".head-bar")).flexDirection'), 'row')
         self.assertNotEqual(page.evaluate('() => getComputedStyle(document.querySelector("#table th:nth-child(5)")).display'), 'none')
         self.assertGreater(page.locator('#rows .actions button, #rows .actions .mlink').count(), 0)
@@ -87,6 +94,13 @@ class ListLayoutBrowser(ServerTest):
 
         page.set_viewport_size({'width': 390, 'height': 844})
         page.wait_for_selector('.card')
+        self.assertTrue(page.evaluate('''() => {
+          const views = document.querySelector('.views').getBoundingClientRect();
+          const entry = document.querySelector('.agent-entry').getBoundingClientRect();
+          const summary = document.querySelector('#summary').getBoundingClientRect();
+          const inside = views.top >= entry.top - 1 && views.bottom <= entry.bottom + 1;
+          return inside && views.height >= 44 && summary.top - entry.bottom < 28;
+        }'''), 'the switch should wrap inside the For agents row, not add a blank row')
         self.assertEqual(page.evaluate('() => getComputedStyle(document.querySelector("#table")).display'), 'none')
         self.assertEqual(page.evaluate('() => getComputedStyle(document.querySelector("#cards")).display'), 'flex')
         self.assertEqual(page.evaluate('() => getComputedStyle(document.querySelector(".head-bar")).flexDirection'), 'column')
@@ -164,6 +178,13 @@ class ListLayoutBrowser(ServerTest):
         page.set_viewport_size({'width': 320, 'height': 700})
         self.assert_no_overflow(page)
         self.assert_header_clear(page)
+        self.assertTrue(page.evaluate('''() => {
+          const views = document.querySelector('.views').getBoundingClientRect();
+          const entry = document.querySelector('.agent-entry').getBoundingClientRect();
+          const summary = document.querySelector('#summary').getBoundingClientRect();
+          const inside = views.top >= entry.top - 1 && views.bottom <= entry.bottom + 1;
+          return inside && views.height >= 44 && summary.top - entry.bottom < 28;
+        }'''), 'the switch should stay in the For agents row at 320px')
         self.assertGreaterEqual(page.locator('.card .primary').first.bounding_box()['height'], 44)
         self.assertEqual(page.errors, [])
 

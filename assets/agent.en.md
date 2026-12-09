@@ -77,7 +77,7 @@ Canvas healthz: `{"service":"ui-canvas","id","display_id","name","port","pid","l
 
 `/m/` is the read-only phone preview (390 CSS px, scaled down on a narrow screen). `/m` redirects to `/m/`. Each load and refresh opens the browse entry: `?start=<frame id>` when that frame exists, otherwise `project.json` `flow_start`, otherwise the first frame. A refresh does not restore the previous screen, and a frame hash is removed. The in-canvas Flow view is different: a refresh there stays on the hashed frame. Any POST, PUT, PATCH or DELETE under `/m` returns 405. A phone cannot open a loopback address. If every advertised URL is local-only, say the preview works on this machine only. Never call `127.0.0.1` or `0.0.0.0` a LAN address.
 
-The list page uses this same host rule. On a narrow list (700px and below) the large control is Mobile preview (`/m/` while running). Open, Start, Stop, Rename and Archive are under More. Archived in the page header switches to the archived list and does not replace that large control. On an archived card the large control stays Mobile preview (disabled, because the canvas is not running) and Restore is under More.
+The list page uses this same host rule. On a narrow list (700px and below) the large control is Mobile preview (`/m/` while running). Open, Start, Stop, Rename and Archive are under More. Canvases / Archived sits on the right of the same row as For agents. It does not take a row of its own; on a narrow screen it wraps with that row. It does not replace that large control. On an archived card the large control stays Mobile preview (disabled, because the canvas is not running) and Restore is under More.
 
 ## Start, stop, rename, remove, restore
 
