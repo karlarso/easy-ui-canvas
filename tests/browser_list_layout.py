@@ -280,6 +280,85 @@ class ListLayoutBrowser(ServerTest):
         self.assertIn('64 KiB', page.locator('#agent-custom-meta').inner_text())
         self.assertEqual(page.errors, [])
 
+    def test_archived_view_and_restore(self):
+        paused_id = self.paused['id']
+
+        def put_back():
+            try:
+                live = json.loads(self.cli('list'))['canvases']
+            except Exception:
+                return
+            if any(item['id'] == paused_id for item in live):
+                return
+            self.cli('restore', '--canvas', paused_id, check=False)
+
+        self.addCleanup(put_back)
+        listed = json.loads(self.cli('list'))['canvases']
+        paused = next(item for item in listed if item['id'] == paused_id)
+        root = Path(paused['path'])
+        project_before = (root / 'project.json').read_bytes()
+        frame = next((root / 'frames').glob('*.html'))
+        frame_before = frame.read_bytes()
+        frame_name = frame.name
+
+        page = self.open_list(1100, 800)
+        running = page.locator('#rows tr', has_text='Smoke')
+        self.assertGreater(running.locator('a.mlink', has_text='Mobile preview').count(), 0)
+        row = page.locator('#rows tr', has_text='Paused')
+        page.once('dialog', lambda dialog: dialog.accept())
+        row.locator('button.danger').click()
+        page.wait_for_function('''(id) => ![...document.querySelectorAll('#rows tr[data-id]')].some(node => node.dataset.id === id)''', arg=paused_id)
+        self.assertEqual(page.locator('#view-active').get_attribute('aria-pressed'), 'true')
+        page.locator('#view-archived').click()
+        page.wait_for_function('''(id) => {
+          const row = [...document.querySelectorAll('#rows tr[data-id]')].find(node => node.dataset.id === id);
+          return row && [...row.querySelectorAll('button')].some(button => button.textContent.trim() === 'Restore');
+        }''', arg=paused_id)
+        self.assertEqual(page.locator('#view-archived').get_attribute('aria-pressed'), 'true')
+        archived_row = page.locator('#rows tr', has_text='Paused')
+        self.assertEqual(archived_row.locator('button', has_text='Restore').count(), 1)
+        self.assertEqual(archived_row.locator('a.mlink', has_text='Mobile preview').count(), 0)
+
+        page.set_viewport_size({'width': 390, 'height': 844})
+        page.wait_for_selector('.card')
+        card = page.locator('.card', has_text='Paused')
+        self.assertEqual(card.locator('a.primary').count(), 0)
+        self.assertEqual(card.locator('.primary').inner_text().strip(), 'Mobile preview')
+        self.assertEqual(card.locator('.primary').get_attribute('aria-disabled'), 'true')
+        self.assertGreaterEqual(card.locator('.primary').bounding_box()['height'], 44)
+        self.assertEqual(card.locator('.primary', has_text='Restore').count(), 0)
+        self.assertEqual(card.locator('.menu button', has_text='Start').count(), 0)
+        self.assertEqual(card.locator('.menu button', has_text='Archive').count(), 0)
+        self.assertEqual(card.locator('.menu button', has_text='Restore').count(), 1)
+        self.assert_no_overflow(page)
+        card.locator('.more-btn').click()
+        self.assertGreaterEqual(card.locator('.menu button', has_text='Restore').bounding_box()['height'], 44)
+        page.once('dialog', lambda dialog: dialog.accept())
+        card.locator('.menu button', has_text='Restore').click()
+        page.wait_for_function('''(id) => {
+          const active = document.getElementById('view-active').getAttribute('aria-pressed') === 'true';
+          const card = [...document.querySelectorAll('.card')].find(node => node.dataset.id === id);
+          return active && card && card.querySelector('.badge').textContent.trim() === 'Stopped';
+        }''', arg=paused_id, timeout=20000)
+        smoke = page.locator('.card', has_text='Smoke')
+        self.assertEqual(smoke.locator('a.primary').inner_text().strip(), 'Mobile preview')
+        self.assertTrue(smoke.locator('a.primary').get_attribute('href').endswith('/m/'))
+        paused_card = page.locator('.card', has_text='Paused')
+        paused_card.locator('.more-btn').click()
+        self.assertEqual(paused_card.locator('.menu button', has_text='Start').count(), 1)
+        self.assertEqual(paused_card.locator('.menu button.danger').count(), 1)
+        self.assertEqual(page.errors, [])
+
+        restored = json.loads(self.cli('list'))['canvases']
+        again = next(item for item in restored if item['id'] == paused_id)
+        restored_root = Path(again['path'])
+        self.assertEqual((restored_root / 'project.json').read_bytes(), project_before)
+        self.assertEqual((restored_root / 'frames' / frame_name).read_bytes(), frame_before)
+        self.assertEqual(again['status'], 'stopped')
+        archived = json.loads(self.cli('list', '--archived'))
+        self.assertTrue(archived.get('archived'))
+        self.assertFalse(any(item['id'] == paused_id for item in archived['canvases']))
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2, defaultTest='ListLayoutBrowser')

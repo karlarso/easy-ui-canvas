@@ -53,6 +53,13 @@ GET <origin>/api/canvases
 - 按 `created_at` 从新到旧。读不出时间的排在最后。
 - `GET <origin>/api/canvases/<id>` 额外带 `stats`：`comments_active`、`comments_total`、`snapshots`、`size_bytes`。
 - 一个目录一块画布：`canvases/<port>-<id>/`。移除之后编号不会再用。不要改目录名把旧 id 变成数字。`project.json` 里的 `id` 是项目 id，不是画布 id。复制画布时不要改它。
+- 已归档的画布不在上面这个列表里。它们在 `<runtime>/trash/<时间>-<端口>-<编号>/`（目录内容就是原来的画布，没有另存一份）。查看：
+
+```text
+GET <origin>/api/canvases?archived=1
+```
+
+每项多 `archived: true`、`trash`（trash 目录名，不是绝对路径）、`archived_at`，`status` 为 `archived`，`port` 和 `dir` 是归档前的端口和目录名。按归档时间从新到旧。`GET <origin>/api/canvases/<id>?archived=1` 同样带 `stats`。同一个编号有多份时，加上 `&trash=<目录名>`，否则 409。默认的 `GET /api/canvases` 不包含这些项，也不带顶层的 `archived`。
 
 ## 打开画布
 
@@ -70,9 +77,9 @@ GET <origin>/api/canvases
 
 `/m/` 是只读手机预览（宽 390 CSS 像素，窄屏会缩小）。`/m` 会重定向到 `/m/`。每次打开和刷新都从浏览入口开始：`?start=<帧 id>` 且该帧存在，否则用 `project.json` 的 `flow_start`，否则第一帧。刷新不会回到刷新前那一屏，地址栏里的帧哈希也会被去掉。画布里的流程视图不同：那里刷新仍停在哈希对应的那一帧。`/m` 下的 POST、PUT、PATCH、DELETE 都返回 405。手机打不开回环地址。如果给出的 URL 全都是仅本机，就说明预览只在这台机器上可用。不要把 `127.0.0.1` 或 `0.0.0.0` 说成局域网地址。
 
-列表页用同一套主机规则。窄屏（不超过 700px）上，大按钮是「手机预览」（运行中打开 `/m/`）。打开、启动、停止、改名、归档都在「更多」里。
+列表页用同一套主机规则。窄屏（不超过 700px）上，大按钮是「手机预览」（运行中打开 `/m/`）。打开、启动、停止、改名、归档都在「更多」里。页眉的「已归档」切换到归档列表，不替代卡片上的大按钮。已归档卡片的大按钮仍是不可点的「手机预览」（画布没在运行），「恢复」在「更多」里。
 
-## 启动、停止、改名、移除
+## 启动、停止、改名、移除、恢复
 
 写请求可以不带 `Origin`（curl），或者 `Origin` 的主机必须等于 `Host`。跨站 `Origin` 返回 403。如果带了 `Sec-Fetch-Site`，只能是 `same-origin` 或 `none`。正文是 JSON。
 
@@ -80,6 +87,7 @@ GET <origin>/api/canvases
 POST <origin>/api/canvases/<id>/start
 POST <origin>/api/canvases/<id>/stop
 POST <origin>/api/canvases/<id>/rename     {"name":"<显示名称>"}
+POST <origin>/api/canvases/<id>/restore    {"trash":"<trash 目录名>"}
 DELETE <origin>/api/canvases/<id>
 ```
 
@@ -87,16 +95,21 @@ DELETE <origin>/api/canvases/<id>
 - **stop** 停止 serve 进程。监听者不是这块画布的 `canvas.py serve` 时会拒绝。没有进程在听时 `already_stopped` 为 true。
 - **rename** 只改显示名称。名称会去掉首尾空白，不能为空，最长 100 个字符。一次请求同时写入 `canvas.json` 的 `name` 和 `project.json` 的 `name`。目录、端口、画布 id、项目 id、版本号都不变，也不写快照。画布页上的同一次写入是 `POST <canvas-origin>/api/rename`，正文 `{"name":"..."}`。不要只改这两个文件里的一个。
 - **remove** 把目录移到 `<runtime>/trash/<时间>-<目录名>/`（列表页按钮标为「归档」）。不会直接删除。运行中会拒绝：先停止。编号不会再发给新画布。移除前要向使用者确认。列表页会要求确认，你也必须确认。
+- **restore** 把那份 trash 目录移回 `canvases/<端口>-<编号>/`。评论、快照和页面还是同一个目录，不是复制。恢复后是停止状态，不会自己启动。原端口空闲就沿用，否则换一个空端口，`port_changed` 为 true，用返回的 `port`。返回的 `dir` 是绝对路径（和 start 一样）。`trash` 是归档列表里的目录名。已经有同编号的活画布时返回 409，不会覆盖。同一个编号有多份归档时，正文必须带 `trash`，否则 409。没有正文时，仅当只有一份才恢复。恢复前要向使用者确认。列表页会要求确认，你也必须确认。
 
 命令行（加上 `--runtime-dir`、`--list-port`，start 还要 `--bind`）：
 
 ```bash
 python3 "<runtime>/app/scripts/canvas.py" list --runtime-dir "<runtime>" --list-port <port>
+python3 "<runtime>/app/scripts/canvas.py" list --archived --runtime-dir "<runtime>" --list-port <port>
 python3 "<runtime>/app/scripts/canvas.py" start --canvas 1 --runtime-dir "<runtime>" --list-port <port> --bind "<bind>"
 python3 "<runtime>/app/scripts/canvas.py" stop --canvas 1 --runtime-dir "<runtime>" --list-port <port>
 python3 "<runtime>/app/scripts/canvas.py" rename --canvas 1 --name '新名称' --runtime-dir "<runtime>" --list-port <port>
 python3 "<runtime>/app/scripts/canvas.py" remove --canvas 1 --yes --runtime-dir "<runtime>" --list-port <port>
+python3 "<runtime>/app/scripts/canvas.py" restore --canvas 1 --runtime-dir "<runtime>" --list-port <port>
 ```
+
+多份归档时，`restore` 加上 `--trash <目录名>`。`--bind` 只在需要按列表的绑定地址判断端口是否空闲时才加，值从 healthz 复制。
 
 把 `display_id` 和 `urls` 里的每个地址交给使用者。说明怎么停（`stop --canvas 1` 或列表页）。
 
