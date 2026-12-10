@@ -16,9 +16,10 @@ Fixed runtime directory (~/ui-canvas-runtime or $UI_CANVAS_RUNTIME):
 A single list service (default port 4042) scans canvases/ and shows their status.
 `remove` moves a canvas into trash/ (it is not deleted). `list --archived` and the
 list page show those directories; `restore` moves one back into canvases/.
-The list serves an agent guide at /agent (HTML) and /agent.md (plain Markdown).
-A non-empty AGENT.custom.md is appended to both languages under "## Additional instructions".
-Its /healthz advertises id_schemes. A list that does not is still the pre-numbering
+The list and each canvas serve the same agent guide at /agent (HTML) and /agent.md
+(plain Markdown). A non-empty AGENT.custom.md in the runtime root is appended to both
+languages under "## Additional instructions". A canvas does not write that file.
+The list's /healthz advertises id_schemes. A list that does not is still the pre-numbering
 process: ensure-list (and new, before it allocates) restarts it once.
 Servers listen on 127.0.0.1 only unless --bind/--host or $UI_CANVAS_BIND says otherwise (there is no authentication).
 """
@@ -908,6 +909,48 @@ class RequestMixin:
         if hasattr(self, 'lang_changed'):
             self.lang_changed()
         return self.reply_json(200, lang_state(self.lang_runtime(), self.headers.get('Accept-Language')))
+    def agent_doc_lang(self):
+        """Language for /agent and /agent.md. ?lang=zh|en wins; otherwise the request language."""
+        want = (parse_qs(urlparse(self.path).query).get('lang') or [''])[0].strip().lower()
+        if want in LANGS:
+            return want, True
+        return current_lang(), False
+    def agent_markdown(self):
+        lang, forced = self.agent_doc_lang()
+        path = BUNDLE / 'assets' / ('agent.%s.md' % lang)
+        if not path.is_file():
+            path = BUNDLE / 'assets' / 'agent.en.md'
+            lang, forced = 'en', forced
+        if not path.is_file():
+            return None, lang, forced
+        text = path.read_text(encoding='utf-8')
+        status, custom = read_agent_custom(self.lang_runtime())
+        if status == 'ok':
+            text = compose_agent_markdown(text, custom)
+        return text, lang, forced
+    def send_agent_md(self):
+        """GET /agent.md: the agent guide as plain Markdown. Same text on the list and on a canvas."""
+        text, lang, _forced = self.agent_markdown()
+        if text is None:
+            return self.send_error(404)
+        self.send_body(200, text.encode('utf-8'), 'text/markdown; charset=utf-8',
+                       ('Cache-Control', 'no-store'), ('Content-Language', lang),
+                       ('X-Content-Type-Options', 'nosniff'))
+    def send_agent_page(self):
+        """GET /agent: the same guide in a simple page. The raw file stays at /agent.md."""
+        text, lang, forced = self.agent_markdown()
+        template = BUNDLE / 'assets' / 'agent.html'
+        if text is None or not template.is_file():
+            return self.send_error(404)
+        page = template.read_text(encoding='utf-8')
+        raw = '/agent.md' + ('?lang=%s' % lang if forced else '')
+        page = page.replace('href="/agent.md"', 'href="%s"' % raw)
+        page = page.replace('<!--AGENT-MD-->', escape(text), 1)
+        if lang == 'zh':
+            page = page.replace('<html lang="en">', '<html lang="zh-CN">', 1)
+        page = inject_i18n(page, self.lang_runtime())
+        self.send_body(200, page.encode('utf-8'), 'text/html; charset=utf-8',
+                       ('Cache-Control', 'no-store'), ('Content-Language', lang))
 
 # ---------------------------------------------------------------------------
 # Runtime layout, configuration
@@ -948,8 +991,9 @@ EXIT_PORT_IN_USE = 98
 LAUNCH_LABEL = 'com.easy-ui-canvas.list'
 APP_FILES = ('scripts/canvas.py', 'scripts/export_ui.py', 'scripts/export-ui.cjs', 'scripts/ui-canvas-list.plist.template')
 APP_DIRS = ('assets', 'examples')
-# List-wide notes appended to /agent and /agent.md. One file, both languages, fixed name in the
-# runtime root (never a caller-supplied path). app/ sync and ensure-list do not touch it.
+# List-wide notes appended to /agent and /agent.md on the list and on each canvas.
+# One file, both languages, fixed name in the runtime root (never a caller-supplied path).
+# app/ sync and ensure-list do not touch it. A canvas reads it and does not write it.
 AGENT_CUSTOM_NAME = 'AGENT.custom.md'
 AGENT_CUSTOM_LIMIT = 64 * 1024  # 64 KiB of UTF-8
 AGENT_CUSTOM_HEADING = '## Additional instructions'
@@ -2556,6 +2600,11 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
         if path == '/healthz':
             # Answered before manifest(): a broken project.json must not hide a live process.
             return self.response(200, self.healthz())
+        if path in ('/agent', '/agent/'):
+            # Same guide as the list, including <runtime>/AGENT.custom.md. Not a second copy.
+            return self.send_agent_page()
+        if path == '/agent.md':
+            return self.send_agent_md()
         if path == '/api/preview-hosts':
             # Fresh on each click. Concrete addresses only; wildcards stay in `listeners`.
             return self.response(200, preview_hosts_payload(self.ctx.get('listeners') or [], self.ctx.get('port')))
@@ -3144,48 +3193,6 @@ class ListHandler(RequestMixin, SimpleHTTPRequestHandler):
             return self.send_error(404)
         data = inject_i18n(target.read_text(encoding='utf-8'), self.ctx['runtime']).encode('utf-8')
         self.send_body(200, data, 'text/html; charset=utf-8', ('Cache-Control', 'no-store'))
-    def agent_doc_lang(self):
-        """Language for /agent and /agent.md. ?lang=zh|en wins; otherwise the request language."""
-        want = (parse_qs(urlparse(self.path).query).get('lang') or [''])[0].strip().lower()
-        if want in LANGS:
-            return want, True
-        return current_lang(), False
-    def agent_markdown(self):
-        lang, forced = self.agent_doc_lang()
-        path = BUNDLE / 'assets' / ('agent.%s.md' % lang)
-        if not path.is_file():
-            path = BUNDLE / 'assets' / 'agent.en.md'
-            lang, forced = 'en', forced
-        if not path.is_file():
-            return None, lang, forced
-        text = path.read_text(encoding='utf-8')
-        status, custom = read_agent_custom(self.ctx['runtime'])
-        if status == 'ok':
-            text = compose_agent_markdown(text, custom)
-        return text, lang, forced
-    def send_agent_md(self):
-        """GET /agent.md: the agent guide as plain Markdown. Fixed path, relative to this list."""
-        text, lang, _forced = self.agent_markdown()
-        if text is None:
-            return self.send_error(404)
-        self.send_body(200, text.encode('utf-8'), 'text/markdown; charset=utf-8',
-                       ('Cache-Control', 'no-store'), ('Content-Language', lang),
-                       ('X-Content-Type-Options', 'nosniff'))
-    def send_agent_page(self):
-        """GET /agent: the same guide in a simple page. The raw file stays at /agent.md."""
-        text, lang, forced = self.agent_markdown()
-        template = BUNDLE / 'assets' / 'agent.html'
-        if text is None or not template.is_file():
-            return self.send_error(404)
-        page = template.read_text(encoding='utf-8')
-        raw = '/agent.md' + ('?lang=%s' % lang if forced else '')
-        page = page.replace('href="/agent.md"', 'href="%s"' % raw)
-        page = page.replace('<!--AGENT-MD-->', escape(text), 1)
-        if lang == 'zh':
-            page = page.replace('<html lang="en">', '<html lang="zh-CN">', 1)
-        page = inject_i18n(page, self.ctx['runtime'])
-        self.send_body(200, page.encode('utf-8'), 'text/html; charset=utf-8',
-                       ('Cache-Control', 'no-store'), ('Content-Language', lang))
     def agent_custom_get(self):
         """GET /api/agent-custom: the list-wide note, or an empty string when there is nothing to append."""
         status, text = read_agent_custom(self.ctx['runtime'])
