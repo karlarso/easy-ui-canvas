@@ -1,12 +1,14 @@
 # Easy UI Canvas — agent guide
 
-You are reading the guide served by this list. Follow it for everyday use. Do not install a skill, do not clone the repository, and do not redeploy. Do not change the bind address, autostart, ports, or the runtime directory. Do not stop or remove a canvas unless the user asks.
+You are reading this guide. Follow it for everyday use. Do not install a skill, do not clone the repository, and do not redeploy. Do not change the bind address, autostart, ports, or the runtime directory. Do not stop or remove a canvas unless the user asks.
 
-Humans open the same text at `/agent` on this list. This file is `/agent.md`. Both exist only on the **list** origin. A canvas port answers 404 for these paths.
+Read `/healthz` on this address first. When `service` is `ui-canvas`, this is a specific canvas: the list is on the same host, and its port is `list_port` from that response. When `service` is `ui-canvas-list`, this address is the list.
+
+Humans open the same text at `/agent`. This file is `/agent.md`. Both paths are on the list and on a canvas port, and the text is the same.
 
 ## Paths are relative to this list
 
-`<origin>` is the scheme, host and port of the list you fetched, with no path. If the user opened `http://100.x.y.z:4042/`, then `<origin>` is `http://100.x.y.z:4042`. Keep that host. A list started with `--bind auto` (typical for a LaunchAgent or systemd unit) is the same list on Tailscale, on the LAN, and on loopback. Do not rewrite the host to `127.0.0.1` unless that is the host the user gave you. From the machine itself, `http://127.0.0.1:<list-port>` also works, because loopback is always bound.
+`<origin>` is the list's scheme, host and port, with no path. On a list (`service` is `ui-canvas-list`) that is this address. On a canvas (`service` is `ui-canvas`) keep this host and use `list_port` from `/healthz`. If the user opened `http://100.x.y.z:4042/`, then `<origin>` is `http://100.x.y.z:4042`. Keep that host. A list started with `--bind auto` (typical for a LaunchAgent or systemd unit) is the same list on Tailscale, on the LAN, and on loopback. Do not rewrite the host to `127.0.0.1` unless that is the host the user gave you. From the machine itself, `http://127.0.0.1:<list-port>` also works, because loopback is always bound.
 
 Build a canvas URL from the **same scheme and host** as `<origin>`, and the canvas `port` from the list API. Do not use `0.0.0.0` as a host. `0.0.0.0` is a bind, not an address you can open.
 

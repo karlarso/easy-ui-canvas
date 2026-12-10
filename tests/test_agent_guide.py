@@ -61,6 +61,24 @@ class AgentGuideTest(unittest.TestCase):
             self.assertIn(marker, EN, marker)
             self.assertIn(marker, ZH, marker)
 
+    def test_opening_tells_list_from_canvas_by_healthz(self):
+        """The guide starts by reading /healthz, on the list and on a canvas port."""
+        for text, canvas_line, list_line in (
+            (EN, 'When `service` is `ui-canvas`, this is a specific canvas',
+             'When `service` is `ui-canvas-list`, this address is the list.'),
+            (ZH, '`service` \u662f `ui-canvas` \u65f6\uff0c\u8fd9\u662f\u5177\u4f53\u753b\u5e03',
+             '`service` \u662f `ui-canvas-list` \u65f6\uff0c\u8fd9\u4e2a\u5730\u5740\u5c31\u662f\u5217\u8868\u3002'),
+        ):
+            opening = text.split('\n## ', 1)[0]
+            self.assertIn('/healthz', opening)
+            self.assertIn('list_port', opening)
+            self.assertIn(canvas_line, opening)
+            self.assertIn(list_line, opening)
+        self.assertNotIn('only on the **list**', EN)
+        self.assertNotIn('answers 404', EN)
+        self.assertNotIn('\u53ea\u5728**\u5217\u8868**', ZH)
+        self.assertNotIn('\u8fd4\u56de 404', ZH)
+
     def test_list_page_links_to_the_guide(self):
         self.assertIn('href="/agent"', LIST)
         self.assertIn('data-i18n="l.forAgents"', LIST)

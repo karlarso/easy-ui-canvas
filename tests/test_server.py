@@ -313,6 +313,10 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(headers.get('Cache-Control'), 'no-store')
         self.assertIn('POST <origin>/api/canvases/<id>/rename', body)
         self.assertIn('other_revisions', body)
+        self.assertIn('Read `/healthz` on this address first.', body)
+        self.assertIn('When `service` is `ui-canvas`, this is a specific canvas', body)
+        self.assertIn('When `service` is `ui-canvas-list`, this address is the list.', body)
+        self.assertIn('list_port', body)
         self.assertNotRegex(body, r'[\u4e00-\u9fff]')
         status, html_page = http(self.list_url + '/agent')
         self.assertEqual(status, 200)
@@ -320,7 +324,9 @@ class ServerTest(unittest.TestCase):
         self.assertIn('href="/agent.md"', html_page)
         self.assertIn('POST &lt;origin&gt;/api/canvases/&lt;id&gt;/rename', html_page)
         self.assertNotIn('<!--AGENT-MD-->', html_page)
-        self.assertEqual(http(self.canvas_url + '/agent.md')[0], 404)
+        self.assertEqual(http(self.canvas_url + '/agent.md'), (200, body))
+        self.assertEqual(http(self.canvas_url + '/agent')[0], 200)
+        self.assertEqual(http(self.canvas_url + '/agent')[1], html_page)
         self.set_lang('zh')
         try:
             status, zh = http(self.list_url + '/agent.md')
@@ -339,6 +345,11 @@ class ServerTest(unittest.TestCase):
             status, ignored = http(self.list_url + '/agent.md?lang=nope')
             self.assertEqual(status, 200)
             self.assertRegex(ignored, r'[\u4e00-\u9fff]')
+            self.assertEqual(http(self.canvas_url + '/agent.md')[1], zh)
+            self.assertEqual(http(self.canvas_url + '/agent')[1], http(self.list_url + '/agent')[1])
+            self.assertEqual(http(self.canvas_url + '/agent.md?lang=en')[1], forced)
+            self.assertEqual(http(self.canvas_url + '/agent?lang=en')[1], forced_page)
+            self.assertEqual(http(self.canvas_url + '/agent.md?lang=nope')[1], ignored)
         finally:
             self.set_lang('en')
 
@@ -454,8 +465,14 @@ class ServerTest(unittest.TestCase):
             self.assertIn(note, body)
             self.assertTrue(body.startswith(builtin['zh']))
 
+            for lang in ('en', 'zh'):
+                self.assertEqual(http(self.canvas_url + '/agent.md?lang=' + lang)[0], 200)
+                self.assertEqual(http(self.canvas_url + '/agent.md?lang=' + lang)[1],
+                                 http(self.list_url + '/agent.md?lang=' + lang)[1])
+                self.assertEqual(http(self.canvas_url + '/agent?lang=' + lang)[1],
+                                 http(self.list_url + '/agent?lang=' + lang)[1])
+                self.assertIn(note, http(self.canvas_url + '/agent.md?lang=' + lang)[1])
             self.assertEqual(http(self.canvas_url + '/api/agent-custom')[0], 404)
-            self.assertEqual(http(self.canvas_url + '/agent.md')[0], 404)
             status, _ = http(self.canvas_url + '/api/agent-custom', 'POST', {'markdown': 'nope'}, {'Origin': self.canvas_url})
             self.assertEqual(status, 404)
             self.assertEqual(path.read_text(encoding='utf-8'), note)
