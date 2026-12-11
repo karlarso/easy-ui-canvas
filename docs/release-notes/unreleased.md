@@ -2,6 +2,8 @@
 
 ## 简体中文
 
+平铺视图里，画面标题折成多行时，标题栏会跟着变高（仍至少 68px），标题和副标题都留在标题栏里，副标题不再压到下面的手机屏幕上。同一行的每块屏幕都用这一行里最高的标题栏，手机上下对齐；下面的行和后面的分组整行下移。标题只有一行时，标题栏仍是原来的 68px。标题右侧仍留出复制引用和手机预览两个按钮的位置。
+
 具体画布也提供 `GET /agent` 和 `GET /agent.md`。内容和列表上同一语言的那份相同，包括运行目录里的 `AGENT.custom.md`，不会另存一份。`?lang=zh` 或 `?lang=en` 仍只影响这一次；不带时跟随已保存的语言。读写附加说明仍只在列表上（`/api/agent-custom`）。说明开头改为先看这个地址的 `/healthz`：`service` 是 `ui-canvas` 时，这是具体画布，列表在同一主机，端口用这里的 `list_port`；`service` 是 `ui-canvas-list` 时，这个地址就是列表。
 
 画布列表可以查看已归档的画布，并把它恢复回正常列表。归档仍然只是把画布目录移进运行目录的 `trash/<时间>-<端口>-<编号>/`，文件、评论和历史快照都留在这个目录里，不会删除，编号也不会拿去发给新画布。「画布 / 已归档」和「给 Agent」、附加说明在同一行，靠右，不单独占一行；窄屏放不下就跟这一行换行。默认列表不变，仍不包含已归档的画布。「已归档」列出这些目录（名称、编号、原来的端口、归档时间）。恢复会把该目录移回 `canvases/`，内容和历史都还在，画布以停止状态出现在正常列表里；原来的端口空着就继续用，被占用了就换一个空端口。桌面上恢复是表格里的按钮。窄屏（不超过 700px）上，大按钮仍是「手机预览」（已归档的画布没在运行，所以不可点），「恢复」在「更多」里，和打开、启动、停止、改名、归档放在一起。接口是 `GET /api/canvases?archived=1` 和 `POST /api/canvases/<id>/restore`；命令行是 `list --archived` 和 `restore --canvas <id>`。
@@ -70,6 +72,8 @@ UI Canvas 元素地址
 升级到编号画布之后，不要再用已经装上的旧副本操作同一个 runtime。旧版的 `dir_ports` 看不到编号目录，给新画布选端口时可能选到已经被占用的端口。
 
 ## English
+
+In the tile view, a frame title that wraps grows its title bar (still at least 68px) so the title and subtitle stay inside the bar, above the phone. Every frame in that row uses the row's tallest title bar, so the phones stay level, and later rows and sections move down. A one-line title keeps the 68px bar. The title leaves room on the right for the copy-reference and mobile-preview buttons.
 
 A canvas serves `GET /agent` and `GET /agent.md`. The text matches the list guide in the same language, including `AGENT.custom.md` from the runtime directory. It is not stored a second time. `?lang=zh` or `?lang=en` still forces that one response; otherwise the guide follows the stored language. Reading and writing the additional instructions stays on the list (`/api/agent-custom`). The guide now starts by reading `/healthz` on this address. When `service` is `ui-canvas`, this is a specific canvas and the list is on the same host at `list_port`. When `service` is `ui-canvas-list`, this address is the list.
 

@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """Optional headless-browser test for the tile view layout (group sections, per-section columns, minimap, Flow view, history, /m/).
 Builds throw-away canvases in a temporary runtime and checks the real page: where every frame ends up on the board, that sections start on new
-rows, that a project without `group` keeps the old global grid exactly, that the minimap shows the same boxes, and that Flow view, history
-snapshots, comment mode and the phone page still work. Needs `pip install playwright` and a Chromium/Chrome (env UIC_CHROME=/path/to/chrome);
-skips itself otherwise. Run: python3 tests/browser_tile_layout.py"""
+rows, that a project without `group` keeps the old global grid exactly, that a wrapped title grows its row (phones stay level, the subtitle stays
+above the phone, later rows move down, one-line bars stay 68px, the title stays clear of the action buttons), that the minimap shows the same
+boxes, and that Flow view, history snapshots, comment mode and the phone page still work. Needs `pip install playwright` and a Chromium/Chrome
+(env UIC_CHROME=/path/to/chrome); skips itself otherwise. Run: python3 tests/browser_tile_layout.py"""
 import json
 import os
 import shutil
@@ -86,6 +87,18 @@ class TileLayout(test_server.ServerTest):
         cls.plain_url, _ = cls.make('Plain', cls.plain_frames)
         cls.plain4_frames = spec([(None, 9, 390, 700)])
         cls.plain4_url, _ = cls.make('Plain4', cls.plain4_frames, columns=4)
+        # One wrapped title in a row of three, a one-line frame on the next row, then another section. Screen height 400.
+        cls.wrap_h = 400
+        cls.wrap_frames = [
+            {'id': 'f01', 'title': '短内容面板（ManageCampSheet）', 'group': 'Sheets', 'state': 'One', 'width': 390, 'height': cls.wrap_h, 'path': 'frames/f01.html'},
+            {'id': 'f02', 'title': '三段式长内容面板（PlanDetailSheet）', 'group': 'Sheets', 'state': '固定高度，中部滚动', 'width': 390, 'height': cls.wrap_h, 'path': 'frames/f02.html'},
+            {'id': 'f03', 'title': '操作菜单（ActionSheet）', 'group': 'Sheets', 'state': 'Three', 'width': 390, 'height': cls.wrap_h, 'path': 'frames/f03.html'},
+            {'id': 'f04', 'title': 'Next row', 'group': 'Sheets', 'state': 'Four', 'width': 390, 'height': cls.wrap_h, 'path': 'frames/f04.html'},
+            {'id': 'f05', 'title': 'Next section', 'group': 'Later', 'state': 'Five', 'width': 390, 'height': cls.wrap_h, 'path': 'frames/f05.html'},
+        ]
+        cls.wrap_url, wrap_dir = cls.make('Wrapped titles', cls.wrap_frames, notes=[
+            {'id': 'n1', 'path': 'frames/note.html', 'x': 4, 'y': 16, 'width': 200, 'anchor': 'f04', 'title': 'Beside'}])
+        (wrap_dir / 'frames' / 'note.html').write_text('<p>Beside</p>', encoding='utf-8')
         cls.mixed_frames = spec([(None, 2, 390, 700), ('Alpha', 3, 390, 700), (None, 2, 390, 700), ('Beta', 2, 390, 700)])
         cls.mixed_url, _ = cls.make('Mixed', cls.mixed_frames)
         # a snapshot of the grouped canvas with a different grouping (history view uses the snapshot's own project.json)
@@ -151,6 +164,70 @@ class TileLayout(test_server.ServerTest):
 
     def test_no_group_custom_columns_is_the_old_grid(self):
         self.check_legacy(self.plain4_url, self.plain4_frames, columns=4)
+
+    def test_wrapped_title_grows_its_row_without_covering_the_phone(self):
+        page = self.open(self.wrap_url)
+        info = page.evaluate("""() => {
+          const board = document.getElementById('board');
+          const br = board.getBoundingClientRect(), s = br.width / board.offsetWidth;
+          const relY = el => (el.getBoundingClientRect().top - br.top) / s;
+          const frames = [...board.querySelectorAll(':scope>.frame')].map(el => {
+            const title = el.querySelector(':scope>.frame-title');
+            const h2 = title.querySelector('h2');
+            const sub = title.querySelector('p');
+            const phone = el.querySelector('.phone');
+            const range = document.createRange();
+            range.selectNodeContents(h2);
+            const lines = [...range.getClientRects()];
+            const btns = [...title.querySelectorAll('.frame-actions button')].map(b => b.getBoundingClientRect());
+            const tr = title.getBoundingClientRect(), pr = sub.getBoundingClientRect(), ph = phone.getBoundingClientRect();
+            const btnLeft = Math.min(...btns.map(b => b.left));
+            return {
+              id: el.dataset.frameId,
+              titleH: title.offsetHeight,
+              lines: lines.length,
+              frameTop: relY(el),
+              frameBottom: (el.getBoundingClientRect().bottom - br.top) / s,
+              phoneTop: (ph.top - br.top) / s,
+              y: parseFloat(el.style.getPropertyValue('--y')),
+              pad: getComputedStyle(h2).paddingRight,
+              textClear: lines.every(t => t.right <= btnLeft + 0.5),
+              buttonsInside: btns.every(b => b.top >= tr.top - 0.5 && b.bottom <= tr.bottom + 0.5 && b.right <= tr.right + 0.5),
+              subInside: pr.top >= tr.top - 0.5 && pr.bottom <= tr.bottom + 0.5,
+              subAbove: pr.bottom <= ph.top + 0.5,
+              noClip: title.scrollHeight <= title.clientHeight + 1,
+            };
+          });
+          const note = board.querySelector(':scope>.board-note');
+          return {boardH: board.offsetHeight, frames, noteY: note ? parseFloat(note.style.getPropertyValue('--y')) : null};
+        }""")
+        by_id = {f['id']: f for f in info['frames']}
+        self.assertEqual(list(by_id), ['f01', 'f02', 'f03', 'f04', 'f05'])
+        row = [by_id['f01'], by_id['f02'], by_id['f03']]
+        tall = by_id['f02']['titleH']
+        self.assertEqual(by_id['f01']['lines'], 1)
+        self.assertGreaterEqual(by_id['f02']['lines'], 2)
+        self.assertEqual(by_id['f03']['lines'], 1)
+        self.assertGreater(tall, TITLE)
+        self.assertEqual([f['titleH'] for f in row], [tall, tall, tall])
+        self.assertEqual(by_id['f04']['titleH'], TITLE)
+        self.assertEqual(by_id['f05']['titleH'], TITLE)
+        phones = [round(f['phoneTop'], 2) for f in row]
+        self.assertEqual(len(set(phones)), 1, phones)
+        for f in info['frames']:
+            self.assertEqual(f['pad'], '72px', f['id'])
+            self.assertTrue(f['textClear'], f['id'])
+            self.assertTrue(f['buttonsInside'], f['id'])
+            self.assertTrue(f['subInside'], f['id'])
+            self.assertTrue(f['subAbove'], f['id'])
+            self.assertTrue(f['noClip'], f['id'])
+        # The next row of this section starts one gap below the grown row, and the one-line bar there stays 68px.
+        self.assertLessEqual(abs(by_id['f04']['frameTop'] - (by_id['f01']['frameTop'] + tall + self.wrap_h + GAP_Y)), 0.6)
+        # The following section sits a section gap plus its own bar below that row.
+        self.assertLessEqual(abs(by_id['f05']['frameTop'] - (by_id['f04']['frameBottom'] + SECTION_GAP + BAR + BAR_GAP)), 0.6)
+        self.assertLessEqual(by_id['f05']['frameBottom'], info['boardH'] + 0.6)
+        self.assertLessEqual(abs(info['noteY'] - (by_id['f04']['y'] + 16)), 0.6)
+        self.assertEqual(page.errors, [])
 
     # --- sections --------------------------------------------------------------------------------------------------------
     def test_grouped_sections_layout_matches_dom(self):

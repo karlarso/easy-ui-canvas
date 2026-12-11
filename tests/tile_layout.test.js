@@ -98,4 +98,41 @@ t('boxes stay inside the board and frames never overlap',()=>{
 t('does not touch or reorder the input',()=>{
  const frames=[...run('A',2),...run('B',2)],copy=JSON.stringify(frames);tileLayout({frames,groupColumns:{A:1}});assert.strictEqual(JSON.stringify(frames),copy);
 });
+t('title heights at or below 68px, and invalid values, leave the layout unchanged',()=>{
+ for(let i=0;i<50;i++){
+  const frames=Array.from({length:1+rnd(12)},()=>fr(['A','B',undefined][rnd(3)],100+rnd(300),200+rnd(500)));
+  const p={frames,columns:1+rnd(4)},base=tileLayout(p);
+  const hs=frames.map(()=>rnd(3)===0?null:rnd(69));
+  assert.deepStrictEqual(tileLayout(p,hs),base);
+  assert.deepStrictEqual(tileLayout(p,null),base);
+  assert.deepStrictEqual(tileLayout(p,{}),base);
+  assert.deepStrictEqual(tileLayout(p,['90',undefined,Infinity,NaN]),base);
+ }
+});
+t('a wrapped title grows its row only, and every frame in the row shares that title bar',()=>{
+ const frames=[fr('A',390,800),fr('A',390,800),fr('A',390,700),fr('A',390,800)];
+ const heights=[68,90,40,10],copy=heights.slice();
+ const base=tileLayout({frames}),tall=tileLayout({frames},heights);
+ assert.deepStrictEqual(heights,copy);
+ assert.strictEqual(tall.boxes[0].h,800+90);
+ assert.strictEqual(tall.boxes[1].h,800+90);
+ assert.strictEqual(tall.boxes[2].h,700+90);
+ assert.strictEqual(tall.boxes[0].y,tall.boxes[1].y);
+ assert.strictEqual(tall.boxes[1].y,tall.boxes[2].y);
+ assert.strictEqual(tall.boxes[3].h,800+68);
+ assert.strictEqual(tall.boxes[0].y,base.boxes[0].y);
+ assert.strictEqual(tall.boxes[3].y,base.boxes[3].y+(90-68));
+ assert.strictEqual(tall.h,base.h+(90-68));
+ const phoneY=i=>tall.boxes[i].y+(tall.boxes[i].h-frames[i].height);
+ assert.strictEqual(phoneY(0),phoneY(1));
+ assert.strictEqual(phoneY(1),phoneY(2));
+ assert.ok(phoneY(3)>phoneY(0)+frames[0].height);
+});
+t('a taller title row pushes the next section down',()=>{
+ const frames=[...run('A',3,390,800),...run('B',1,390,800)];
+ const base=tileLayout({frames}),tall=tileLayout({frames},[80,80,80]);
+ assert.strictEqual(tall.sections[1].y,base.sections[1].y+12);
+ assert.strictEqual(tall.boxes[3].y,base.boxes[3].y+12);
+ assert.strictEqual(tall.sections[1].bar.y,tall.sections[1].y);
+});
 console.log(n+' passed, '+fail+' failed');process.exit(fail?1:0);
