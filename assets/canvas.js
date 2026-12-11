@@ -93,21 +93,25 @@ function createDemoToast(el,ms){ms=ms||1500;let t=0;return function(text){el.tex
 // <tile-layout> Tile view layout: the one function behind the board (dimensions, frame placement) and the minimap (frameBoxes), so they cannot drift. Pure (no DOM); node tests load this block verbatim.
 // Frames keep their order and are cut into sections by consecutive runs of the same `group` (blank or missing = no group). A section starts on a new row; a grouped section has a title bar above its grid.
 // Each section has its own column count (project.groupColumns[group], else project.columns, else 3; at most the frames in the section) and its own column widths (widest frame per column in that section).
-// A project without any group is one section: same columns, sizes and positions as the old single global grid. Returns {boxes: [{x,y,w,h}] per frame, sections: [{group,start,count,cols,rows,x,y,w,h,bar}], w, h}.
+// Optional titleHeights: content height (px) of each frame's title bar, measured in the browser. Each row uses max(TILE.titleH, the heights in that row), so a wrapped title grows the row, every frame in the row shares that title bar (phones stay level) and later rows move down. Missing, non-finite or smaller values keep TILE.titleH.
+// A project without any group is one section: same columns, sizes and positions as the old single global grid when titleHeights is omitted. Returns {boxes: [{x,y,w,h}] per frame, sections: [{group,start,count,cols,rows,x,y,w,h,bar}], w, h}.
 const TILE={gapX:40,gapY:44,pad:12,titleH:68,barH:36,barGap:20,sectionGap:72,columns:3};
 function tileGroupOf(f){const g=f&&f.group;return typeof g==='string'&&g.trim()?g:''}
 function tilePositive(v){return typeof v==='number'&&Number.isInteger(v)&&v>=1?v:0}
-function tileLayout(project){
+function tileLayout(project,titleHeights){
  const T=TILE,frames=project.frames||[],gc=project.groupColumns&&typeof project.groupColumns==='object'?project.groupColumns:null,baseCols=tilePositive(project.columns)||T.columns;
  const boxes=new Array(frames.length),sections=[];let y=T.pad,maxW=0,end=T.pad;
+ const th=Array.isArray(titleHeights)?titleHeights:null;
+ const titlePx=i=>{const h=th&&th[i];return typeof h==='number'&&Number.isFinite(h)&&h>T.titleH?h:T.titleH};
  for(let i=0;i<frames.length;){
   const group=tileGroupOf(frames[i]);let j=i+1;while(j<frames.length&&tileGroupOf(frames[j])===group)j++;
   const n=j-i,own=group&&gc&&Object.prototype.hasOwnProperty.call(gc,group)?tilePositive(gc[group]):0,cols=Math.min(own||baseCols,n),rows=Math.ceil(n/cols);
-  const widths=Array(cols).fill(0),heights=Array(rows).fill(0);
-  for(let k=0;k<n;k++){const f=frames[i+k];widths[k%cols]=Math.max(widths[k%cols],f.width);heights[Math.floor(k/cols)]=Math.max(heights[Math.floor(k/cols)],f.height+T.titleH)}
+  const widths=Array(cols).fill(0),heights=Array(rows).fill(0),rowTitle=Array(rows).fill(T.titleH);
+  for(let k=0;k<n;k++){const f=frames[i+k],r=Math.floor(k/cols);widths[k%cols]=Math.max(widths[k%cols],f.width);rowTitle[r]=Math.max(rowTitle[r],titlePx(i+k))}
+  for(let k=0;k<n;k++){const f=frames[i+k],r=Math.floor(k/cols);heights[r]=Math.max(heights[r],f.height+rowTitle[r])}
   const xs=[T.pad];for(let c=1;c<cols;c++)xs[c]=xs[c-1]+widths[c-1]+T.gapX;
   const top=y,gridTop=top+(group?T.barH+T.barGap:0),ys=[gridTop];for(let r=1;r<rows;r++)ys[r]=ys[r-1]+heights[r-1]+T.gapY;
-  for(let k=0;k<n;k++){const f=frames[i+k];boxes[i+k]={x:xs[k%cols],y:ys[Math.floor(k/cols)],w:f.width,h:f.height+T.titleH}}
+  for(let k=0;k<n;k++){const f=frames[i+k],r=Math.floor(k/cols);boxes[i+k]={x:xs[k%cols],y:ys[r],w:f.width,h:f.height+rowTitle[r]}}
   const w=widths.reduce((a,b)=>a+b,0)+(cols-1)*T.gapX;end=ys[rows-1]+heights[rows-1];
   sections.push({group,start:i,count:n,cols,rows,x:T.pad,y:top,w,h:end-top,bar:group?{x:T.pad,y:top,w,h:T.barH}:null});
   maxW=Math.max(maxW,w);y=end+T.sectionGap;i=j;
@@ -519,7 +523,31 @@ function fillFrame(article,fragment){const f=article._frame,phone=article.queryS
 // Lays out the shells of `proj` (no frame HTML is fetched here) plus its notes. Returns {nodes, frames: [article per frame], urlFor}.
 async function buildBoard(proj,urlFor){const frames=proj.frames.map(frameShell);return{nodes:placeFrames(proj,frames).concat(await buildNotes(proj,urlFor)),frames,urlFor}}
 const loader={gen:0,active:0,queue:new Map(),waiters:new Map(),frames:[],urlFor:null,boxes:[],hold:false};
-function useBoard(built,proj){loader.gen++;loader.queue.clear();for(const list of loader.waiters.values())list.forEach(done=>done(false));loader.waiters.clear();loader.frames=built.frames;loader.urlFor=built.urlFor;loader.boxes=tileLayout(proj).boxes;host.replaceChildren(...built.nodes)}
+// Measured title-bar heights for the project on screen. Null until the tile view can measure the shells; Flow view hides the titles, and the next return to the tile view measures them.
+let tileTitleHeights=null;
+// Reads each title's content height (CSS min-height keeps a one-line bar at TILE.titleH) and places frames, group bars and notes from tileLayout so a wrapped title grows its whole row.
+function syncTileHeights(proj){
+ if(document.body.classList.contains('flow-mode')||!(loader.frames&&loader.frames.length))return false;
+ const measured=loader.frames.map(article=>{
+  const header=article.querySelector(':scope>.frame-title');if(!header)return TILE.titleH;
+  const prev=header.style.height;header.style.height='auto';const h=header.offsetHeight;header.style.height=prev;return h>0?h:TILE.titleH;
+ });
+ tileTitleHeights=measured;
+ const L=tileLayout(proj,measured),at=(el,x,y)=>{el.style.setProperty('--x',x+'px');el.style.setProperty('--y',y+'px')};
+ const bars=[...host.querySelectorAll(':scope>.group-bar')];let bi=0;
+ L.sections.forEach(sec=>{
+  if(sec.bar){const bar=bars[bi++];if(bar){at(bar,sec.bar.x,sec.bar.y);bar.style.width=sec.bar.w+'px';bar.style.height=sec.bar.h+'px'}}
+  for(let k=sec.start;k<sec.start+sec.count;k++){
+   const el=loader.frames[k],b=L.boxes[k],f=proj.frames[k];if(!el||!b||!f)continue;
+   at(el,b.x,b.y);const header=el.querySelector(':scope>.frame-title');
+   if(header&&typeof f.height==='number')header.style.height=(b.h-f.height)+'px';
+  }
+ });
+ const notes=boardNotes(proj);
+ host.querySelectorAll(':scope>.board-note').forEach(el=>{const n=notes.find(x=>x.id===el.dataset.noteId);if(!n)return;const o=noteOrigin(n,proj,L);at(el,o.x,o.y)});
+ loader.boxes=L.boxes;return true;
+}
+function useBoard(built,proj){loader.gen++;loader.queue.clear();for(const list of loader.waiters.values())list.forEach(done=>done(false));loader.waiters.clear();loader.frames=built.frames;loader.urlFor=built.urlFor;host.replaceChildren(...built.nodes);tileTitleHeights=null;if(!syncTileHeights(proj))loader.boxes=tileLayout(proj).boxes}
 function frameArticleById(id){return loader.frames.find(a=>a.dataset.frameId===id)||null}
 function loaderPump(){
  while(loader.active<LAZY.concurrency&&loader.queue.size){let best=null,pri=Infinity;for(const [a,q] of loader.queue)if(q.pri<pri){pri=q.pri;best=a}loader.queue.delete(best);loadFrame(best)}
@@ -558,7 +586,7 @@ let loadedTimer=0;function frameLoaded(){clearTimeout(loadedTimer);loadedTimer=s
 useBoard(await buildBoard(project,path=>'/project/'+path),project);
 function exportStub(){const node=document.createElement('div');node.hidden=true;return new Proxy(node,{get(target,prop){if(prop==='hidden')return true;if(prop==='open')return false;if(prop==='value')return'';if(prop==='disabled')return true;if(prop==='style')return target.style;if(prop==='classList')return target.classList;if(prop==='dataset')return target.dataset;if(prop==='textContent')return target.textContent;const value=target[prop];if(typeof value==='function')return value.bind(target);if(value!==undefined)return value;if(prop==='then')return undefined;return()=>exportStub()},set(target,prop,value){if(prop==='onclick'||prop==='onsubmit'||prop==='onchange')return true;try{target[prop]=value}catch(e){}return true}})}
 async function readProjectFile(path,url){if(UIC){const html=UIC.pages&&UIC.pages[path];if(typeof html==='string')return html;throw new Error(path)}const res=await fetch(url||('/project/'+path),{cache:'no-store'});if(!res.ok)throw new Error(String(res.status));return res.text()}
-const $=id=>{const el=document.getElementById(id);if(el)return el;return UIC?exportStub():el},board=$('board'),vp=$('viewport');let panX=0,panY=0;let scale=.65,commentMode=false,selected=null,comments=[],liveCommentCount=0,historyRev=null,historyIsLive=false,savedCamera=null;const revision=project.revision;let toastTimer;function toast(msg){$('toast').textContent=msg;$('toast').style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').style.display='none',3200)}function dimensions(){const L=tileLayout(project),notes=[];let w=L.w,h=L.h;board.querySelectorAll(':scope>.board-note').forEach(n=>{if(!n.offsetWidth)return;const b={x:n.offsetLeft,y:n.offsetTop,w:n.offsetWidth,h:n.offsetHeight};notes.push(b);w=Math.max(w,b.x+b.w+TILE.pad);h=Math.max(h,b.y+b.h+TILE.pad)});board.style.width=w+'px';board.style.setProperty('--board-h',h+'px');return{...L,w,h,notes}}
+const $=id=>{const el=document.getElementById(id);if(el)return el;return UIC?exportStub():el},board=$('board'),vp=$('viewport');let panX=0,panY=0;let scale=.65,commentMode=false,selected=null,comments=[],liveCommentCount=0,historyRev=null,historyIsLive=false,savedCamera=null;const revision=project.revision;let toastTimer;function toast(msg){$('toast').textContent=msg;$('toast').style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').style.display='none',3200)}function dimensions(){const L=tileLayout(project,tileTitleHeights),notes=[];let w=L.w,h=L.h;board.querySelectorAll(':scope>.board-note').forEach(n=>{if(!n.offsetWidth)return;const b={x:n.offsetLeft,y:n.offsetTop,w:n.offsetWidth,h:n.offsetHeight};notes.push(b);w=Math.max(w,b.x+b.w+TILE.pad);h=Math.max(h,b.y+b.h+TILE.pad)});board.style.width=w+'px';board.style.setProperty('--board-h',h+'px');return{...L,w,h,notes}}
 function availableWidth(){return vp.clientWidth-(document.body.classList.contains('panel-open')&&innerWidth>1000?340:0)}
 function apply(){board.style.transform=`translate(${panX}px,${panY}px) scale(${scale})`;$('zoom-value').textContent=Math.round(scale*100)+'%';updateMinimapViewport();scheduleVisible()}
 // Start-up camera (also after switching versions): see initialCamera. "Fit window" in the zoom menu still fits the whole board at any scale.
@@ -1221,7 +1249,7 @@ function setView(mode,start){
  flowMode=on;document.body.classList.toggle('flow-mode',on);flowBar.hidden=!on;
  $('view-tile').setAttribute('aria-pressed',String(!on));$('view-flow').setAttribute('aria-pressed',String(on));
  ['zoom-out','zoom-in','zoom-trigger'].forEach(id=>{$(id).disabled=on});if(on)closeZoomMenu();applyHistoryChrome();
- if(on)flowReset(start);else{flowSeq++;host.querySelectorAll('.flow-current').forEach(a=>a.classList.remove('flow-current'));vp.scrollTop=0;vp.scrollLeft=0;flowLayout();syncViewHash();focusTileOnFlowFrame();apply()}
+ if(on)flowReset(start);else{flowSeq++;host.querySelectorAll('.flow-current').forEach(a=>a.classList.remove('flow-current'));vp.scrollTop=0;vp.scrollLeft=0;flowLayout();syncViewHash();if(syncTileHeights(project)){dimensions();rebuildMinimap()}focusTileOnFlowFrame();apply()}
  syncToolbarHeight();if(on)flowLayout();
 }
 $('view-tile').onclick=()=>setView('tile');$('view-flow').onclick=()=>setView('flow');
