@@ -1,6 +1,6 @@
 # Easy UI Canvas — 给 Agent
 
-你正在读这份说明。日常使用按这里做。不要安装 skill，不要克隆仓库，不要重新部署。不要改绑定地址、开机自启、端口或运行目录。使用者没要求时，不要停止或移除画布。
+你正在读这份说明。日常使用按这里做。不要安装 skill，不要克隆仓库，不要重新部署。不要改绑定地址、开机自启、端口或运行目录。使用者没要求时，不要停止或移除画布。锁定的画布必须先解锁：在那之前，停止和归档都会被拒绝。
 
 先看这个地址的 `/healthz`。`service` 是 `ui-canvas` 时，这是具体画布：列表在同一主机，端口用这里的 `list_port`。`service` 是 `ui-canvas-list` 时，这个地址就是列表。
 
@@ -46,13 +46,13 @@ GET <origin>/api/canvases
 ```
 
 ```json
-{"canvases":[{"id":"1","display_id":"#1","name":"...","port":4100,"status":"running","status_note":null,"dir":"4100-1","created_at":"...","project_path":null,"metadata_missing":false}],"list_port":4042,"version":"..."}
+{"canvases":[{"id":"1","display_id":"#1","name":"...","port":4100,"status":"running","status_note":null,"dir":"4100-1","created_at":"...","project_path":null,"metadata_missing":false,"locked":false}],"list_port":4042,"version":"..."}
 ```
 
 - `id` 是存储形式：十进制数字（`1`），或旧版 6 位 id（`^[a-z0-9]{6}$`）。`display_id` 是告诉使用者的形式（`#1`）。URL 和 `--canvas` 传存储形式。`--canvas 1`、`--canvas=#1` 和 `--canvas '#1'` 都可以。单独的 `#1` 是 shell 注释，程序收不到。浏览器地址里的 `#` 是片段，不会发给服务器。`%231` 会当成 `#1`。
 - 列表里的 `dir` 是目录**名**（`4100-1`），不是绝对路径。文件在 `<runtime>/canvases/<dir>/`。命令行 `list` 还会给出绝对路径 `path`。`new` 和 `start` 返回的 `dir` 是绝对路径。
 - `status`：`running`（该端口的 healthz 就是这块画布）、`stopped`（连接被拒绝）、`unresponsive`（超时、非 JSON、HTTP 错误、id 对不上，或缺少 `canvas.json`）。
-- 按 `created_at` 从新到旧。读不出时间的排在最后。
+- 锁定的画布排在最前，按 `locked_at` 从新到旧。其余仍按 `created_at` 从新到旧。读不出时间的排在最后。`canvas.json` 里没有布尔值 `true` 时，`locked` 为 false。
 - `GET <origin>/api/canvases/<id>` 额外带 `stats`：`comments_active`、`comments_total`、`snapshots`、`size_bytes`。
 - 一个目录一块画布：`canvases/<port>-<id>/`。移除之后编号不会再用。不要改目录名把旧 id 变成数字。`project.json` 里的 `id` 是项目 id，不是画布 id。复制画布时不要改它。
 - 已归档的画布不在上面这个列表里。它们在 `<runtime>/trash/<时间>-<端口>-<编号>/`（目录内容就是原来的画布，没有另存一份）。查看：
@@ -79,7 +79,7 @@ GET <origin>/api/canvases?archived=1
 
 `/m/` 是只读手机预览（宽 390 CSS 像素，窄屏会缩小）。`/m` 会重定向到 `/m/`。每次打开和刷新都从浏览入口开始：`?start=<帧 id>` 且该帧存在，否则用 `project.json` 的 `flow_start`，否则第一帧。刷新不会回到刷新前那一屏，地址栏里的帧哈希也会被去掉。画布里的流程视图不同：那里刷新仍停在哈希对应的那一帧。`/m` 下的 POST、PUT、PATCH、DELETE 都返回 405。手机打不开回环地址。如果给出的 URL 全都是仅本机，就说明预览只在这台机器上可用。不要把 `127.0.0.1` 或 `0.0.0.0` 说成局域网地址。
 
-列表页用同一套主机规则。窄屏（不超过 700px）上，大按钮是「手机预览」（运行中打开 `/m/`）。打开、启动、停止、改名、归档都在「更多」里。「画布 / 已归档」和「给 Agent」在同一行，靠右，不单独占一行；窄屏放不下就跟这一行一起换行。它不替代卡片上的大按钮。已归档卡片的大按钮仍是不可点的「手机预览」（画布没在运行），「恢复」在「更多」里。
+列表页用同一套主机规则。不论宽窄，「手机预览」都留在「更多」外面（运行中打开 `/m/`）。窄屏（不超过 700px）上它是大按钮。改名、锁定或解锁，以及该状态下的打开、启动或停止，都在「更多」里。归档在分隔线下面。锁定的画布在名称旁有锁标记，「更多」里是解锁，没有停止和归档。宽屏的「更多」盖在这一行上面，不把行撑高。窄屏的「更多」仍留在卡片里，卡片跟着变高。「画布 / 已归档」和「给 Agent」在同一行，靠右，不单独占一行；窄屏放不下就跟这一行一起换行。它不替代「手机预览」。已归档那一行，外面仍是不可点的「手机预览」（画布没在运行），「恢复」在「更多」里。已归档的画布没有锁定。
 
 ## 启动、停止、改名、移除、恢复
 
@@ -88,15 +88,19 @@ GET <origin>/api/canvases?archived=1
 ```text
 POST <origin>/api/canvases/<id>/start
 POST <origin>/api/canvases/<id>/stop
+POST <origin>/api/canvases/<id>/lock
+POST <origin>/api/canvases/<id>/unlock
 POST <origin>/api/canvases/<id>/rename     {"name":"<显示名称>"}
 POST <origin>/api/canvases/<id>/restore    {"trash":"<trash 目录名>"}
 DELETE <origin>/api/canvases/<id>
 ```
 
-- **start** 用列表的 bind 启动已停止的画布。响应含 `url`、`urls`（`url`、`access`、`bind`）、`port`、`pid`、`display_id`，以及绝对路径 `dir`。已经在跑时 `already_running` 为 true。端口被占用时目录上的端口可能改变（`port_changed`）；用返回的 `urls`，不要沿用记下来的旧端口。`unresponsive` 或 `metadata_missing` 会被拒绝。
-- **stop** 停止 serve 进程。监听者不是这块画布的 `canvas.py serve` 时会拒绝。没有进程在听时 `already_stopped` 为 true。
-- **rename** 只改显示名称。名称会去掉首尾空白，不能为空，最长 100 个字符。一次请求同时写入 `canvas.json` 的 `name` 和 `project.json` 的 `name`。目录、端口、画布 id、项目 id、版本号都不变，也不写快照。画布页上的同一次写入是 `POST <canvas-origin>/api/rename`，正文 `{"name":"..."}`。不要只改这两个文件里的一个。
-- **remove** 把目录移到 `<runtime>/trash/<时间>-<目录名>/`（列表页按钮标为「归档」）。不会直接删除。运行中会拒绝：先停止。编号不会再发给新画布。移除前要向使用者确认。列表页会要求确认，你也必须确认。
+- **start** 用列表的 bind 启动已停止的画布。响应含 `url`、`urls`（`url`、`access`、`bind`）、`port`、`pid`、`display_id`，以及绝对路径 `dir`。已经在跑时 `already_running` 为 true。端口被占用时目录上的端口可能改变（`port_changed`）；用返回的 `urls`，不要沿用记下来的旧端口。`unresponsive` 或 `metadata_missing` 会被拒绝。锁定不阻止启动。
+- **stop** 停止 serve 进程。监听者不是这块画布的 `canvas.py serve` 时会拒绝。没有进程在听时 `already_stopped` 为 true。画布已锁定时返回 409，必须先解锁；进程已经退出或无响应也一样。
+- **lock** 仅当 `status` 为 `running`。它写入 `canvas.json` 的 `locked: true` 和 `locked_at`。已停止、无响应、元数据缺失和已归档的画布不能新锁定。再次锁定会保留原来的 `locked_at`。
+- **unlock** 把 `locked` 设为 false，并把 `locked_at` 清成 null。进程停止或无响应之后仍然可以解锁。解锁后画布不再置顶，停止和归档按该状态原来的规则重新出现。
+- **rename** 只改显示名称。名称会去掉首尾空白，不能为空，最长 100 个字符。一次请求同时写入 `canvas.json` 的 `name` 和 `project.json` 的 `name`。目录、端口、画布 id、项目 id、版本号都不变，`locked` 和 `locked_at` 也保留，也不写快照。画布页上的同一次写入是 `POST <canvas-origin>/api/rename`，正文 `{"name":"..."}`。不要只改这两个文件里的一个。
+- **remove** 把目录移到 `<runtime>/trash/<时间>-<目录名>/`（列表页按钮标为「归档」）。不会直接删除。运行中会拒绝：先停止。锁定中也会拒绝：先解锁（停止同样被拒绝，所以只能先解锁）。编号不会再发给新画布。移除前要向使用者确认。列表页会要求确认，你也必须确认。
 - **restore** 把那份 trash 目录移回 `canvases/<端口>-<编号>/`。评论、快照和页面还是同一个目录，不是复制。恢复后是停止状态，不会自己启动。原端口空闲就沿用，否则换一个空端口，`port_changed` 为 true，用返回的 `port`。返回的 `dir` 是绝对路径（和 start 一样）。`trash` 是归档列表里的目录名。已经有同编号的活画布时返回 409，不会覆盖。同一个编号有多份归档时，正文必须带 `trash`，否则 409。没有正文时，仅当只有一份才恢复。恢复前要向使用者确认。列表页会要求确认，你也必须确认。
 
 命令行（加上 `--runtime-dir`、`--list-port`，start 还要 `--bind`）：
@@ -106,6 +110,8 @@ python3 "<runtime>/app/scripts/canvas.py" list --runtime-dir "<runtime>" --list-
 python3 "<runtime>/app/scripts/canvas.py" list --archived --runtime-dir "<runtime>" --list-port <port>
 python3 "<runtime>/app/scripts/canvas.py" start --canvas 1 --runtime-dir "<runtime>" --list-port <port> --bind "<bind>"
 python3 "<runtime>/app/scripts/canvas.py" stop --canvas 1 --runtime-dir "<runtime>" --list-port <port>
+python3 "<runtime>/app/scripts/canvas.py" lock --canvas 1 --runtime-dir "<runtime>" --list-port <port>
+python3 "<runtime>/app/scripts/canvas.py" unlock --canvas 1 --runtime-dir "<runtime>" --list-port <port>
 python3 "<runtime>/app/scripts/canvas.py" rename --canvas 1 --name '新名称' --runtime-dir "<runtime>" --list-port <port>
 python3 "<runtime>/app/scripts/canvas.py" remove --canvas 1 --yes --runtime-dir "<runtime>" --list-port <port>
 python3 "<runtime>/app/scripts/canvas.py" restore --canvas 1 --runtime-dir "<runtime>" --list-port <port>
@@ -131,7 +137,7 @@ python3 "<runtime>/app/scripts/canvas.py" new --name '我的画布' --runtime-di
 
 画布根目录：`<runtime>/canvases/<port>-<id>/`（`new` / `start` 返回的绝对 `dir`，或 `<runtime>/canvases/` 加上列表里的 `dir` 名）。
 
-- `canvas.json` — 列表元数据。`id` 是存储形式。不要改 `id` 或 `id_scheme`。`name` 只能通过改名来改。
+- `canvas.json` — 列表元数据。`id` 是存储形式。不要改 `id` 或 `id_scheme`。`name` 只能通过改名来改。`locked`（布尔值，缺了就是未锁定）和 `locked_at`（锁定时写入，解锁后为 null 或不写）留在这个文件里。改名会保留它们。不要另建锁定清单。
 - `project.json` — 设计。`id` 是项目 id（保持不变）。改名之后 `name` 必须和 `canvas.json` 一致。`revision` 是字符串，例如 `v1`。`frames` 是非空数组，每项 `{id, title, width, height, path, group?, state?}`。`path` 是 `frames/` 下的 `.html`。宽高是 CSS 像素，100–4000。可选 `flow_start`（帧 id）、`columns`（默认 3）、`notes`。
 - `frames/*.html` — 声明式片段。需要跨版本跟踪的元素加上 `data-ui-id` 和 `data-ui-label`。id 在一帧内唯一，同一元素在各版本里保持不变。CSS 用 `[data-frame-id="<帧 id>"]` 限定范围。不要全局 CSS，不要全局 id，不要脚本（脚本不会执行）。不要画手机系统装饰（时钟、电量、信号、刘海、状态栏、首页指示条）。不要定义 `--canvas-fg` 或 `--canvas-muted`。
 - `media/` — 设计自己的图片。引用路径是 `/project/media/<file>`。

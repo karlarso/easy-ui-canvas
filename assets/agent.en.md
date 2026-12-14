@@ -1,6 +1,6 @@
 # Easy UI Canvas — agent guide
 
-You are reading this guide. Follow it for everyday use. Do not install a skill, do not clone the repository, and do not redeploy. Do not change the bind address, autostart, ports, or the runtime directory. Do not stop or remove a canvas unless the user asks.
+You are reading this guide. Follow it for everyday use. Do not install a skill, do not clone the repository, and do not redeploy. Do not change the bind address, autostart, ports, or the runtime directory. Do not stop or remove a canvas unless the user asks. A locked canvas must be unlocked first: stop and archive are refused until then.
 
 Read `/healthz` on this address first. When `service` is `ui-canvas`, this is a specific canvas: the list is on the same host, and its port is `list_port` from that response. When `service` is `ui-canvas-list`, this address is the list.
 
@@ -46,13 +46,13 @@ GET <origin>/api/canvases
 ```
 
 ```json
-{"canvases":[{"id":"1","display_id":"#1","name":"...","port":4100,"status":"running","status_note":null,"dir":"4100-1","created_at":"...","project_path":null,"metadata_missing":false}],"list_port":4042,"version":"..."}
+{"canvases":[{"id":"1","display_id":"#1","name":"...","port":4100,"status":"running","status_note":null,"dir":"4100-1","created_at":"...","project_path":null,"metadata_missing":false,"locked":false}],"list_port":4042,"version":"..."}
 ```
 
 - `id` is the stored form: decimal digits (`1`) or a legacy 6-character id (`^[a-z0-9]{6}$`). `display_id` is what you tell the user (`#1`). In URLs and in `--canvas`, pass the stored id. `--canvas 1`, `--canvas=#1` and `--canvas '#1'` all work. A bare `#1` is a shell comment and never reaches the program. In a browser URL, `#` is the fragment and is not sent. `%231` is accepted as `#1`.
 - `dir` on this list is the directory **name** (`4100-1`), not an absolute path. Files live at `<runtime>/canvases/<dir>/`. The CLI `list` command also prints `path` (absolute). `new` and `start` return an absolute `dir`.
 - `status`: `running` (healthz on that port is this canvas), `stopped` (connection refused), `unresponsive` (timeout, non-JSON, HTTP error, id mismatch, or a missing `canvas.json`).
-- Newest `created_at` first. Rows with no readable timestamp come last.
+- Locked canvases come first, newest `locked_at` first. The others stay newest `created_at` first. Rows with no readable timestamp come last. `locked` is false when `canvas.json` has no boolean `true`.
 - `GET <origin>/api/canvases/<id>` adds `stats`: `comments_active`, `comments_total`, `snapshots`, `size_bytes`.
 - One canvas per directory: `canvases/<port>-<id>/`. Numbers are not reused after remove. Do not rename a directory to turn a legacy id into a number. The `id` inside `project.json` is the project id, not the canvas id. Never change it when copying a canvas.
 - Archived canvases are not in the list above. They live at `<runtime>/trash/<time>-<port>-<id>/` (the same directory, not a copy). To list them:
@@ -79,7 +79,7 @@ Canvas healthz: `{"service":"ui-canvas","id","display_id","name","port","pid","l
 
 `/m/` is the read-only phone preview (390 CSS px, scaled down on a narrow screen). `/m` redirects to `/m/`. Each load and refresh opens the browse entry: `?start=<frame id>` when that frame exists, otherwise `project.json` `flow_start`, otherwise the first frame. A refresh does not restore the previous screen, and a frame hash is removed. The in-canvas Flow view is different: a refresh there stays on the hashed frame. Any POST, PUT, PATCH or DELETE under `/m` returns 405. A phone cannot open a loopback address. If every advertised URL is local-only, say the preview works on this machine only. Never call `127.0.0.1` or `0.0.0.0` a LAN address.
 
-The list page uses this same host rule. On a narrow list (700px and below) the large control is Mobile preview (`/m/` while running). Open, Start, Stop, Rename and Archive are under More. Canvases / Archived sits on the right of the same row as For agents. It does not take a row of its own; on a narrow screen it wraps with that row. It does not replace that large control. On an archived card the large control stays Mobile preview (disabled, because the canvas is not running) and Restore is under More.
+The list page uses this same host rule. Mobile preview stays outside More at every width (`/m/` while running). On a narrow list (700px and below) it is the large control. Rename, Lock or Unlock, and Open, Start or Stop for that status are under More. Archive is under the separator. A locked canvas shows a lock mark beside its name and More has Unlock instead of Stop and Archive. On a wide screen that menu floats over the row and does not make the row taller. On a narrow screen it stays in the card and the card grows. Canvases / Archived sits on the right of the same row as For agents. It does not take a row of its own; on a narrow screen it wraps with that row. It does not replace Mobile preview. On an archived row, Mobile preview stays outside (disabled, because the canvas is not running) and Restore is under More. Archived canvases have no lock action.
 
 ## Start, stop, rename, remove, restore
 
@@ -88,15 +88,19 @@ Writes accept a request with no `Origin` (curl) or an `Origin` whose host equals
 ```text
 POST <origin>/api/canvases/<id>/start
 POST <origin>/api/canvases/<id>/stop
+POST <origin>/api/canvases/<id>/lock
+POST <origin>/api/canvases/<id>/unlock
 POST <origin>/api/canvases/<id>/rename     {"name":"<display name>"}
 POST <origin>/api/canvases/<id>/restore    {"trash":"<trash directory name>"}
 DELETE <origin>/api/canvases/<id>
 ```
 
-- **start** launches a stopped canvas with the list's bind. The response includes `url`, `urls` (`url`, `access`, `bind`), `port`, `pid`, `display_id`, and an absolute `dir`. `already_running` is true when it was already up. A busy port can change the directory's port (`port_changed`); use the returned `urls`, not a port you remembered. `unresponsive` or `metadata_missing` is refused.
-- **stop** stops the serve process. It refuses when the listener is not this canvas's `canvas.py serve`. `already_stopped` is true when nothing is listening.
-- **rename** changes the display name only. The name is trimmed, must not be empty, and is at most 100 characters. One request writes `canvas.json` `name` and `project.json` `name` together. The directory, port, canvas id, project id and revision stay the same. No snapshot is written. The same write is `POST <canvas-origin>/api/rename` with `{"name":"..."}`. Do not edit only one of the two files.
-- **remove** moves the directory to `<runtime>/trash/<time>-<dirname>/` (labelled “Archive” on the list page). It does not delete. It refuses while the canvas is running: stop first. The number is not reused. Confirm with the user before removing. The list page asks for confirmation; you must too.
+- **start** launches a stopped canvas with the list's bind. The response includes `url`, `urls` (`url`, `access`, `bind`), `port`, `pid`, `display_id`, and an absolute `dir`. `already_running` is true when it was already up. A busy port can change the directory's port (`port_changed`); use the returned `urls`, not a port you remembered. `unresponsive` or `metadata_missing` is refused. Lock does not block start.
+- **stop** stops the serve process. It refuses when the listener is not this canvas's `canvas.py serve`. `already_stopped` is true when nothing is listening. A locked canvas is refused (409) until unlock, including when the process has already exited or is unresponsive.
+- **lock** only while `status` is `running`. It writes `canvas.json` `locked: true` and `locked_at`. Stopped, unresponsive, metadata-missing and archived canvases cannot be newly locked. Locking again keeps `locked_at`.
+- **unlock** sets `locked` to false and `locked_at` to null. It still works after the process stops or becomes unresponsive. The canvas then leaves the pinned group, and Stop and Archive follow that status again.
+- **rename** changes the display name only. The name is trimmed, must not be empty, and is at most 100 characters. One request writes `canvas.json` `name` and `project.json` `name` together. The directory, port, canvas id, project id and revision stay the same, and so do `locked` and `locked_at`. No snapshot is written. The same write is `POST <canvas-origin>/api/rename` with `{"name":"..."}`. Do not edit only one of the two files.
+- **remove** moves the directory to `<runtime>/trash/<time>-<dirname>/` (labelled “Archive” on the list page). It does not delete. It refuses while the canvas is running: stop first. It also refuses while locked: unlock first. Stop is refused too, so unlock is required before either. The number is not reused. Confirm with the user before removing. The list page asks for confirmation; you must too.
 - **restore** moves that trash directory back to `canvases/<port>-<id>/`. Comments, snapshots and frames are that same directory, not a copy. The canvas comes back stopped and is not started for you. The original port is kept when it is free; otherwise a free port is chosen, `port_changed` is true, and you use the returned `port`. The returned `dir` is an absolute path (as with start). `trash` is the directory name from the archived list. A live canvas with the same id is 409 and is not overwritten. When more than one archived directory has that id, the body must include `trash` or the request is 409. With no body, restore runs only when there is a single match. Confirm with the user before restoring. The list page asks; you must too.
 
 CLI equivalents (add `--runtime-dir`, `--list-port`, and for start `--bind`):
@@ -106,6 +110,8 @@ python3 "<runtime>/app/scripts/canvas.py" list --runtime-dir "<runtime>" --list-
 python3 "<runtime>/app/scripts/canvas.py" list --archived --runtime-dir "<runtime>" --list-port <port>
 python3 "<runtime>/app/scripts/canvas.py" start --canvas 1 --runtime-dir "<runtime>" --list-port <port> --bind "<bind>"
 python3 "<runtime>/app/scripts/canvas.py" stop --canvas 1 --runtime-dir "<runtime>" --list-port <port>
+python3 "<runtime>/app/scripts/canvas.py" lock --canvas 1 --runtime-dir "<runtime>" --list-port <port>
+python3 "<runtime>/app/scripts/canvas.py" unlock --canvas 1 --runtime-dir "<runtime>" --list-port <port>
 python3 "<runtime>/app/scripts/canvas.py" rename --canvas 1 --name 'New name' --runtime-dir "<runtime>" --list-port <port>
 python3 "<runtime>/app/scripts/canvas.py" remove --canvas 1 --yes --runtime-dir "<runtime>" --list-port <port>
 python3 "<runtime>/app/scripts/canvas.py" restore --canvas 1 --runtime-dir "<runtime>" --list-port <port>
@@ -131,7 +137,7 @@ Read the returned `urls`, absolute `dir`, `id` and `display_id`. Then replace th
 
 Canvas root: `<runtime>/canvases/<port>-<id>/` (the absolute `dir` from `new` / `start`, or `<runtime>/canvases/` plus the list `dir` name).
 
-- `canvas.json` — list metadata. `id` is the stored form. Do not change `id` or `id_scheme`. Change `name` only through rename.
+- `canvas.json` — list metadata. `id` is the stored form. Do not change `id` or `id_scheme`. Change `name` only through rename. `locked` (boolean; missing means unlocked) and `locked_at` (set on lock, null or absent when unlocked) stay in this file. Rename keeps them. Do not keep a separate lock list.
 - `project.json` — the design. `id` is the project id (leave it). `name` must match `canvas.json` after a rename. `revision` is a string such as `v1`. `frames` is a non-empty array of `{id, title, width, height, path, group?, state?}`. `path` is an `.html` file under `frames/`. Width and height are CSS px, 100–4000. Optional `flow_start` (a frame id), `columns` (default 3), `notes`.
 - `frames/*.html` — declarative fragments. Mark elements you will track with `data-ui-id` and `data-ui-label`. Ids are unique inside a frame and stay stable across revisions for the same element. Scope CSS with `[data-frame-id="<frame id>"]`. No global CSS, no global ids, no scripts (scripts do not run). Do not draw phone chrome (clock, battery, signal, notch, status bar, home indicator). Do not define `--canvas-fg` or `--canvas-muted`.
 - `media/` — the design's images. Reference them as `/project/media/<file>`.

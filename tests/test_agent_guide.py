@@ -28,6 +28,8 @@ MARKERS = (
     'GET <origin>/api/canvases?archived=1',
     'POST <origin>/api/canvases/<id>/start',
     'POST <origin>/api/canvases/<id>/stop',
+    'POST <origin>/api/canvases/<id>/lock',
+    'POST <origin>/api/canvases/<id>/unlock',
     'POST <origin>/api/canvases/<id>/rename',
     'POST <origin>/api/canvases/<id>/restore',
     'DELETE <origin>/api/canvases/<id>',
