@@ -50,6 +50,9 @@ td.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-si
 .row-actions .mlink,.row-actions .more-btn{margin-right:0}
 .actions .menu{width:max-content;max-width:100%;min-width:10em;margin-top:8px}
 .actions .menu .item{margin-right:0}
+/* Wide screens lift this menu out of the row. Narrow screens keep it in the card. */
+.menu-float{position:fixed;z-index:30;margin:0;width:max-content;min-width:10em;max-width:min(18em,calc(100vw - 16px));background:#fff;box-shadow:0 8px 24px rgba(15,23,42,.14)}
+.menu-float a.item:hover,.menu-float button.item:hover:not(:disabled){background:#f3f4f6}
 .empty{padding:28px;text-align:center;color:#6b7280}
 #msg{margin:10px 0 0;min-height:20px;font-size:13px;color:#b91c1c}
 .agent-entry{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:10px 0 0;font-size:13px;color:#6b7280}
@@ -192,20 +195,62 @@ function renameButton(c,cls,isBusy){return button(tr('l.rename'),cls,isBusy,tr('
 function removeButton(c,cls,isBusy){
   return button(tr('l.remove'),cls,isBusy||c.status==='running',c.status==='running'?tr('l.removeRunning'):tr('l.removeTitle'),function(){remove(c)});
 }
+var floatMenu=null,floatBtn=null;
+function menuNodes(){
+  return document.querySelectorAll('#rows .menu, #cards .menu, .menu-float');
+}
+function restoreMenu(menu){
+  var floating=menu.classList.contains('menu-float');
+  menu.classList.remove('menu-float');
+  menu.style.left='';
+  menu.style.top='';
+  var home=menu._home;
+  if(home&&home.isConnected&&menu.parentNode!==home){
+    if(menu._after&&menu._after.parentNode===home)home.insertBefore(menu,menu._after);
+    else home.appendChild(menu);
+  }else if(floating&&(!home||!home.isConnected)){
+    menu.remove();
+  }
+}
 function closeMenus(){
-  document.querySelectorAll('#rows .menu, #cards .menu').forEach(function(menu){
+  menuNodes().forEach(function(menu){
     menu.hidden=true;
+    restoreMenu(menu);
     var btn=document.querySelector('.more-btn[aria-controls="'+menu.id+'"]');
     if(btn)btn.setAttribute('aria-expanded','false');
   });
+  floatMenu=null;floatBtn=null;
+}
+function placeFloatMenu(){
+  if(!floatMenu||floatMenu.hidden||!floatBtn)return;
+  var rect=floatBtn.getBoundingClientRect(),menu=floatMenu;
+  var width=menu.offsetWidth,height=menu.offsetHeight;
+  var left=rect.right-width;
+  if(left<8)left=8;
+  if(left+width>window.innerWidth-8)left=Math.max(8,window.innerWidth-8-width);
+  var top=rect.bottom+4;
+  if(top+height>window.innerHeight-8&&rect.top-height-4>=8)top=rect.top-height-4;
+  menu.style.left=left+'px';
+  menu.style.top=top+'px';
+}
+function floatDesktopMenu(btn,menu){
+  if(!menu._home){menu._home=menu.parentNode;menu._after=menu.nextSibling}
+  document.body.appendChild(menu);
+  menu.classList.add('menu-float');
+  floatMenu=menu;floatBtn=btn;
+  placeFloatMenu();
 }
 function toggleMenu(btn,menu){
   var open=menu.hidden;
   closeMenus();
-  if(open){menu.hidden=false;btn.setAttribute('aria-expanded','true');if(menu.scrollIntoView)menu.scrollIntoView({block:'nearest'})}
+  if(!open)return;
+  menu.hidden=false;
+  btn.setAttribute('aria-expanded','true');
+  if(menu.closest('#rows'))floatDesktopMenu(btn,menu);
+  else if(menu.scrollIntoView)menu.scrollIntoView({block:'nearest'});
 }
 function menuVisible(){
-  var menus=document.querySelectorAll('#rows .menu, #cards .menu');
+  var menus=menuNodes();
   for(var i=0;i<menus.length;i++)if(!menus[i].hidden&&menus[i].getClientRects().length)return true;
   return false;
 }
@@ -313,6 +358,7 @@ function emptyText(){
   return tr('l.empty');
 }
 function render(list){
+  closeMenus();
   rowsEl.textContent='';cardsEl.textContent='';
   summaryEl.textContent=summaryText(list);
   if(!list.length){
@@ -394,6 +440,11 @@ document.addEventListener('click',function(ev){
   closeMenus();
 });
 document.addEventListener('keydown',function(ev){if(ev.key==='Escape')closeMenus()});
+window.addEventListener('scroll',placeFloatMenu,true);
+window.addEventListener('resize',function(){
+  if(floatMenu&&window.matchMedia('(max-width:700px)').matches)closeMenus();
+  else placeFloatMenu();
+});
 var langSel=document.getElementById('lang-select');
 fetch('/api/lang',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){langSel.value=d.lang||'auto'}).catch(function(){});
 langSel.addEventListener('change',async function(){

@@ -68,6 +68,9 @@ class ListLayoutMarkupTest(unittest.TestCase):
         self.assertIn("+'/unlock'", HTML)
         self.assertIn('if(!menuVisible())refresh()', HTML)
         self.assertIn("#rows .menu, #cards .menu", HTML)
+        self.assertIn('.menu-float{position:fixed', compact)
+        self.assertIn('floatDesktopMenu', HTML)
+        self.assertNotIn('.menu-float', media_blocks(HTML)[0][1])
         row = HTML.split('function renderRow', 1)[1].split('function renderCard', 1)[0]
         self.assertLess(row.index("previewControl(c,'mlink')"), row.index('moreControl'))
         self.assertIn('fillMenu', row)
