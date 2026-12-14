@@ -31,7 +31,7 @@ canvas_mod.ListHandler.log_message = lambda self, *args: None
 
 LIVE_KEYS = {
     'id', 'display_id', 'name', 'port', 'status', 'status_note', 'dir',
-    'created_at', 'project_path', 'metadata_missing',
+    'created_at', 'project_path', 'metadata_missing', 'locked',
 }
 
 

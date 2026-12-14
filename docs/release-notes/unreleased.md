@@ -2,6 +2,8 @@
 
 ## 简体中文
 
+画布列表可以锁定正在运行的画布。锁定写在该画布的 `canvas.json`（`locked`、`locked_at`），列表里置顶（多个锁定按锁定时间从新到旧），名称旁有锁标记。锁定期间列表、命令行和其他入口都不能停止或归档，必须先解锁；进程自己退出或无响应后，锁定仍在，仍可解锁，但不能再次锁定。解锁后取消置顶，停止和归档按该状态原来的规则回来。已停止的锁定画布仍可启动。改名仍同时写两份 JSON，并保留锁定字段。桌面和窄屏都只把「手机预览」留在外面，其余操作（改名、锁定或解锁、打开/启动/停止，分隔线下面是归档）收进「更多」。已归档页不加锁定，恢复仍可用。
+
 平铺视图里，画面标题折成多行时，标题栏会跟着变高（仍至少 68px），标题和副标题都留在标题栏里，副标题不再压到下面的手机屏幕上。同一行的每块屏幕都用这一行里最高的标题栏，手机上下对齐；下面的行和后面的分组整行下移。标题只有一行时，标题栏仍是原来的 68px。标题右侧仍留出复制引用和手机预览两个按钮的位置。
 
 具体画布也提供 `GET /agent` 和 `GET /agent.md`。内容和列表上同一语言的那份相同，包括运行目录里的 `AGENT.custom.md`，不会另存一份。`?lang=zh` 或 `?lang=en` 仍只影响这一次；不带时跟随已保存的语言。读写附加说明仍只在列表上（`/api/agent-custom`）。说明开头改为先看这个地址的 `/healthz`：`service` 是 `ui-canvas` 时，这是具体画布，列表在同一主机，端口用这里的 `list_port`；`service` 是 `ui-canvas-list` 时，这个地址就是列表。
@@ -72,6 +74,8 @@ UI Canvas 元素地址
 升级到编号画布之后，不要再用已经装上的旧副本操作同一个 runtime。旧版的 `dir_ports` 看不到编号目录，给新画布选端口时可能选到已经被占用的端口。
 
 ## English
+
+A running canvas can be locked from the list. The lock is `locked` and `locked_at` on that canvas's `canvas.json`. Locked canvases stay at the top (newest lock first) and show a lock mark beside the name. While locked, stop and archive are refused by the list API, the CLI, and the other entries that stop or archive a canvas; unlock first. If the process then exits or becomes unresponsive, the lock stays, unlock still works, and it cannot be locked again. After unlock it leaves the pinned group, and stop and archive follow that status again. Start still works on a locked canvas that has stopped. Rename still writes both JSON files and keeps the lock fields. On both desktop and narrow screens, only Mobile preview stays outside More. Rename, Lock or Unlock, and Open, Start or Stop are inside More, with Archive under the separator. The archived list has no lock action; Restore stays available.
 
 In the tile view, a frame title that wraps grows its title bar (still at least 68px) so the title and subtitle stay inside the bar, above the phone. Every frame in that row uses the row's tallest title bar, so the phones stay level, and later rows and sections move down. A one-line title keeps the 68px bar. The title leaves room on the right for the copy-reference and mobile-preview buttons.
 

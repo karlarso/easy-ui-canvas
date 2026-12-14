@@ -14,7 +14,8 @@ Fixed runtime directory (~/ui-canvas-runtime or $UI_CANVAS_RUNTIME):
   AGENT.custom.md         optional list-wide Markdown appended to /agent and /agent.md.
                           Outside app/, so ensure-list and an app upgrade do not remove it.
 A single list service (default port 4042) scans canvases/ and shows their status.
-`remove` moves a canvas into trash/ (it is not deleted). `list --archived` and the
+`remove` moves a canvas into trash/ (it is not deleted). A canvas with canvas.json
+`locked: true` cannot be stopped or removed until `unlock`. `list --archived` and the
 list page show those directories; `restore` moves one back into canvases/.
 The list and each canvas serve the same agent guide at /agent (HTML) and /agent.md
 (plain Markdown). A non-empty AGENT.custom.md in the runtime root is appended to both
@@ -1990,6 +1991,27 @@ def find_canvas(runtime, cid):
         return entry
     raise CanvasError(tr('s.noCanvas', id=label), 404)
 
+def lock_state(meta, cid):
+    """(locked, locked_at) from canvas.json.
+
+    Only boolean true counts. A missing field, false, or any other JSON value is
+    unlocked, and a file whose id does not match the directory is not a lock.
+    locked_at is kept only while locked, and only when it is a non-empty string.
+    """
+    if not isinstance(meta, dict) or meta.get('id') != cid or meta.get('locked') is not True:
+        return False, None
+    stamp = meta.get('locked_at')
+    if not isinstance(stamp, str) or not stamp.strip():
+        return True, None
+    return True, stamp
+
+def refuse_if_locked(cdir, cid, kind):
+    """Stop and archive both refuse while canvas.json says this canvas is locked."""
+    if lock_state(read_canvas_json(cdir), cid)[0]:
+        if kind == 'stop':
+            raise CanvasError(tr('s.lockedStop'), 409)
+        raise CanvasError(tr('s.lockedArchive'), 409)
+
 def canvas_record(entry):
     """Cheap description of one canvas dir (no network)."""
     match = DIR_RE.match(entry.name)
@@ -1997,7 +2019,8 @@ def canvas_record(entry):
     meta = read_canvas_json(entry)
     scheme = meta.get('id_scheme') if isinstance(meta, dict) else None
     record = {'id': cid, 'display_id': display_canvas_id(cid, scheme), 'port': port, 'dir': entry.name,
-              'path': str(entry), 'name': None, 'created_at': None, 'project_path': None, 'metadata_missing': False}
+              'path': str(entry), 'name': None, 'created_at': None, 'project_path': None, 'metadata_missing': False,
+              'locked': False, 'locked_at': None}
     if meta is None or meta.get('id') != cid:
         record['metadata_missing'] = True
         record['name'] = tr('s.metaMissingName')
@@ -2005,6 +2028,7 @@ def canvas_record(entry):
         record['name'] = str(meta.get('name') or display_canvas_id(cid, scheme))
         record['created_at'] = meta.get('created_at')
         record['project_path'] = meta.get('project_path') or None
+        record['locked'], record['locked_at'] = lock_state(meta, cid)
     return record
 
 def scan_canvases(runtime):
@@ -2084,7 +2108,8 @@ def archived_record(entry):
     record = {'id': cid, 'display_id': display_canvas_id(cid, scheme), 'port': port,
               'dir': '%d-%s' % (port, cid), 'path': str(entry), 'name': None, 'created_at': None,
               'project_path': None, 'metadata_missing': False, 'status': 'archived', 'status_note': None,
-              'archived': True, 'trash': entry.name, 'archived_at': archived_timestamp(entry.name)}
+              'archived': True, 'trash': entry.name, 'archived_at': archived_timestamp(entry.name),
+              'locked': False, 'locked_at': None}
     if meta is None or meta.get('id') != cid:
         record['metadata_missing'] = True
         record['name'] = tr('s.metaMissingName')
@@ -2093,6 +2118,7 @@ def archived_record(entry):
         record['name'] = str(meta.get('name') or display_canvas_id(cid, scheme))
         record['created_at'] = meta.get('created_at')
         record['project_path'] = meta.get('project_path') or None
+        record['locked'], record['locked_at'] = lock_state(meta, cid)
     return record
 
 class _NewestFirst:
@@ -2161,17 +2187,25 @@ def _canvas_id_sort_key(item):
     return (1, cid)
 
 def _canvas_sort_key(item):
-    """Newest created_at first.
+    """Locked canvases first (newest locked_at), then newest created_at.
 
-    A missing or unreadable created_at (legacy canvases, metadata missing) sorts
-    after every canvas that has one. Ties, and that fallback group, use id order:
-    numbered ids ascending, then legacy ids by stored id. Directory mtime is not used.
+    A locked canvas with no readable locked_at stays in the locked group, after
+    those that have one. Unlocked canvases keep the previous order: a missing or
+    unreadable created_at (legacy canvases, metadata missing) sorts after every
+    unlocked canvas that has one. Ties use id order: numbered ids ascending, then
+    legacy ids by stored id. Directory mtime is not used. The archived list does
+    not use this key.
     """
-    stamp = _created_at_timestamp(item.get('created_at'))
     ident = _canvas_id_sort_key(item)
+    if item.get('locked') is True:
+        stamp = _created_at_timestamp(item.get('locked_at'))
+        if stamp is None:
+            return (0, 1, 0.0, ident)
+        return (0, 0, -stamp, ident)
+    stamp = _created_at_timestamp(item.get('created_at'))
     if stamp is None:
-        return (1, 0.0, ident)
-    return (0, -stamp, ident)
+        return (1, 1, 0.0, ident)
+    return (1, 0, -stamp, ident)
 
 def canvas_stats(entry):
     """Numbers shown in the removal confirmation."""
@@ -2433,9 +2467,16 @@ def serve_process_matches(pid, cdir_name):
     return bool(args) and 'canvas.py' in args and re.search(r'(^|\s)serve(\s|$)', args) is not None and cdir_name in args
 
 def stop_canvas(runtime, cid):
+    """Stop one canvas. Locked canvases are refused until unlock, including when already stopped."""
+    find_canvas(runtime, cid)  # 404 before the lock, and without creating run/
+    with create_lock(runtime):
+        return _stop_canvas(runtime, cid)
+
+def _stop_canvas(runtime, cid):
     cdir = find_canvas(runtime, cid)
     match = DIR_RE.match(cdir.name)
     port, cid = int(match.group(1)), match.group(2)
+    refuse_if_locked(cdir, cid, 'stop')
     label = display_canvas_id(cid, (read_canvas_json(cdir) or {}).get('id_scheme'))
     pid = listening_pid(port)
     if pid is None:
@@ -2456,6 +2497,7 @@ def remove_canvas(runtime, cid):
         cdir = find_canvas(runtime, cid)
         match = DIR_RE.match(cdir.name)
         port, cid = int(match.group(1)), match.group(2)
+        refuse_if_locked(cdir, cid, 'archive')
         state, _ = classify_canvas(port, cid)
         if state == 'running':
             raise CanvasError(tr('s.removeRunning'), 409)
@@ -2473,6 +2515,65 @@ def remove_canvas(runtime, cid):
         os.rename(str(cdir), str(target))
     return {'id': cid, 'display_id': display_canvas_id(cid, (read_canvas_json(target) or {}).get('id_scheme')),
             'removed': True, 'trash': str(target), 'stats': stats}
+
+def _id_in_trash(runtime, cid):
+    """True when some trash directory carries this canvas id. Does not raise on an ambiguous id."""
+    try:
+        stored = normalize_canvas_id(cid)
+    except CanvasError:
+        return False
+    for _entry, match in iter_trash_entries(runtime):
+        if match.group(2) == stored:
+            return True
+    return False
+
+def _lock_payload(cid, meta, locked, locked_at):
+    scheme = meta.get('id_scheme') if isinstance(meta, dict) else None
+    name = meta.get('name') if isinstance(meta, dict) else None
+    return {'id': cid, 'display_id': display_canvas_id(cid, scheme), 'name': name,
+            'locked': locked, 'locked_at': locked_at}
+
+def set_canvas_lock(runtime, cid, locked):
+    """Write canvas.json locked and locked_at. Other fields stay as they are.
+
+    Lock is accepted only while the canvas is running. Locking again keeps the
+    existing locked_at. Unlock is allowed after the process has stopped or become
+    unresponsive, and clears locked_at. An archived canvas cannot be newly locked.
+    """
+    ensure_runtime(runtime)
+    with create_lock(runtime):
+        try:
+            cdir = find_canvas(runtime, cid)
+        except CanvasError as error:
+            if locked and error.status == 404 and _id_in_trash(runtime, cid):
+                raise CanvasError(tr('s.lockNotRunning'), 409)
+            raise
+        match = DIR_RE.match(cdir.name)
+        port, stored = int(match.group(1)), match.group(2)
+        meta = read_canvas_json(cdir)
+        if not isinstance(meta, dict) or meta.get('id') != stored:
+            if locked:
+                raise CanvasError(tr('s.lockNotRunning'), 409)
+            raise CanvasError(tr('s.lockMeta'), 409)
+        if locked:
+            state, _note = classify_canvas(port, stored)
+            if state != 'running':
+                raise CanvasError(tr('s.lockNotRunning'), 409)
+            current = meta.get('locked_at')
+            if meta.get('locked') is True and isinstance(current, str) and current.strip():
+                return _lock_payload(stored, meta, True, current)
+            updated = dict(meta)
+            updated['locked'] = True
+            updated['locked_at'] = now()
+            write_json_atomic(cdir / 'canvas.json', updated)
+            return _lock_payload(stored, updated, True, updated['locked_at'])
+        if meta.get('locked') is not True and meta.get('locked_at') is None:
+            return _lock_payload(stored, meta, False, None)
+        updated = dict(meta)
+        updated['locked'] = False
+        updated['locked_at'] = None
+        write_json_atomic(cdir / 'canvas.json', updated)
+        return _lock_payload(stored, updated, False, None)
 
 def find_archived(runtime, cid, trash_name=None):
     """Resolve an archived canvas to its trash directory (direct child, never a symlink).
@@ -3149,6 +3250,7 @@ class ScanCache:
 def public_record(record):
     keep = ('id', 'display_id', 'name', 'port', 'status', 'status_note', 'dir', 'created_at', 'project_path', 'metadata_missing')
     shown = {key: record.get(key) for key in keep}
+    shown['locked'] = record.get('locked') is True
     # Live rows stay the previous shape. Archived rows add the trash directory name.
     if record.get('archived'):
         shown['archived'] = True
@@ -3215,7 +3317,7 @@ class ListHandler(RequestMixin, SimpleHTTPRequestHandler):
                 'id_schemes': list(ID_SCHEMES)}
     def route(self):
         path = urlparse(self.path).path
-        match = re.match(r'^/api/canvases/([^/]+)(?:/(start|stop|rename|restore))?/?$', path)
+        match = re.match(r'^/api/canvases/([^/]+)(?:/(start|stop|rename|restore|lock|unlock))?/?$', path)
         if not match:
             return path, None, None
         return path, unquote(match.group(1)), match.group(2)
@@ -3270,6 +3372,10 @@ class ListHandler(RequestMixin, SimpleHTTPRequestHandler):
                 result = start_canvas(runtime, cid, self.ctx['bind'], self.ctx['port'])
             elif method == 'POST' and action == 'stop':
                 result = stop_canvas(runtime, cid)
+            elif method == 'POST' and action == 'lock':
+                result = set_canvas_lock(runtime, cid, True)
+            elif method == 'POST' and action == 'unlock':
+                result = set_canvas_lock(runtime, cid, False)
             elif method == 'POST' and action == 'rename':
                 payload = read_json_body(self, 8000)
                 result = rename_canvas(runtime, cid, payload.get('name'))
@@ -3651,6 +3757,10 @@ def build_parser():
     bind_arg(p)
     p = add('stop', tr('cli.stop'))
     canvas_arg(p, True)
+    p = add('lock', tr('cli.lock'))
+    canvas_arg(p, True)
+    p = add('unlock', tr('cli.unlock'))
+    canvas_arg(p, True)
     p = add('list', tr('cli.list'))
     p.add_argument('--archived', action='store_true', help=tr('cli.archived'))
     p = add('services', tr('cli.services'))
@@ -3726,6 +3836,10 @@ def dispatch(args, parser):
         return emit(start_canvas(runtime, args.canvas, args.bind, list_port))
     if command == 'stop':
         return emit(stop_canvas(runtime, args.canvas))
+    if command == 'lock':
+        return emit(set_canvas_lock(runtime, args.canvas, True))
+    if command == 'unlock':
+        return emit(set_canvas_lock(runtime, args.canvas, False))
     if command == 'rename':
         return emit(rename_canvas(runtime, args.canvas, args.name))
     if command in ('list', 'services'):
