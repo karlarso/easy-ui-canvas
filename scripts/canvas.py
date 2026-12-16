@@ -801,11 +801,12 @@ def current_lang():
         _I18N['cli'] = cli_lang()
     return _I18N['cli']
 
-def tr(key, **params):
+def tr(message_id, **params):
+    # Named message_id so key= can fill the {key} placeholder (s.dupElement, s.cfgMissing).
     table = i18n_dict()
-    text = table.get(current_lang(), {}).get(key)
+    text = table.get(current_lang(), {}).get(message_id)
     if text is None:
-        text = table.get('en', {}).get(key, key)
+        text = table.get('en', {}).get(message_id, message_id)
     return re.sub(r'\{(\w+)\}', lambda m: str(params.get(m.group(1), m.group(0))), text)
 
 def inject_i18n(page, runtime):

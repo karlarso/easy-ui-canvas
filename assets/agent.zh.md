@@ -139,7 +139,7 @@ python3 "<runtime>/app/scripts/canvas.py" new --name '我的画布' --runtime-di
 
 - `canvas.json` — 列表元数据。`id` 是存储形式。不要改 `id` 或 `id_scheme`。`name` 只能通过改名来改。`locked`（布尔值，缺了就是未锁定）和 `locked_at`（锁定时写入，解锁后为 null 或不写）留在这个文件里。改名会保留它们。不要另建锁定清单。
 - `project.json` — 设计。`id` 是项目 id（保持不变）。改名之后 `name` 必须和 `canvas.json` 一致。`revision` 是字符串，例如 `v1`。`frames` 是非空数组，每项 `{id, title, width, height, path, group?, state?}`。`path` 是 `frames/` 下的 `.html`。宽高是 CSS 像素，100–4000。可选 `flow_start`（帧 id）、`columns`（默认 3）、`notes`。
-- `frames/*.html` — 声明式片段。需要跨版本跟踪的元素加上 `data-ui-id` 和 `data-ui-label`。id 在一帧内唯一，同一元素在各版本里保持不变。CSS 用 `[data-frame-id="<帧 id>"]` 限定范围。不要全局 CSS，不要全局 id，不要脚本（脚本不会执行）。不要画手机系统装饰（时钟、电量、信号、刘海、状态栏、首页指示条）。不要定义 `--canvas-fg` 或 `--canvas-muted`。
+- `frames/*.html` — 声明式片段。需要跨版本跟踪的元素加上 `data-ui-id` 和 `data-ui-label`。id 在一帧内唯一，同一元素在各版本里保持不变。不要使用 `data-ui-id="screen"`；这个名字留给整帧。CSS 用 `[data-frame-id="<帧 id>"]` 限定范围。不要全局 CSS，不要全局 id，不要脚本（脚本不会执行）。不要画手机系统装饰（时钟、电量、信号、刘海、状态栏、首页指示条）。不要定义 `--canvas-fg` 或 `--canvas-muted`。
 - `media/` — 设计自己的图片。引用路径是 `/project/media/<file>`。
 - `DESIGN.md` — **当前版本**的设计与功能说明（给人只读，给设计迭代和开发交付使用；详见下文「设计文档：`DESIGN.md`」）。只写当前这一版的设计与功能，**不要**写入版本历史；每次 `snapshot` 会把当时的 `DESIGN.md` 归档进 `snapshots/<revision>/DESIGN.md`。`GET <canvas-origin>/api/design` 返回 `{"markdown":"..."}` 或 `{"markdown":null}`（依赖可读的 `project.json`；过大为 413）。
 - `runtime/feedback.sqlite3` — 评论。不要直接改数据库。

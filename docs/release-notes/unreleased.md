@@ -2,6 +2,8 @@
 
 ## 简体中文
 
+添加评论时，如果某一帧（或批注）里的 `data-ui-id` 重复、无效，或用了保留名 `screen`，接口返回这条说明本身，例如「元素 ID 重复或无效：screen」。项目配置缺少必填项时，返回的是「配置缺少 …」。以前这两句在翻译时参数名和占位符撞车，页面上只能看到 `tr() got multiple values for argument 'key'`。`screen` 仍然不能当作元素 id。`/agent.md` 写明不要使用 `data-ui-id="screen"`。
+
 画布列表可以锁定正在运行的画布。锁定写在该画布的 `canvas.json`（`locked`、`locked_at`），列表里置顶（多个锁定按锁定时间从新到旧），名称旁有锁标记。锁定期间列表、命令行和其他入口都不能停止或归档，必须先解锁；进程自己退出或无响应后，锁定仍在，仍可解锁，但不能再次锁定。解锁后取消置顶，停止和归档按该状态原来的规则回来。已停止的锁定画布仍可启动。改名仍同时写两份 JSON，并保留锁定字段。桌面和窄屏都只把「手机预览」留在外面，其余操作（改名、锁定或解锁、打开/启动/停止，分隔线下面是归档）收进「更多」。桌面（宽于 700px）上这个菜单悬浮在按钮旁，盖住下面的内容，不把这一行撑高。窄屏仍在卡片里展开，卡片跟着变高。已归档页不加锁定，恢复仍可用。
 
 平铺视图里，画面标题折成多行时，标题栏会跟着变高（仍至少 68px），标题和副标题都留在标题栏里，副标题不再压到下面的手机屏幕上。同一行的每块屏幕都用这一行里最高的标题栏，手机上下对齐；下面的行和后面的分组整行下移。标题只有一行时，标题栏仍是原来的 68px。标题右侧仍留出复制引用和手机预览两个按钮的位置。
@@ -74,6 +76,8 @@ UI Canvas 元素地址
 升级到编号画布之后，不要再用已经装上的旧副本操作同一个 runtime。旧版的 `dir_ports` 看不到编号目录，给新画布选端口时可能选到已经被占用的端口。
 
 ## English
+
+Adding a comment returns the real reason when a `data-ui-id` in any frame or note is a duplicate, invalid, or the reserved name `screen`, for example "Duplicate or invalid element ID: screen". A project config missing a required field returns "The project config is missing …". Those two messages used to come back as `tr() got multiple values for argument 'key'`, because the translation helper's parameter shared that name with the `{key}` placeholder. `screen` is still not a valid element id. `/agent.md` says not to use `data-ui-id="screen"`.
 
 A running canvas can be locked from the list. The lock is `locked` and `locked_at` on that canvas's `canvas.json`. Locked canvases stay at the top (newest lock first) and show a lock mark beside the name. While locked, stop and archive are refused by the list API, the CLI, and the other entries that stop or archive a canvas; unlock first. If the process then exits or becomes unresponsive, the lock stays, unlock still works, and it cannot be locked again. After unlock it leaves the pinned group, and stop and archive follow that status again. Start still works on a locked canvas that has stopped. Rename still writes both JSON files and keeps the lock fields. On both desktop and narrow screens, only Mobile preview stays outside More. Rename, Lock or Unlock, and Open, Start or Stop are inside More, with Archive under the separator. On a wide screen the menu floats over the row and does not make the row taller. On a narrow screen it stays in the card and the card grows. The archived list has no lock action; Restore stays available.
 
