@@ -150,6 +150,68 @@ class BoardCommentsTest(unittest.TestCase):
         finally:
             write(self.root / 'frames/f2.html', FRAME2)
 
+    def translated(self, message_id, lang, **params):
+        text = DICT[lang][message_id]
+        for name, value in params.items():
+            text = text.replace('{' + name + '}', str(value))
+        return text
+
+    def test_bad_element_id_returns_the_translated_error(self):
+        """Saving a comment parses every frame. A reserved, duplicate or invalid id is the readable error, not a tr() TypeError."""
+        cases = (
+            ('<div class="screen" data-ui-id="screen" data-ui-label="Preview scroll">x</div>', 'screen'),
+            ('<main><b data-ui-id="go" data-ui-label="A">a</b><i data-ui-id="go" data-ui-label="B">b</i></main>', 'go'),
+            ('<main><b data-ui-id="not an id" data-ui-label="Bad">x</b></main>', 'not an id'),
+        )
+        previous = getattr(canvas._REQUEST, 'lang', None)
+        try:
+            for html, element_id in cases:
+                write(self.root / 'frames/f2.html', html)
+                for lang in ('en', 'zh'):
+                    canvas._REQUEST.lang = lang
+                    self.assertEqual(canvas.tr('s.dupElement', key=element_id), self.translated('s.dupElement', lang, key=element_id))
+                    status, data = self.post('f1--go', lang=lang, text='rejected while another frame is bad')
+                    self.assertEqual(status, 400, (element_id, lang, data))
+                    self.assertEqual(data['error'], self.translated('s.dupElement', lang, key=element_id))
+            write(self.root / 'frames/f2.html', FRAME2)
+            write(self.root / 'frames/n1.html', '<p data-ui-id="screen" data-ui-label="Note screen">x</p>')
+            status, data = self.post('f1--head', text='rejected while a note uses the reserved id')
+            self.assertEqual((status, data['error']), (400, self.translated('s.dupElement', 'en', key='screen')))
+        finally:
+            write(self.root / 'frames/f2.html', FRAME2)
+            write(self.root / 'frames/n1.html', NOTE1)
+            if previous is None:
+                if hasattr(canvas._REQUEST, 'lang'):
+                    del canvas._REQUEST.lang
+            else:
+                canvas._REQUEST.lang = previous
+        status, data = self.post('f2--screen', text='whole frame is still the reserved target')
+        self.assertEqual(status, 201, data)
+        self.assertEqual(data['comment']['element'], 'Frame Two · Whole layout')
+        self.assertEqual(self.post('f1--go')[0], 201)
+
+    def test_missing_project_field_returns_the_translated_error(self):
+        saved = project(notes=[NOTE_ENTRY])
+        saved.pop('name')
+        self.save_project(saved)
+        previous = getattr(canvas._REQUEST, 'lang', None)
+        try:
+            for lang in ('en', 'zh'):
+                canvas._REQUEST.lang = lang
+                self.assertEqual(canvas.tr('s.cfgMissing', key='name'), self.translated('s.cfgMissing', lang, key='name'))
+                status, body = self.post('f1--go', lang=lang)
+                self.assertEqual(status, 400, (lang, body))
+                self.assertEqual(body['error'], self.translated('s.cfgMissing', lang, key='name'))
+                status, body = self.request('GET', '/api/project', lang=lang)
+                self.assertEqual(status, 400, (lang, body))
+                self.assertEqual(body['error'], self.translated('s.cfgMissing', lang, key='name'))
+        finally:
+            if previous is None:
+                if hasattr(canvas._REQUEST, 'lang'):
+                    del canvas._REQUEST.lang
+            else:
+                canvas._REQUEST.lang = previous
+
     # --- notes outside every frame --------------------------------------------------------------------------------
     def test_note_and_its_elements_belong_to_the_canvas(self):
         status, data = self.post('~note~n1', position={'x': 0.7, 'y': 0.02})

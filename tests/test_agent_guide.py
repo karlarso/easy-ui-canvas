@@ -38,6 +38,7 @@ MARKERS = (
     'POST <canvas-origin>/api/rename',
     '/m/',
     'data-ui-id',
+    'data-ui-id="screen"',
     'data-goto',
     'data-keep-scroll',
     'other_revisions',
