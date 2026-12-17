@@ -99,6 +99,25 @@ class ListLayoutMarkupTest(unittest.TestCase):
         self.assertIn('l.agentHint', HTML)
         self.assertLess(HTML.index('class="agent-entry"'), HTML.index('<main'))
 
+    def test_table_cells_stay_on_one_line_and_truncate(self):
+        compact = re.sub(r'\s+', '', HTML)
+        self.assertIn('table-layout:fixed', compact)
+        self.assertIn('th,td{text-align:left;padding:10px14px;border-bottom:1pxsolid#eef0f3;vertical-align:top;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}', compact)
+        self.assertIn('.row-actions{display:flex;flex-wrap:nowrap', compact)
+        self.assertNotIn('overflow-x:auto', compact)
+        self.assertNotIn('overflow-x:scroll', compact)
+        self.assertNotIn('overflow-wrap:anywhere', compact)
+        self.assertIn('class="c-name"', HTML)
+        self.assertIn('@container (max-width:800px)', HTML)
+        self.assertIn('link.title=String(c.name)', HTML)
+        self.assertIn('node.title=text', HTML)
+        self.assertIn('created.title=createdText', HTML)
+        row = HTML.split('function renderRow', 1)[1].split('function renderCard', 1)[0]
+        self.assertIn('subLine', row)
+        card = HTML.split('function renderCard', 1)[1].split('function render', 1)[0]
+        self.assertIn('subLine', card)
+        self.assertIn('meta.title=metaText', card)
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

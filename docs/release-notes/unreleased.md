@@ -2,6 +2,8 @@
 
 ## 简体中文
 
+画布列表的表格不再折行。表头、编号、名称、下面的项目路径、端口、状态、创建时间和操作按钮都保持一行。窗口变窄时，名称和过长的路径在列宽里用省略号截断，鼠标悬停可以看到全文；短列仍尽量保持完整，表格不会出现横向滚动。窄屏卡片里的标题、路径和编号同样不折行。
+
 添加评论时，如果某一帧（或批注）里的 `data-ui-id` 重复、无效，或用了保留名 `screen`，接口返回这条说明本身，例如「元素 ID 重复或无效：screen」。项目配置缺少必填项时，返回的是「配置缺少 …」。以前这两句在翻译时参数名和占位符撞车，页面上只能看到 `tr() got multiple values for argument 'key'`。`screen` 仍然不能当作元素 id。`/agent.md` 写明不要使用 `data-ui-id="screen"`。
 
 画布列表可以锁定正在运行的画布。锁定写在该画布的 `canvas.json`（`locked`、`locked_at`），列表里置顶（多个锁定按锁定时间从新到旧），名称旁有锁标记。锁定期间列表、命令行和其他入口都不能停止或归档，必须先解锁；进程自己退出或无响应后，锁定仍在，仍可解锁，但不能再次锁定。解锁后取消置顶，停止和归档按该状态原来的规则回来。已停止的锁定画布仍可启动。改名仍同时写两份 JSON，并保留锁定字段。桌面和窄屏都只把「手机预览」留在外面，其余操作（改名、锁定或解锁、打开/启动/停止，分隔线下面是归档）收进「更多」。桌面（宽于 700px）上这个菜单悬浮在按钮旁，盖住下面的内容，不把这一行撑高。窄屏仍在卡片里展开，卡片跟着变高。已归档页不加锁定，恢复仍可用。
@@ -76,6 +78,8 @@ UI Canvas 元素地址
 升级到编号画布之后，不要再用已经装上的旧副本操作同一个 runtime。旧版的 `dir_ports` 看不到编号目录，给新画布选端口时可能选到已经被占用的端口。
 
 ## English
+
+The canvas list table no longer wraps. Headers, the id, the name, the project path under it, the port, the status, the created time and the action buttons each stay on one line. On a narrower window the name and a long path truncate with an ellipsis inside the column, and hovering shows the full text. The short columns stay readable, and the table does not scroll sideways. On a narrow card the title, the path and the id stay on one line too.
 
 Adding a comment returns the real reason when a `data-ui-id` in any frame or note is a duplicate, invalid, or the reserved name `screen`, for example "Duplicate or invalid element ID: screen". A project config missing a required field returns "The project config is missing …". Those two messages used to come back as `tr() got multiple values for argument 'key'`, because the translation helper's parameter shared that name with the `{key}` placeholder. `screen` is still not a valid element id. `/agent.md` says not to use `data-ui-id="screen"`.
 
