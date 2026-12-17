@@ -4,7 +4,7 @@
 const fs=require('fs'),assert=require('assert'),path=require('path');
 const src=fs.readFileSync(path.join(__dirname,'..','assets','canvas.js'),'utf8');
 const block=src.match(/\/\/ <history-link>[\s\S]*?\/\/ <\/history-link>/);assert(block,'block missing');
-const api=new Function(block[0]+'\n;return{historyRevOk,historyQueryRev,historyQueryRejected,historyHashRev,historyBootRev,historySearch,historyShareUrl}')();
+const api=new Function(block[0]+'\n;return{historyRevOk,historyQueryRev,historyQueryRejected,historyHashRev,historyBootRev,historySearch,historyShareUrl,historyLinkChoices,historyChoiceLabel,historyUnspecifiedHost}')();
 let n=0,fail=0;const t=(name,fn)=>{try{fn();n++;console.log('PASS',name)}catch(e){fail++;console.log('FAIL',name,e.message)}};
 
 t('tile history link is origin plus ?rev and opens that rev',()=>{
@@ -66,6 +66,104 @@ t('writing the address keeps other query flags and drops rev when leaving histor
  assert.strictEqual(api.historySearch('?load=all&rev=r1',''),'?load=all');
  assert.strictEqual(api.historySearch('?rev=r1',''),'');
  assert.strictEqual(api.historySearch('','v3'),'?rev=v3');
+});
+
+const labels={current:'This page','local-only':'This computer only',lan:'LAN',tailscale:'Tailscale',explicit:'Bound address'};
+const share={rev:'r3',flow:false,frame:''};
+const report={
+ port:4100,discovery:'ok',
+ addresses:[
+  {address:'192.168.1.20',access:'lan'},
+  {address:'100.64.8.8',access:'tailscale'},
+  {address:'127.0.0.1',access:'local-only'},
+  {address:'0.0.0.0',access:'explicit'},
+  {address:'::',access:'explicit'}
+ ]
+};
+
+t('bound addresses become that version URL, current origin first and not repeated',()=>{
+ const model=api.historyLinkChoices({origin:'http://127.0.0.1:4100'},report,share);
+ assert.strictEqual(model.empty,false);
+ assert.strictEqual(model.discoveryFailed,false);
+ assert.strictEqual(model.choices[0].url,'http://127.0.0.1:4100/?rev=r3');
+ assert.strictEqual(model.choices[0].current,true);
+ assert.strictEqual(model.choices[0].access,'local-only');
+ assert.strictEqual(model.choices.filter(c=>c.host==='127.0.0.1').length,1);
+ const lan=model.choices.find(c=>c.access==='lan');
+ assert.strictEqual(lan.url,'http://192.168.1.20:4100/?rev=r3');
+ assert.strictEqual(lan.current,false);
+ const ts=model.choices.find(c=>c.access==='tailscale');
+ assert.strictEqual(ts.url,'http://100.64.8.8:4100/?rev=r3');
+ assert.ok(model.choices.every(c=>!api.historyUnspecifiedHost(c.host)));
+ assert.strictEqual(model.choices.length,3);
+});
+
+t('the open page keeps a more specific access label and stays a single row',()=>{
+ const model=api.historyLinkChoices({origin:'http://192.168.1.20:4100/'},report,share);
+ assert.strictEqual(model.choices[0].url,'http://192.168.1.20:4100/?rev=r3');
+ assert.strictEqual(model.choices[0].current,true);
+ assert.strictEqual(model.choices[0].access,'lan');
+ assert.strictEqual(model.choices.filter(c=>c.host==='192.168.1.20').length,1);
+ const label=api.historyChoiceLabel(model.choices[0],labels);
+ assert.strictEqual(label.kind,'LAN · This page');
+ assert.strictEqual(label.url,model.choices[0].url);
+ const local=api.historyChoiceLabel(model.choices.find(c=>c.access==='local-only'),labels);
+ assert.strictEqual(local.kind,'This computer only');
+});
+
+t('localhost and 127.0.0.1 are both listed when they are different origins',()=>{
+ const model=api.historyLinkChoices({origin:'http://localhost:4100'},report,share);
+ assert.strictEqual(model.choices[0].host,'localhost');
+ assert.strictEqual(model.choices[0].current,true);
+ assert.strictEqual(model.choices[0].loopback,true);
+ assert.ok(model.choices.some(c=>c.host==='127.0.0.1'&&!c.current));
+});
+
+t('flow hash is kept on every bound address',()=>{
+ const model=api.historyLinkChoices({origin:'http://127.0.0.1:4100'},report,{rev:'r1',flow:true,frame:'f02'});
+ assert.strictEqual(model.choices[0].url,'http://127.0.0.1:4100/?rev=r1#view=flow&frame=f02&rev=r1');
+ const lan=model.choices.find(c=>c.access==='lan');
+ assert.strictEqual(lan.url,'http://192.168.1.20:4100/?rev=r1#view=flow&frame=f02&rev=r1');
+ const u=new URL(lan.url);
+ assert.strictEqual(api.historyBootRev(u.search,u.hash),'r1');
+});
+
+t('IPv6 is bracketed and not duplicated against the open page',()=>{
+ const ipv6={port:4100,discovery:'ok',addresses:[{address:'fd7a:115c:a1e0::8',access:'tailscale'},{address:'192.168.1.20',access:'lan'}]};
+ const model=api.historyLinkChoices({origin:'http://[fd7a:115c:a1e0::8]:4100'},ipv6,share);
+ assert.strictEqual(model.choices[0].url,'http://[fd7a:115c:a1e0::8]:4100/?rev=r3');
+ assert.strictEqual(model.choices[0].current,true);
+ assert.strictEqual(model.choices[0].access,'tailscale');
+ assert.strictEqual(model.choices.filter(c=>c.host==='fd7a:115c:a1e0::8').length,1);
+});
+
+t('no bound addresses falls back to the open page, including a failed lookup',()=>{
+ const none=api.historyLinkChoices({origin:'http://127.0.0.1:4100'},{port:4100,addresses:[],discovery:'ok'},share);
+ assert.strictEqual(none.choices.length,1);
+ assert.strictEqual(none.choices[0].url,'http://127.0.0.1:4100/?rev=r3');
+ assert.strictEqual(none.choices[0].current,true);
+ assert.strictEqual(none.discoveryFailed,false);
+ const pending=api.historyLinkChoices({origin:'http://127.0.0.1:4100'},null,share);
+ assert.strictEqual(pending.choices.length,1);
+ assert.strictEqual(pending.discoveryFailed,false);
+ const failed=api.historyLinkChoices({origin:'http://127.0.0.1:4100'},{port:4100,addresses:[],discovery:'failed'},share);
+ assert.strictEqual(failed.discoveryFailed,true);
+ assert.strictEqual(failed.choices[0].url,'http://127.0.0.1:4100/?rev=r3');
+ assert.strictEqual(failed.empty,false);
+});
+
+t('an unspecified open host is omitted when another address exists, and used only as a last resort',()=>{
+ const wild=api.historyLinkChoices({origin:'http://0.0.0.0:4100'},report,share);
+ assert.ok(wild.choices.every(c=>c.host!=='0.0.0.0'&&c.host!=='::'));
+ assert.strictEqual(wild.choices[0].url,'http://192.168.1.20:4100/?rev=r3');
+ assert.strictEqual(wild.choices[0].current,false);
+ const only=api.historyLinkChoices({origin:'http://0.0.0.0:4100'},{port:4100,addresses:[],discovery:'ok'},share);
+ assert.strictEqual(only.choices.length,1);
+ assert.strictEqual(only.choices[0].url,'http://0.0.0.0:4100/?rev=r3');
+ assert.strictEqual(only.choices[0].current,true);
+ const gone=api.historyLinkChoices({origin:''},{addresses:[],discovery:'failed'},share);
+ assert.strictEqual(gone.empty,true);
+ assert.strictEqual(gone.choices.length,0);
 });
 
 console.log(n+' passed, '+fail+' failed');process.exit(fail?1:0);
