@@ -14,17 +14,29 @@ header{padding:26px 28px 10px}
 .head-bar{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;margin-bottom:4px}
 header h1{margin:0;font-size:22px;min-width:0}
 header p{margin:0;color:#6b7280;font-size:13px}
-main{padding:12px 28px 40px}
-table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden}
-th,td{text-align:left;padding:10px 14px;border-bottom:1px solid #eef0f3;vertical-align:top}
+main{padding:12px 28px 40px;container-type:inline-size}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;table-layout:fixed}
+/* Short columns stay one line wide. Name takes whatever is left and truncates. */
+#table col.c-id{width:84px}
+#table col.c-port{width:72px}
+#table col.c-status{width:132px}
+#table col.c-created{width:176px}
+#table col.c-actions{width:224px}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid #eef0f3;vertical-align:top;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#table td.empty{white-space:normal;overflow:visible;text-overflow:clip}
+@container (max-width:800px){
+#table col.c-id{width:68px}
+#table col.c-status{width:108px}
+#table col.c-created{width:112px}
+}
 th{font-size:12px;color:#6b7280;background:#fafbfc;font-weight:600}
 tr:last-child td{border-bottom:0}
 td.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
 .name a,.card-title a{color:#2563eb;text-decoration:none;font-weight:600}
 .name a:hover,.card-title a:hover{text-decoration:underline}
 .name .plain,.card-title .plain{font-weight:600}
-.sub{color:#9ca3af;font-size:12px;overflow-wrap:anywhere}
-.badge{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.sub{color:#9ca3af;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badge{display:inline-block;max-width:100%;padding:1px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
 .running{background:#dcfce7;color:#166534}
 .stopped{background:#e5e7eb;color:#374151}
 .unresponsive{background:#fee2e2;color:#991b1b}
@@ -35,19 +47,19 @@ td.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-si
 .views button[aria-pressed="true"]{background:#eff6ff;color:#1d4ed8}
 .views button:hover:not([aria-pressed="true"]){background:#f3f4f6}
 .views button:focus-visible{outline:2px solid #2563eb;outline-offset:-2px}
-.actions button{font:inherit;font-size:13px;padding:4px 11px;margin-right:6px;border:1px solid #d1d5db;border-radius:8px;background:#fff;cursor:pointer}
+.actions button{font:inherit;font-size:13px;padding:4px 11px;margin-right:6px;border:1px solid #d1d5db;border-radius:8px;background:#fff;cursor:pointer;white-space:nowrap}
 .actions button:hover:not(:disabled){background:#f3f4f6}
 .actions button:disabled{opacity:.45;cursor:not-allowed}
 .actions button.danger{color:#b91c1c;border-color:#fecaca}
-.actions .mlink{display:inline-block;font:inherit;font-size:13px;line-height:1.5;padding:4px 11px;margin-right:6px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#2563eb;text-decoration:none;vertical-align:top}
+.actions .mlink{display:inline-block;font:inherit;font-size:13px;line-height:1.5;padding:4px 11px;margin-right:6px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#2563eb;text-decoration:none;vertical-align:top;white-space:nowrap}
 .actions a.mlink:hover{background:#f3f4f6}
 .actions .mlink.off{opacity:.45;cursor:not-allowed;color:#6b7280}
-.title-line{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-width:0}
-.title-line a,.title-line .plain{min-width:0}
+.title-line{display:flex;align-items:center;gap:6px;max-width:100%;min-width:0}
+.title-line a,.title-line .plain{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lock{display:inline-flex;flex:0 0 auto;color:#6b7280}
 .lock svg{display:block}
-.row-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.row-actions .mlink,.row-actions .more-btn{margin-right:0}
+.row-actions{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;min-width:0}
+.row-actions .mlink,.row-actions .more-btn{margin-right:0;flex:0 0 auto}
 .actions .menu{width:max-content;max-width:100%;min-width:10em;margin-top:8px}
 .actions .menu .item{margin-right:0}
 /* Wide screens lift this menu out of the row. Narrow screens keep it in the card. */
@@ -81,17 +93,17 @@ footer p{margin:0}
 .lang select{font:inherit;font-size:13px;padding:2px 6px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#1f2430;max-width:100%}
 #cards{display:none}
 .footer-about{display:none}
-.card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:14px}
+.card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:14px;min-width:0}
 .card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
-.card-title{min-width:0;font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.card-title{min-width:0;font-size:16px;font-weight:600;overflow:hidden}
 .card .badge{flex:0 0 auto;margin-top:2px}
-.card .meta{margin:6px 0 0;color:#6b7280;font-size:13px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+.card .meta{margin:6px 0 0;color:#6b7280;font-size:13px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card .sub{margin-top:2px}
 .card-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;row-gap:10px;align-items:stretch;margin-top:12px}
-.card-actions .primary{grid-column:1;grid-row:1;display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:0;padding:10px 14px;border-radius:10px;font:inherit;font-size:15px;font-weight:600;border:1px solid #2563eb;background:#2563eb;color:#fff;text-decoration:none;text-align:center;cursor:pointer;touch-action:manipulation}
+.card-actions .primary{grid-column:1;grid-row:1;display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:0;padding:10px 14px;border-radius:10px;font:inherit;font-size:15px;font-weight:600;border:1px solid #2563eb;background:#2563eb;color:#fff;text-decoration:none;text-align:center;cursor:pointer;touch-action:manipulation;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card-actions .primary:hover:not(:disabled):not(.off){background:#1d4ed8}
 .card-actions .primary:disabled,.card-actions .primary.off{opacity:.45;cursor:not-allowed}
-.card-actions .more-btn{grid-column:2;grid-row:1;min-height:44px;min-width:44px;padding:10px 16px;font:inherit;font-size:15px;border:1px solid #d1d5db;border-radius:10px;background:#fff;color:#1f2430;cursor:pointer;touch-action:manipulation}
+.card-actions .more-btn{grid-column:2;grid-row:1;min-height:44px;min-width:44px;padding:10px 16px;font:inherit;font-size:15px;border:1px solid #d1d5db;border-radius:10px;background:#fff;color:#1f2430;cursor:pointer;touch-action:manipulation;white-space:nowrap}
 .card-actions .more-btn:hover,.card-actions .more-btn[aria-expanded="true"]{background:#f3f4f6}
 .menu{grid-column:1 / -1;grid-row:2;display:flex;flex-direction:column;gap:2px;background:#f8fafc;border:1px solid #e5e7eb;border-radius:10px;padding:6px}
 .menu[hidden]{display:none}
@@ -147,6 +159,7 @@ footer{padding:0 14px 20px}
 </header>
 <main>
 <table data-i18n-aria-label="l.tableLabel" id="table" aria-label="Canvases">
+<colgroup><col class="c-id"><col class="c-name"><col class="c-port"><col class="c-status"><col class="c-created"><col class="c-actions"></colgroup>
 <thead><tr><th data-i18n="l.colId">ID</th><th data-i18n="l.colName">Name</th><th data-i18n="l.colPort">Port</th><th data-i18n="l.colStatus">Status</th><th data-i18n="l.colCreated">Created</th><th data-i18n="l.colActions">Actions</th></tr></thead>
 <tbody id="rows"><tr><td data-i18n="c.loading" colspan="6" class="empty">Loading…</td></tr></tbody>
 </table>
@@ -271,6 +284,7 @@ function lockMark(){
 }
 function nameLine(c,link){
   var line=el('span','title-line');
+  if(c.name!=null&&String(c.name)!=='')link.title=String(c.name);
   line.append(link);
   if(c.locked&&!c.archived)line.append(lockMark());
   return line;
@@ -305,19 +319,28 @@ function nameNotes(c){
   if(c.status_note)sub.push(c.status_note);if(c.project_path)sub.push(c.project_path);
   return sub;
 }
+function subLine(text){
+  var node=el('div','sub',text);
+  node.title=text;
+  return node;
+}
 function renderRow(c){
   var row=el('tr');row.dataset.id=c.id;if(c.trash)row.dataset.trash=c.trash;
-  row.append(el('td','mono',canvasLabel(c)));
+  var label=canvasLabel(c),idCell=el('td','mono',label);
+  if(label)idCell.title=label;
+  row.append(idCell);
   var nameTd=el('td','name');
   if(!c.archived&&c.status==='running'){
     var a=el('a','',c.name);a.href=canvasUrl(c);a.target='_blank';a.rel='noopener';nameTd.append(nameLine(c,a));
   }else nameTd.append(nameLine(c,el('span','plain',c.name)));
   var sub=nameNotes(c);
-  if(sub.length)nameTd.append(el('div','sub',sub.join(' · ')));
+  if(sub.length)nameTd.append(subLine(sub.join(' · ')));
   row.append(nameTd);
   row.append(el('td','mono',String(c.port)));
   var st=el('td');st.append(el('span','badge '+c.status,STATUS[c.status]||c.status));row.append(st);
-  row.append(el('td','sub',when(c.created_at)));
+  var createdText=when(c.created_at),created=el('td','sub',createdText);
+  if(createdText)created.title=createdText;
+  row.append(created);
   var act=el('td','actions'),isBusy=!!busy[busyKey(c)],bar=el('div','row-actions');
   bar.append(previewControl(c,'mlink'));
   var menu=el('div','menu');
@@ -337,9 +360,11 @@ function renderCard(c){
   top.append(title);
   top.append(el('span','badge '+c.status,STATUS[c.status]||c.status));
   card.append(top);
-  card.append(el('p','meta',tr('l.cardMeta',{id:canvasLabel(c),port:String(c.port)})));
+  var metaText=tr('l.cardMeta',{id:canvasLabel(c),port:String(c.port)}),meta=el('p','meta',metaText);
+  if(metaText)meta.title=metaText;
+  card.append(meta);
   var notes=nameNotes(c);
-  if(notes.length)card.append(el('div','sub',notes.join(' · ')));
+  if(notes.length)card.append(subLine(notes.join(' · ')));
   var isBusy=!!busy[busyKey(c)],actions=el('div','card-actions');
   actions.append(previewControl(c,'primary'));
   var menu=el('div','menu');
@@ -400,7 +425,7 @@ async function renameCanvas(c){
   try{
     var data=await api('POST',canvasPath(c)+'/rename',{name:trimmed});
     var label=rowsEl.querySelector('tr[data-id="'+c.id+'"] .name a, tr[data-id="'+c.id+'"] .name .plain');
-    if(label)label.textContent=data.name||trimmed;
+    if(label){label.textContent=data.name||trimmed;label.title=label.textContent}
     say(tr('l.renamed',{name:data.name||trimmed}),true);
   }catch(e){say(e.message,false)}
   finally{busy[c.id]=false;await refresh()}

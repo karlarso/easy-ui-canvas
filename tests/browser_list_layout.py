@@ -443,6 +443,164 @@ class ListLayoutBrowser(ServerTest):
     def _menu_labels(self, menu):
         return [text.strip() for text in menu.locator('.item').all_inner_texts()]
 
+    def test_rows_stay_on_one_line_without_sideways_scroll(self):
+        """Wide and narrow desktops keep every list cell on one line and truncate instead of scrolling."""
+        long_name = 'WideName ' + ('M' * 90)
+        self.assertLessEqual(len(long_name), 100)
+        long_path = '/Users/example/workspaces/' + ('segment-' * 16) + 'workdir/project'
+        created = json.loads(self.cli('new', '--name', long_name, '--project-path', long_path))
+        self.addCleanup(lambda: self.cli('remove', '--canvas', created['id'], '--yes', check=False))
+        self.addCleanup(lambda: self.set_lang('en'))
+
+        def check(page, width, lang):
+            report = page.evaluate('''(width) => {
+              function lines(el) {
+                const text = [...el.childNodes].find(node => node.nodeType === 3);
+                const range = document.createRange();
+                range.selectNodeContents(text || el);
+                return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size;
+              }
+              const doc = document.documentElement;
+              const table = document.querySelector('#table');
+              const shown = getComputedStyle(table).display !== 'none';
+              const header = [...document.querySelectorAll('#table thead th')].map(cell => ({
+                text: cell.textContent,
+                lines: lines(cell),
+                clipped: cell.scrollWidth > cell.clientWidth + 1,
+                w: Math.round(cell.getBoundingClientRect().width),
+                nowrap: getComputedStyle(cell).whiteSpace === 'nowrap'
+              }));
+              const row = [...document.querySelectorAll('#rows tr[data-id]')].find(node => node.querySelector('.name') && node.querySelector('.name').textContent.includes('WideName'));
+              let data = null;
+              if (row) {
+                const link = row.querySelector('.name a, .name .plain');
+                const sub = row.querySelector('.name .sub');
+                const createdCell = row.cells[4];
+                const actions = row.querySelector('td.actions');
+                const buttons = [...row.querySelectorAll('.row-actions > *')].map(el => {
+                  const box = el.getBoundingClientRect();
+                  const cell = actions.getBoundingClientRect();
+                  return {
+                    text: el.textContent.trim(),
+                    top: Math.round(box.top),
+                    clipped: box.right > cell.right + 1 || box.left < cell.left - 1,
+                    textClipped: el.scrollWidth > el.clientWidth + 1
+                  };
+                });
+                data = {
+                  lines: [...row.cells].map(lines),
+                  nowrap: [...row.cells].every(cell => getComputedStyle(cell).whiteSpace === 'nowrap'),
+                  nameLines: lines(link),
+                  nameTitle: link.getAttribute('title'),
+                  nameClipped: link.scrollWidth > link.clientWidth + 1,
+                  subLines: sub ? lines(sub) : 0,
+                  subTitle: sub ? sub.getAttribute('title') : '',
+                  subClipped: sub ? sub.scrollWidth > sub.clientWidth + 1 : false,
+                  createdTitle: createdCell.getAttribute('title'),
+                  createdText: createdCell.textContent,
+                  createdClipped: createdCell.scrollWidth > createdCell.clientWidth + 1,
+                  idTitle: row.cells[0].getAttribute('title'),
+                  nameW: Math.round(row.cells[1].getBoundingClientRect().width),
+                  buttons
+                };
+              }
+              const card = [...document.querySelectorAll('.card')].find(node => node.textContent.includes('WideName'));
+              let narrow = null;
+              if (card) {
+                const link = card.querySelector('.card-title a, .card-title .plain');
+                const sub = card.querySelector('.sub');
+                const primary = card.querySelector('.primary');
+                narrow = {
+                  nameLines: lines(link),
+                  nameTitle: link.getAttribute('title'),
+                  nameClipped: link.scrollWidth > link.clientWidth + 1,
+                  subLines: sub ? lines(sub) : 0,
+                  subClipped: sub ? sub.scrollWidth > sub.clientWidth + 1 : false,
+                  subTitle: sub ? sub.getAttribute('title') : '',
+                  primaryClipped: primary.scrollWidth > primary.clientWidth + 1,
+                  primaryH: Math.round(primary.getBoundingClientRect().height)
+                };
+              }
+              return {
+                width,
+                overflow: doc.scrollWidth > doc.clientWidth + 1,
+                shown,
+                header,
+                data,
+                narrow
+              };
+            }''', width)
+            self.assertFalse(report['overflow'], report)
+            if width > 700:
+                self.assertTrue(report['shown'], report)
+                self.assertEqual([cell['lines'] for cell in report['header']], [1, 1, 1, 1, 1, 1], report)
+                self.assertTrue(all(cell['nowrap'] for cell in report['header']), report)
+                self.assertTrue(all(not cell['clipped'] for cell in report['header']), report)
+                data = report['data']
+                self.assertIsNotNone(data, report)
+                self.assertEqual(data['nameLines'], 1, report)
+                self.assertEqual(data['subLines'], 1, report)
+                self.assertTrue(data['nowrap'], report)
+                self.assertEqual(data['nameTitle'], long_name, report)
+                self.assertIn(long_path, data['subTitle'], report)
+                self.assertTrue(data['nameClipped'], report)
+                self.assertTrue(data['subClipped'], report)
+                self.assertGreater(data['nameW'], 24, report)
+                self.assertEqual(data['createdTitle'], data['createdText'], report)
+                self.assertTrue(data['idTitle'], report)
+                buttons = data['buttons']
+                self.assertEqual(len(buttons), 2, report)
+                self.assertLess(abs(buttons[0]['top'] - buttons[1]['top']), 3, report)
+                self.assertTrue(all(not button['clipped'] and not button['textClipped'] for button in buttons), report)
+                preview = DICT[lang]['h.mobile_preview']
+                self.assertEqual(buttons[0]['text'], preview, report)
+                if width >= 1024:
+                    self.assertFalse(data['createdClipped'], report)
+                    self.assertGreater(data['nameW'], report['header'][5]['w'], report)
+            else:
+                self.assertFalse(report['shown'], report)
+                narrow = report['narrow']
+                self.assertIsNotNone(narrow, report)
+                self.assertEqual(narrow['nameLines'], 1, report)
+                self.assertEqual(narrow['subLines'], 1, report)
+                self.assertEqual(narrow['nameTitle'], long_name, report)
+                self.assertIn(long_path, narrow['subTitle'], report)
+                self.assertTrue(narrow['nameClipped'], report)
+                self.assertTrue(narrow['subClipped'], report)
+                self.assertFalse(narrow['primaryClipped'], report)
+                self.assertGreaterEqual(narrow['primaryH'], 44, report)
+
+        for lang in ('en', 'zh'):
+            self.set_lang(lang)
+            page = self.open_list(1440, 900)
+            page.wait_for_function('''(name) => [...document.querySelectorAll("#rows .name")].some(node => node.textContent.includes(name))''', arg='WideName')
+            for width in (1440, 1280, 1024, 720):
+                page.set_viewport_size({'width': width, 'height': 900})
+                page.wait_for_timeout(50)
+                check(page, width, lang)
+            page.set_viewport_size({'width': 390, 'height': 844})
+            page.wait_for_selector('.card')
+            check(page, 390, lang)
+            page.set_viewport_size({'width': 1280, 'height': 900})
+            page.locator('#view-archived').click()
+            page.wait_for_function('''() => document.querySelector('#view-archived').getAttribute('aria-pressed') === 'true' ''')
+            check_headers = page.evaluate('''() => {
+              function lines(el) {
+                const text = [...el.childNodes].find(node => node.nodeType === 3);
+                const range = document.createRange();
+                range.selectNodeContents(text || el);
+                return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size;
+              }
+              const doc = document.documentElement;
+              return {
+                overflow: doc.scrollWidth > doc.clientWidth + 1,
+                lines: [...document.querySelectorAll('#table thead th')].map(lines)
+              };
+            }''')
+            self.assertFalse(check_headers['overflow'], check_headers)
+            self.assertEqual(check_headers['lines'], [1, 1, 1, 1, 1, 1], check_headers)
+            self.assertEqual(page.errors, [])
+
     def test_lock_from_more_on_wide_and_narrow(self):
         """Lock pins a running canvas and drops Stop and Archive until unlock, on both widths."""
         smoke_id = self.created['id']
