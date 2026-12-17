@@ -2,6 +2,8 @@
 
 ## 简体中文
 
+「历史版本 ▾」里，每个版本行右侧的复制链接会先弹出这块画布当前已绑定的地址。每一行是这个版本在该地址上的完整链接（`?rev=<版本号>`，流程视图再带上 `#view=flow&frame=<当前帧>&rev=<版本号>`），并标出局域网、Tailscale、仅本机或绑定地址。当前打开的地址只出现一次，并且排在最前。点一行就把该链接复制到剪贴板，提示「已复制 … 链接」，然后关掉弹窗。历史菜单保持打开，页面也不切换版本。关闭按钮、按 Esc，或点弹窗外面，都会关掉弹窗且不复制。如果没有返回绑定地址，弹窗仍给出当前页面的链接。横幅上的「复制此版本链接」仍直接复制当前页面的地址。地址来自打开时重新读取的 `GET /api/preview-hosts`（和「手机预览」用的是同一份正在监听的地址，`0.0.0.0` 和 `::` 不会变成链接）。
+
 画布列表的表格不再折行。表头、编号、名称、下面的项目路径、端口、状态、创建时间和操作按钮都保持一行。窗口变窄时，名称和过长的路径在列宽里用省略号截断，鼠标悬停可以看到全文；短列仍尽量保持完整，表格不会出现横向滚动。窄屏卡片里的标题、路径和编号同样不折行。
 
 添加评论时，如果某一帧（或批注）里的 `data-ui-id` 重复、无效，或用了保留名 `screen`，接口返回这条说明本身，例如「元素 ID 重复或无效：screen」。项目配置缺少必填项时，返回的是「配置缺少 …」。以前这两句在翻译时参数名和占位符撞车，页面上只能看到 `tr() got multiple values for argument 'key'`。`screen` 仍然不能当作元素 id。`/agent.md` 写明不要使用 `data-ui-id="screen"`。
@@ -78,6 +80,8 @@ UI Canvas 元素地址
 升级到编号画布之后，不要再用已经装上的旧副本操作同一个 runtime。旧版的 `dir_ports` 看不到编号目录，给新画布选端口时可能选到已经被占用的端口。
 
 ## English
+
+In History, the copy-link button on a version row opens a dialog of the addresses this canvas is listening on. Each row is that version’s full link on that address (`?rev=<id>`, and `#view=flow&frame=<current frame>&rev=<id>` in the Flow view), labelled LAN, Tailscale, this computer only, or bound address. The address of the open page is listed once and first. Choosing a row copies that link, shows “Copied link for …”, and closes the dialog. The History menu stays open and the page does not switch version. The close button, Esc, or a click on the backdrop closes the dialog without copying. If no bound address comes back, the dialog still offers this page’s link. “Copy link to this version” on the history banner still copies this page’s address directly. The list is read again from `GET /api/preview-hosts` when the dialog opens (the same listening addresses as Mobile preview; `0.0.0.0` and `::` are never links).
 
 The canvas list table no longer wraps. Headers, the id, the name, the project path under it, the port, the status, the created time and the action buttons each stay on one line. On a narrower window the name and a long path truncate with an ellipsis inside the column, and hovering shows the full text. The short columns stay readable, and the table does not scroll sideways. On a narrow card the title, the path and the id stay on one line too.
 

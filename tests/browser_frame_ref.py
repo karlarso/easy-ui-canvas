@@ -104,6 +104,13 @@ class FrameRef(test_server.ServerTest):
         page.wait_for_function('window.__copied.length >= %d' % count)
         return page.evaluate('window.__copied[%d]' % (count - 1))
 
+    def pick_history_link(self, page, row):
+        """Open History, click a row's copy button, then copy the open page's address from the dialog."""
+        row.locator('.hm-copy').click()
+        page.wait_for_selector('#hist-link-dialog[open] #hist-link-list[data-ready="1"] button')
+        page.locator('#hist-link-list button').first.click()
+        page.wait_for_function("!document.getElementById('hist-link-dialog').open")
+
     def expected(self, url, cid, rev, frame, title, history=False):
         # the snapshot line is always there when there is a snapshot; the link carries &rev only for a history version
         lines = ['UI Canvas frame reference', 'Canvas: %s/ (canvas id: %s)' % (url, shown_canvas_id(cid))]
@@ -449,7 +456,7 @@ class FrameRef(test_server.ServerTest):
 
             # Copy a snapshot row link without closing the menu or leaving the live canvas.
             r1_row = page.locator('#history-menu .hm-row', has_text='r1')
-            r1_row.locator('.hm-copy').click()
+            self.pick_history_link(page, r1_row)
             self.assertEqual(self.copied(page), self.url + '/?rev=r1')
             self.assertFalse(page.evaluate("document.getElementById('history-menu').hidden"))
             self.assertFalse(page.evaluate("document.body.classList.contains('history-mode')"))
@@ -458,7 +465,7 @@ class FrameRef(test_server.ServerTest):
 
             # Copy the current live revision (r3) row link without leaving the live canvas.
             r3_row = page.locator('#history-menu .hm-row', has_text='r3')
-            r3_row.locator('.hm-copy').click()
+            self.pick_history_link(page, r3_row)
             live_link = self.copied(page, 2)
             self.assertEqual(live_link, self.url + '/?rev=r3')
             self.assertEqual(page.inner_text('#toast'), 'Copied link for r3')
@@ -495,7 +502,7 @@ class FrameRef(test_server.ServerTest):
             page.wait_for_function("document.getElementById('flow-frame-id').textContent==='f02'")
             page.click('#history')
             page.wait_for_selector('#history-menu .hm-row .hm-copy')
-            page.locator('#history-menu .hm-row', has_text='r3').locator('.hm-copy').click()
+            self.pick_history_link(page, page.locator('#history-menu .hm-row', has_text='r3'))
             flow_live_link = self.copied(page, 3)
             self.assertEqual(flow_live_link, self.url + '/?rev=r3#view=flow&frame=f02&rev=r3')
             opened_flow = self.open(flow_live_link)
@@ -508,7 +515,7 @@ class FrameRef(test_server.ServerTest):
             bare.wait_for_selector('#history-menu .hm-row .hm-copy')
             self.assertEqual(bare.locator('#history-menu .hm-row').count(), 1)
             bare_row = bare.locator('#history-menu .hm-row', has_text='r1')
-            bare_row.locator('.hm-copy').click()
+            self.pick_history_link(bare, bare_row)
             self.assertEqual(self.copied(bare), self.bare_url + '/?rev=r1')
             bare_row.locator('.hm-item').click()
             bare.wait_for_function("document.body.classList.contains('history-mode')&&document.getElementById('history-banner-rev').textContent==='r1'")
@@ -539,6 +546,156 @@ class FrameRef(test_server.ServerTest):
         finally:
             shutil.rmtree(snap, ignore_errors=True)
             project_path.write_text(original, encoding='utf-8')
+            self.cli('lang', 'auto')
+
+    def test_history_copy_picks_a_bound_address(self):
+        self.cli('lang', 'en')
+        page = self.open()
+        port = int(self.url.rsplit(':', 1)[-1])
+        mode = {'name': 'many'}
+
+        def fulfill(route):
+            if mode['name'] == 'empty':
+                body = {'port': port, 'discovery': 'ok', 'addresses': []}
+            elif mode['name'] == 'failed':
+                body = {'port': port, 'discovery': 'failed', 'addresses': []}
+            else:
+                body = {'port': port, 'discovery': 'ok', 'addresses': [
+                    {'address': '192.168.1.20', 'access': 'lan'},
+                    {'address': '100.64.8.8', 'access': 'tailscale'},
+                    {'address': '127.0.0.1', 'access': 'local-only'},
+                    {'address': '0.0.0.0', 'access': 'explicit'},
+                    {'address': '::', 'access': 'explicit'},
+                ]}
+            route.fulfill(status=200, content_type='application/json', body=json.dumps(body))
+
+        page.route('**/api/preview-hosts', fulfill)
+        try:
+            page.click('#history')
+            page.wait_for_selector('#history-menu .hm-row .hm-copy')
+            row = page.locator('#history-menu .hm-row', has_text='r1')
+            row.locator('.hm-copy').click()
+            page.wait_for_selector('#hist-link-dialog[open] #hist-link-list[data-ready="1"] button')
+            self.assertEqual(page.inner_text('#hist-link-title'), 'Copy link for r1')
+            self.assertIn('version r1', page.inner_text('#hist-link-sub'))
+            urls = page.locator('#hist-link-list button').evaluate_all('els => els.map(el => el.dataset.url)')
+            origin = self.url + '/?rev=r1'
+            lan = 'http://192.168.1.20:%d/?rev=r1' % port
+            tail = 'http://100.64.8.8:%d/?rev=r1' % port
+            self.assertEqual(urls[0], origin)
+            self.assertEqual(urls.count(origin), 1)
+            self.assertIn(lan, urls)
+            self.assertIn(tail, urls)
+            self.assertTrue(all('0.0.0.0' not in url and '://::' not in url and '://[::]' not in url for url in urls))
+            text = page.inner_text('#hist-link-list')
+            self.assertIn('This computer only', text)
+            self.assertIn('This page', text)
+            self.assertIn('LAN', text)
+            self.assertIn('Tailscale', text)
+            self.assertFalse(page.evaluate("document.body.classList.contains('history-mode')"))
+            self.assertFalse(page.evaluate("document.getElementById('history-menu').hidden"))
+
+            page.keyboard.press('Escape')
+            page.wait_for_function("!document.getElementById('hist-link-dialog').open")
+            self.assertFalse(page.evaluate("document.getElementById('history-menu').hidden"))
+            self.assertEqual(page.evaluate('window.__copied.length'), 0)
+
+            row.locator('.hm-copy').click()
+            page.wait_for_selector('#hist-link-dialog[open] #hist-link-list[data-ready="1"] button')
+            page.click('#hist-link-close')
+            page.wait_for_function("!document.getElementById('hist-link-dialog').open")
+            self.assertFalse(page.evaluate("document.getElementById('history-menu').hidden"))
+            self.assertEqual(page.evaluate('window.__copied.length'), 0)
+
+            row.locator('.hm-copy').click()
+            page.wait_for_selector('#hist-link-dialog[open] #hist-link-list[data-ready="1"] button')
+            box = page.locator('#hist-link-dialog').bounding_box()
+            self.assertIsNotNone(box)
+            self.assertGreater(box['x'], 20)
+            page.mouse.click(8, 8)
+            page.wait_for_function("!document.getElementById('hist-link-dialog').open")
+            self.assertFalse(page.evaluate("document.getElementById('history-menu').hidden"))
+            self.assertEqual(page.evaluate('window.__copied.length'), 0)
+
+            row.locator('.hm-copy').click()
+            page.wait_for_selector('#hist-link-dialog[open] #hist-link-list[data-ready="1"] button')
+            page.locator('#hist-link-list button[data-url="%s"]' % lan).click()
+            page.wait_for_function("!document.getElementById('hist-link-dialog').open")
+            self.assertEqual(self.copied(page), lan)
+            self.assertEqual(page.inner_text('#toast'), 'Copied link for r1')
+            self.assertFalse(page.evaluate("document.getElementById('history-menu').hidden"))
+            self.assertFalse(page.evaluate("document.body.classList.contains('history-mode')"))
+            self.assertTrue(row.locator('.hm-copy').evaluate('el => el.classList.contains("copied")'))
+            page.keyboard.press('Escape')
+            page.wait_for_function("document.getElementById('history-menu').hidden")
+
+            page.click('#view-flow')
+            page.wait_for_function("document.getElementById('flow-frame-id').textContent==='f01'")
+            page.locator('#board>.frame.flow-current .phone [data-goto="f02"]').click()
+            page.wait_for_function("document.getElementById('flow-frame-id').textContent==='f02'")
+            page.click('#history')
+            page.wait_for_selector('#history-menu .hm-row .hm-copy')
+            page.locator('#history-menu .hm-row', has_text='r1').locator('.hm-copy').click()
+            page.wait_for_selector('#hist-link-dialog[open] #hist-link-list[data-ready="1"] button')
+            flow_tail = 'http://100.64.8.8:%d/?rev=r1#view=flow&frame=f02&rev=r1' % port
+            page.locator('#hist-link-list button[data-url="%s"]' % flow_tail).click()
+            self.assertEqual(self.copied(page, 2), flow_tail)
+            page.keyboard.press('Escape')
+            page.wait_for_function("document.getElementById('history-menu').hidden")
+
+            page.click('#view-tile')
+            mode['name'] = 'empty'
+            page.click('#history')
+            page.wait_for_selector('#history-menu .hm-row .hm-copy')
+            page.locator('#history-menu .hm-row', has_text='r1').locator('.hm-copy').click()
+            page.wait_for_selector('#hist-link-dialog[open] #hist-link-list[data-ready="1"] button')
+            self.assertEqual(page.locator('#hist-link-list button').count(), 1)
+            self.assertEqual(page.locator('#hist-link-list button').get_attribute('data-url'), origin)
+            page.locator('#hist-link-list button').click()
+            self.assertEqual(self.copied(page, 3), origin)
+            page.keyboard.press('Escape')
+            page.wait_for_function("document.getElementById('history-menu').hidden")
+
+            mode['name'] = 'failed'
+            page.click('#history')
+            page.wait_for_selector('#history-menu .hm-row .hm-copy')
+            page.locator('#history-menu .hm-row', has_text='r1').locator('.hm-copy').click()
+            page.wait_for_selector('#hist-link-dialog[open] #hist-link-list[data-ready="1"] button')
+            self.assertEqual(page.locator('#hist-link-list button').count(), 1)
+            self.assertIn('could not be listed', page.inner_text('#hist-link-status'))
+            page.keyboard.press('Escape')
+            page.wait_for_function("!document.getElementById('hist-link-dialog').open")
+
+            self.cli('lang', 'zh')
+            page.reload()
+            page.wait_for_selector('#board>.frame .frame-ref', state='attached')
+            page.wait_for_function("fetch('/api/snapshots').then(()=>true)")
+            page.wait_for_timeout(400)
+            mode['name'] = 'many'
+            page.click('#history')
+            page.wait_for_selector('#history-menu .hm-row .hm-copy')
+            page.locator('#history-menu .hm-row', has_text='r1').locator('.hm-copy').click()
+            page.wait_for_selector('#hist-link-dialog[open] #hist-link-list[data-ready="1"] button')
+            zh = page.inner_text('#hist-link-dialog')
+            shown = page.evaluate("""() => ({
+              sub: tr('c.histLinkSub', {rev:'r1'}),
+              lan: tr('c.ppLan'),
+              local: tr('c.ppLocal'),
+              current: tr('c.ppThisPage'),
+              tail: tr('c.ppTailscale'),
+              copied: tr('c.histLinkCopied', {rev:'r1'})
+            })""")
+            self.assertIn(shown['sub'], zh)
+            self.assertIn(shown['lan'], zh)
+            self.assertIn(shown['local'], zh)
+            self.assertIn(shown['current'], zh)
+            self.assertIn(shown['tail'], zh)
+            self.assertNotEqual(shown['lan'], 'LAN')
+            page.locator('#hist-link-list button[data-url="%s"]' % lan).click()
+            self.assertEqual(self.copied(page), lan)
+            self.assertEqual(page.inner_text('#toast'), shown['copied'])
+            self.assertEqual(page.errors, [])
+        finally:
             self.cli('lang', 'auto')
 
     def test_phone_page_is_unchanged(self):

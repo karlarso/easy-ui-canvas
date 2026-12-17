@@ -382,6 +382,55 @@ function historyHashRev(hash){try{const p=new URLSearchParams(String(hash||'').r
 function historyBootRev(search,hash){const q=historyQueryRev(search);return q||historyHashRev(hash)}
 function historySearch(search,rev){const p=new URLSearchParams(String(search||'').replace(/^\?/,''));if(rev)p.set('rev',rev);else p.delete('rev');const s=p.toString();return s?'?'+s:''}
 function historyShareUrl(o){o=o||{};const origin=String(o.origin||'').replace(/\/+$/,''),rev=historyRevOk(o.rev)?o.rev:'';if(!rev)return origin+'/';const q=new URLSearchParams();q.set('rev',rev);let url=origin+'/?'+q.toString();if(o.flow){const p=new URLSearchParams();p.set('view','flow');if(o.frame)p.set('frame',String(o.frame));p.set('rev',rev);url+='#'+p.toString()}return url}
+// Bound addresses for one history version. Same host rules as phone preview: the open page is first, 0.0.0.0 and :: are
+// not links, and a host already in the list is not repeated. No bound address still leaves the open page's link.
+function historyBareHost(host){return String(host==null?'':host).trim().replace(/^\[|\]$/g,'').split('%')[0]}
+function historyUnspecifiedHost(host){const bare=historyBareHost(host).toLowerCase();return bare==='0.0.0.0'||bare==='::'||bare==='::0'||bare==='0::0'}
+function historyLoopbackHost(host){const bare=historyBareHost(host).toLowerCase();return bare==='localhost'||bare.endsWith('.localhost')||bare==='::1'||/^127(?:\.\d{1,3}){3}$/.test(bare)}
+function historyOriginKey(url){try{return new URL(url).origin}catch(e){return ''}}
+function historyProtocol(origin){const m=String(origin||'').match(/^([a-zA-Z][a-zA-Z0-9+.-]*):/);return m?m[1].toLowerCase():'http'}
+function historyOriginFor(protocol, host, port){const bare=historyBareHost(host),formatted=bare.indexOf(':')>=0?'['+bare+']':bare;let url=String(protocol||'http').replace(/:$/,'').toLowerCase()+'://'+formatted;if(port!=null&&port!=='')url+=':'+port;return url}
+function historyChoiceLabel(choice, labels){
+ labels=labels||{};choice=choice||{};
+ const access=labels[choice.access]||(choice.access?labels.explicit||'':'');
+ const current=choice.current?(labels.current||''):'';
+ const parts=[];if(access)parts.push(access);if(current&&current!==access)parts.push(current);
+ return {access:access,current:current,kind:parts.join(' · '),url:choice.url||''};
+}
+function historyLinkChoices(page, report, share){
+ page=page||{};share=share||{};
+ const origin=String(page.origin||'').replace(/\/+$/,''),rev=share.rev,flow=!!share.flow,frame=share.frame||'';
+ const choices=[],seen=new Map();
+ function add(url, host, access, current){
+  const key=historyOriginKey(url);if(!url||!key)return null;
+  const prev=seen.get(key);
+  if(prev){
+   if(current)prev.current=true;
+   if(access&&access!=='explicit'&&prev.access==='explicit')prev.access=access;
+   prev.loopback=prev.loopback||historyLoopbackHost(host);
+   return prev;
+  }
+  const item={url:url,host:historyBareHost(host),access:access||'explicit',current:!!current,loopback:historyLoopbackHost(host)};
+  seen.set(key,item);choices.push(item);return item;
+ }
+ let host='';try{if(origin)host=new URL(origin).hostname}catch(e){host=''}
+ const rows=report&&Array.isArray(report.addresses)?report.addresses:[];
+ const port=report&&report.port!=null&&report.port!==''?report.port:null;
+ const protocol=historyProtocol(origin);
+ if(port!=null)rows.forEach(row=>{
+  if(!row||historyUnspecifiedHost(row.address))return;
+  const bare=historyBareHost(row.address);if(!bare||historyUnspecifiedHost(bare))return;
+  add(historyShareUrl({origin:historyOriginFor(protocol,bare,port),rev:rev,flow:flow,frame:frame}),bare,row.access||'explicit',false);
+ });
+ let currentItem=null;
+ if(origin&&host&&!historyUnspecifiedHost(host))currentItem=add(historyShareUrl({origin:origin,rev:rev,flow:flow,frame:frame}),host,historyLoopbackHost(host)?'local-only':'explicit',true);
+ if(currentItem){const i=choices.indexOf(currentItem);if(i>0){choices.splice(i,1);choices.unshift(currentItem)}}
+ if(!choices.length&&origin){
+  let fb='';try{fb=new URL(origin).hostname}catch(e){fb=''}
+  add(historyShareUrl({origin:origin,rev:rev,flow:flow,frame:frame}),fb,historyLoopbackHost(fb)?'local-only':'explicit',true);
+ }
+ return {choices:choices,discoveryFailed:!!(report&&report.discovery==='failed'),empty:choices.length===0};
+}
 // </history-link>
 // <comment-copy> Plain text for "Copy for AI" and each comment card's "Copy this comment" button.
 // One comment or many: the same header and the same fields (frame, element, element id, feedback text).
@@ -424,7 +473,7 @@ function exportMobileHref(pageHref, start){
 // </device-class>
 // <export-caps> Controls the static export may keep. Anything else in the toolbar is removed before handlers run.
 const EXPORT_KEEP_IDS=['view-tile','view-flow','zoom-out','zoom-trigger','zoom-in','zoom-value','theme','phone-preview','design-notes','flow-back','flow-home','flow-screen-title','flow-screen-sub','flow-title','flow-frame-id','flow-rev','pp-title','pp-close','pp-sub','pp-addr-label','pp-addr-name','pp-addr','pp-addr-value','pp-addr-menu','pp-qr','pp-url','pp-hint','pp-status','pp-copy','dn-title','dn-close','dn-sub','dn-body','brand-title','demo-toast','toast','viewport','space','board','minimap','minimap-world','minimap-viewport','flow-bar','zoom-menu','phone-preview-dialog','design-dialog'];
-const EXPORT_DROP_IDS=['brand-rename','services','history','export-ui','shortcuts','annotate','open-comments','comment-count','history-banner','history-banner-rev','history-banner-meta','history-copy','history-back','history-menu','flow-copy-ref','comments','panel-comment-count','close-comments','bulk-all','comment-filter','copy-feedback','export','comment-more','bulk-count','bulk-clear','bulk-status','bulk-apply','bulk-delete','bulk-error','comment-list','shortcuts-dialog','shortcuts-title','close-shortcuts','bulk-confirm','bulk-dialog-title','bulk-confirm-label','bulk-dialog-error','bulk-cancel-delete','bulk-confirm-delete','editor','comment-form','cancel','selection-label','copy-element-address','layer-picker','layer-parent','comment-text','save-error','cancel-bottom','save','export-dialog','export-title','export-close','export-sub','export-versions','export-error','export-cancel','export-confirm'];
+const EXPORT_DROP_IDS=['brand-rename','services','history','export-ui','shortcuts','annotate','open-comments','comment-count','history-banner','history-banner-rev','history-banner-meta','history-copy','history-back','history-menu','flow-copy-ref','comments','panel-comment-count','close-comments','bulk-all','comment-filter','copy-feedback','export','comment-more','bulk-count','bulk-clear','bulk-status','bulk-apply','bulk-delete','bulk-error','comment-list','shortcuts-dialog','shortcuts-title','close-shortcuts','bulk-confirm','bulk-dialog-title','bulk-confirm-label','bulk-dialog-error','bulk-cancel-delete','bulk-confirm-delete','editor','comment-form','cancel','selection-label','copy-element-address','layer-picker','layer-parent','comment-text','save-error','cancel-bottom','save','export-dialog','export-title','export-close','export-sub','export-versions','export-error','export-cancel','export-confirm','hist-link-dialog','hist-link-title','hist-link-close','hist-link-sub','hist-link-list','hist-link-status'];
 // </export-caps>
 // <m-page> The /m/ phone page: read-only, one frame at a time. Reads only GET endpoints (frames), never comments or snapshot writes.
 const IS_M_PAGE=location.pathname==='/m'||location.pathname.startsWith('/m/');
@@ -1033,20 +1082,59 @@ document.addEventListener('visibilitychange',refreshLiveName);
 // First row of the History menu: the editable live canvas. Snapshot rows stay below it, including one whose directory name matches the live revision.
 const HIST_LINK_ICON='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
 const HIST_CHECK_ICON='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+let histLinkTicket=0,histLinkRev='',histLinkBtn=null;
+function historyLinkLabels(){return {current:tr('c.ppThisPage'),'local-only':tr('c.ppLocal'),lan:tr('c.ppLan'),tailscale:tr('c.ppTailscale'),explicit:tr('c.ppBound')}}
+function renderHistoryLinks(model, focusFirst, ready){
+ const box=$('hist-link-list');box.replaceChildren();
+ const labels=historyLinkLabels();
+ (model.choices||[]).forEach(choice=>{
+  const view=historyChoiceLabel(choice, labels);
+  const b=document.createElement('button');b.type='button';b.className='pp-opt hl-opt';b.setAttribute('role','option');b.dataset.url=choice.url;
+  const text=document.createElement('span');text.className='pp-opt-text';
+  const kind=document.createElement('span');kind.className='hl-kind';kind.textContent=view.kind;
+  const url=document.createElement('span');url.className='hl-url';url.textContent=view.url;
+  text.append(kind,url);b.append(text);
+  b.onclick=async e=>{
+   e.preventDefault();e.stopPropagation();
+   const ok=await copyText(choice.url);
+   if(!ok){toast(tr('c.copyFailed'));const status=$('hist-link-status');status.hidden=false;status.textContent=tr('c.copyFailed');return}
+   toast(tr('c.histLinkCopied',{rev:histLinkRev}));
+   const src=histLinkBtn;
+   if(src){src.classList.add('copied');src.innerHTML=HIST_CHECK_ICON;clearTimeout(src._copyTimer);src._copyTimer=setTimeout(()=>{src.classList.remove('copied');src.innerHTML=HIST_LINK_ICON},1500)}
+   closeHistoryLinkDialog();
+  };
+  box.append(b);
+ });
+ const status=$('hist-link-status');
+ if(!(model.choices||[]).length){status.hidden=false;status.textContent=tr('c.histLinkEmpty')}
+ else if(model.discoveryFailed){status.hidden=false;status.textContent=tr('c.ppDiscoveryFailed')}
+ else{status.hidden=true;status.textContent=''}
+ box.dataset.ready=ready?'1':'0';
+ if(focusFirst){const first=box.querySelector('button');if(first)first.focus()}
+}
+function closeHistoryLinkDialog(){const dlg=$('hist-link-dialog');if(dlg.open)dlg.close()}
+function openHistoryLinkDialog(rev, btn){
+ if(!historyRevOk(rev))return;
+ const ticket=++histLinkTicket;histLinkRev=rev;histLinkBtn=btn||null;
+ const share={rev:rev,flow:flowMode,frame:flowMode?flow.cur:''},page={origin:location.origin};
+ $('hist-link-title').textContent=tr('c.histCopyLink',{rev:rev});
+ $('hist-link-sub').textContent=tr('c.histLinkSub',{rev:rev});
+ renderHistoryLinks(historyLinkChoices(page, null, share), true, false);
+ const dlg=$('hist-link-dialog');if(!dlg.open)dlg.showModal();
+ fetch('/api/preview-hosts',{cache:'no-store'}).then(res=>{if(!res.ok)throw new Error('preview-hosts');return res.json()}).then(data=>{
+  if(ticket!==histLinkTicket||!dlg.open)return;
+  renderHistoryLinks(historyLinkChoices(page, data, share), false, true);
+ }).catch(()=>{
+  if(ticket!==histLinkTicket||!dlg.open)return;
+  renderHistoryLinks(historyLinkChoices(page, {discovery:'failed',addresses:[]}, share), false, true);
+ });
+}
 function historyCopyButton(rev,disabled){
  const btn=document.createElement('button');btn.type='button';btn.className='hm-copy';
  const label=tr('c.histCopyLink',{rev:rev||''});
  btn.title=label;btn.setAttribute('aria-label',label);btn.innerHTML=HIST_LINK_ICON;
  btn.disabled=!!disabled||!historyRevOk(rev);
- btn.onclick=async e=>{
-  e.stopPropagation();if(btn.disabled)return;
-  const url=historyShareUrl({origin:location.origin,rev,flow:flowMode,frame:flowMode?flow.cur:''});
-  const ok=await copyText(url);
-  toast(ok?tr('c.histLinkCopied',{rev}):tr('c.copyFailed'));
-  if(!ok)return;
-  btn.classList.add('copied');btn.innerHTML=HIST_CHECK_ICON;
-  clearTimeout(btn._copyTimer);btn._copyTimer=setTimeout(()=>{btn.classList.remove('copied');btn.innerHTML=HIST_LINK_ICON},1500);
- };
+ btn.onclick=e=>{e.stopPropagation();if(btn.disabled)return;openHistoryLinkDialog(rev, btn)};
  return btn;
 }
 function historyMenuRow(btn,rev,disabled){
@@ -1122,8 +1210,14 @@ async function openHistoryMenu(){
  }catch(e){if(!histMenu.hidden&&seq===histOpenSeq){histMenu.replaceChildren(historyLiveItem(liveProject&&liveProject.revision));histMenu.append(Object.assign(document.createElement('p'),{className:'hm-empty',textContent:e.message}))}}
 }
 histBtn.onclick=e=>{e.stopPropagation();if(histMenu.hidden)openHistoryMenu();else closeHistoryMenu()};
-document.addEventListener('click',e=>{if(!histMenu.hidden&&!e.target.closest('#history-menu')&&!e.target.closest('#history'))closeHistoryMenu()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!histMenu.hidden){closeHistoryMenu();histBtn.focus()}});
+document.addEventListener('click',e=>{if(histMenu.hidden||e.target.closest('#history-menu')||e.target.closest('#history')||e.target.closest('#hist-link-dialog')||$('hist-link-dialog').open)return;closeHistoryMenu()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!histMenu.hidden&&!$('hist-link-dialog').open){closeHistoryMenu();histBtn.focus()}});
+$('hist-link-close').onclick=()=>closeHistoryLinkDialog();
+$('hist-link-dialog').addEventListener('close',()=>{histLinkTicket++});
+$('hist-link-dialog').addEventListener('click',e=>{
+ const dlg=$('hist-link-dialog');if(e.target!==dlg)return;
+ const r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeHistoryLinkDialog();
+});
 async function openHistory(rev){
  const base='/api/snapshots/'+encodeURIComponent(rev);
  try{
@@ -1452,8 +1546,8 @@ ppDialog.addEventListener('click',e=>{
 });
 
 // Clipboard: the async API only exists in a secure context (https / localhost); a canvas opened over LAN http falls back to a hidden textarea + execCommand('copy'),
-// which must run inside the click (no await before it), so callers build the text synchronously.
-function copyTextFallback(text){const prev=document.activeElement,area=document.createElement('textarea');area.value=text;area.setAttribute('readonly','');area.style.position='fixed';area.style.top='0';area.style.left='0';area.style.opacity='0';document.body.append(area);area.focus();area.select();let ok=false;try{ok=document.execCommand('copy')}catch{}finally{area.remove();if(prev&&prev!==document.body&&prev.focus)try{prev.focus({preventScroll:true})}catch{}}return ok}
+// which must run inside the click (no await before it), so callers build the text synchronously. A modal dialog keeps focus inside itself, so the textarea is appended there.
+function copyTextFallback(text){const prev=document.activeElement,area=document.createElement('textarea');area.value=text;area.setAttribute('readonly','');area.style.position='fixed';area.style.top='0';area.style.left='0';area.style.opacity='0';const host=(prev&&prev.closest&&prev.closest('dialog[open]'))||document.body;host.append(area);area.focus();area.select();let ok=false;try{ok=document.execCommand('copy')}catch{}finally{area.remove();if(prev&&prev!==document.body&&prev.focus)try{prev.focus({preventScroll:true})}catch{}}return ok}
 async function copyText(text){if(navigator.clipboard&&window.isSecureContext){try{await navigator.clipboard.writeText(text);return true}catch{}}return copyTextFallback(text)}
 // Copy frame reference (text from <frame-ref>): the frame title bar button (tile view) and the button next to the frame id (Flow view). The snapshot rev is the version
 // being viewed: the history rev, else the newest snapshot (GET /api/snapshots, fetched at start and refreshed on focus, when the history menu loads, when the pointer
