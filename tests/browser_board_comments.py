@@ -812,6 +812,22 @@ class BoardComments(test_server.ServerTest):
         self.assertNotEqual(point_hover[1], '0px')
         page.click('#annotate-box')
         self.assertTrue(page.evaluate("document.body.classList.contains('box-select')"))
+        phone = page.locator('#f01--screen')
+        def phone_outline():
+            return page.evaluate("()=>{const s=getComputedStyle(document.getElementById('f01--screen'));return [s.outlineStyle,s.outlineColor,s.outlineWidth]}")
+        def assert_phone_quiet(sample):
+            style, color, width = sample
+            visible = style not in ('none','') and width not in ('0px','') and color not in ('rgba(0, 0, 0, 0)','transparent')
+            self.assertFalse(visible, sample)
+        page.mouse.move(8, 8)
+        phone.hover()
+        assert_phone_quiet(phone_outline())
+        page.hover('#f01--b')
+        assert_phone_quiet(phone_outline())
+        page.mouse.move(8, 8)
+        for _ in range(15):
+            page.wait_for_timeout(20)
+            assert_phone_quiet(phone_outline())
         box = page.evaluate("""()=>{const b=document.getElementById('f01--b').getBoundingClientRect(),board=document.getElementById('board').getBoundingClientRect(),s=board.width/document.getElementById('board').offsetWidth;return [(b.left-board.left)/s-8,(b.top-board.top)/s-8,(b.right-board.left)/s+8,(b.bottom-board.top)/s+8]}""")
         self.drag_board(page, box[0], box[1], box[2], box[3])
         page.wait_for_selector('#editor[open]')
