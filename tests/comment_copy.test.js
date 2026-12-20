@@ -52,4 +52,30 @@ t('the page wires each card button to this text, and history uses the snapshot r
  assert(src.includes('actions.append(commentCopyButton(c),locate,status,edit,remove)'),'live cards must offer copy');
  assert(src.includes("toast(tr('c.copied',{n:rows.length}))"),'successful copy must toast');
 });
+const region={kind:'region',frame:'\u767b\u5f55\u9875',element:'\u6846\u9009\u533a\u57df\uff08\u542b 2 \u4e2a\u5143\u7d20\uff09',target:'~board~region',region:{x:120,y:340,w:260,h:140},targets:[{target:'login--title',element:'\u6807\u9898'},{target:'login--submit-btn',element:'\u63d0\u4ea4\u6309\u94ae'}],text:'\u8fd9\u4e24\u4e2a\u5143\u7d20\u95f4\u8ddd\u592a\u6324\u4e86'};
+t('a region comment with targets uses the region Copy-for-AI lines in Chinese',()=>{
+ const text=commentFeedbackText(meta,[region],zh);
+ assert(text.includes(['1. \u767b\u5f55\u9875 / \u6846\u9009\u533a\u57df\uff08\u542b 2 \u4e2a\u5143\u7d20\uff09','\u533a\u57df\uff1aboard (x=120, y=340, w=260, h=140)','\u6d89\u53ca\u5143\u7d20\uff1alogin--title\uff08\u6807\u9898\uff09\u3001login--submit-btn\uff08\u63d0\u4ea4\u6309\u94ae\uff09','\u610f\u89c1\uff1a\u8fd9\u4e24\u4e2a\u5143\u7d20\u95f4\u8ddd\u592a\u6324\u4e86'].join('\n')),text);
+ assert(!text.includes('\u5143\u7d20 ID\uff1a~board~region'),text);
+});
+t('a region comment with targets uses the region Copy-for-AI lines in English',()=>{
+ const row={kind:'region',frame:'Login',element:'Selection (2 elements)',target:'~board~region',region:{x:120,y:340,w:260,h:140},targets:[{target:'login--title',element:'Title'},{target:'login--submit-btn',element:'Submit button'}],text:'too tight'};
+ const text=commentFeedbackText(meta,[row],en);
+ assert(text.includes(['1. Login / Selection (2 elements)','Region: board (x=120, y=340, w=260, h=140)','Elements: login--title (Title), login--submit-btn (Submit button)','Feedback: too tight'].join('\n')),text);
+});
+t('a region comment with no targets omits the elements line',()=>{
+ const row={kind:'region',frame:'Canvas area',element:'Selection',target:'~board~region',region:{x:10,y:20,w:30,h:40},targets:[],text:'empty'};
+ const text=commentFeedbackText(meta,[row],en);
+ assert(text.includes('1. Canvas area / Selection\nRegion: board (x=10, y=20, w=30, h=40)\nFeedback: empty'),text);
+ assert(!/Elements:/.test(text),text);
+ const zhText=commentFeedbackText(meta,[{...row,frame:'\u753b\u5e03\u533a\u57df',element:'\u6846\u9009\u533a\u57df'}],zh);
+ assert(zhText.includes('1. \u753b\u5e03\u533a\u57df / \u6846\u9009\u533a\u57df\n\u533a\u57df\uff1aboard (x=10, y=20, w=30, h=40)\n\u610f\u89c1\uff1aempty'),zhText);
+ assert(!/\u6d89\u53ca\u5143\u7d20/.test(zhText),zhText);
+});
+t('EXPORT_DROP_IDS contains the new comment icon button ids',()=>{
+ const caps=src.match(/\/\/ <export-caps>[\s\S]*?\/\/ <\/export-caps>/);assert(caps,'export-caps missing');
+ const {EXPORT_DROP_IDS}=new Function(caps[0]+'\n;return{EXPORT_DROP_IDS}')();
+ assert(EXPORT_DROP_IDS.includes('annotate-point'),'annotate-point');
+ assert(EXPORT_DROP_IDS.includes('annotate-box'),'annotate-box');
+});
 console.log(n+' passed, '+fail+' failed');process.exit(fail?1:0);

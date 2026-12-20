@@ -191,7 +191,9 @@ python3 "<runtime>/app/scripts/canvas.py" snapshot --canvas 1 --runtime-dir "<ru
 
 ## 评论
 
-使用者用「添加评论」或 `C` 进入评论模式。打开着的画板把评论写在它加载时的版本上。你提高 `project.revision` 之后，那个标签页仍写回旧版本。服务器会接受。这些评论不在默认列表里。
+使用者用「添加评论」或 `C` 进入点选评论。平铺视图里 `V` 进入框选评论。打开着的画板把评论写在它加载时的版本上。你提高 `project.revision` 之后，那个标签页仍写回旧版本。服务器会接受。这些评论不在默认列表里。
+
+框选评论带有 `kind: "region"`、`target: "~board~region"`、画板未缩放 CSS 像素的 `region: {x, y, w, h}`，以及 `targets`（框到的最内层元素，或 `[]`）。按该版本平铺画板上的 `region` 定位。点选评论仍是原来的字段，没有 `kind`。
 
 ```bash
 python3 "<runtime>/app/scripts/canvas.py" comments --canvas 1 --runtime-dir "<runtime>" --list-port <port>

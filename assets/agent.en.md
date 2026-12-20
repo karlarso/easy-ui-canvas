@@ -191,7 +191,9 @@ When a tap opens another state of the same page, put the same `data-keep-scroll=
 
 ## Comments
 
-Users turn on comment mode with "Add comment" or `C`. An open board saves comments on the revision it loaded. After you bump `project.revision`, that tab still writes to the old revision. The server accepts it. Those comments are not in the default list.
+Users turn on comment mode with "Add comment" or `C` (point-select). `V` turns on box-select comment mode in the Tile view. An open board saves comments on the revision it loaded. After you bump `project.revision`, that tab still writes to the old revision. The server accepts it. Those comments are not in the default list.
+
+A box comment has `kind: "region"`, `target: "~board~region"`, `region: {x, y, w, h}` in unscaled board CSS pixels, and `targets` (the innermost elements the box hit, or `[]`). Locate it by `region` on that revision's tile board. Point comments keep the previous shape and have no `kind`.
 
 ```bash
 python3 "<runtime>/app/scripts/canvas.py" comments --canvas 1 --runtime-dir "<runtime>" --list-port <port>

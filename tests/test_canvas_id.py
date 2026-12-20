@@ -549,6 +549,9 @@ def _old_skill(dest):
     return script
 
 
+@unittest.skipIf(
+    canvas_mod.ID_SCHEMES_MARKER in subprocess.check_output(['git', '-C', str(ROOT), 'show', 'main:scripts/canvas.py'], text=True),
+    'main already serves numbered ids, so it is not an old list')
 class OldListUpgradeTest(unittest.TestCase):
     """The reviewer's upgrade repro: a base list service, then this tree's `new`."""
 

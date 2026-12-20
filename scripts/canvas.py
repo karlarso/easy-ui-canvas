@@ -31,6 +31,7 @@ import hashlib
 import http.client
 import ipaddress
 import json
+import math
 import os
 import plistlib
 import random
@@ -489,6 +490,66 @@ def targets_for_revision(root, config, live_targets, revision):
     if not isinstance(snap_config, dict) or snap_config.get('id') != config['id']:
         return live_targets
     return snap_targets
+
+REGION_TARGET = '~board~region'
+REGION_TARGET_MAX = 50
+
+
+def finite_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def parse_region(raw):
+    if not isinstance(raw, dict):
+        raise ValueError(tr('s.badRegion'))
+    region = {}
+    for axis in ('x', 'y', 'w', 'h'):
+        value = raw.get(axis)
+        if not finite_number(value):
+            raise ValueError(tr('s.badRegion'))
+        region[axis] = round(float(value), 6)
+    if not (region['w'] > 0 and region['h'] > 0):
+        raise ValueError(tr('s.badRegion'))
+    return region
+
+
+def parse_region_targets(raw, manifest_targets):
+    if not isinstance(raw, list):
+        raise ValueError(tr('s.badTargets'))
+    if len(raw) > REGION_TARGET_MAX:
+        raise ValueError(tr('s.tooManyTargets'))
+    parsed = []
+    for item in raw:
+        if not isinstance(item, dict):
+            raise ValueError(tr('s.badTargets'))
+        target = item.get('target')
+        if not isinstance(target, str) or target not in manifest_targets:
+            raise ValueError(tr('s.noElement'))
+        frame, label, _digest, _ref = manifest_targets[target]
+        parsed.append({'target': target, 'frame_id': frame['id'] if frame else '', 'frame': frame['title'] if frame else tr('c.canvas'), 'element': label})
+    return parsed
+
+
+def region_comment(data, config, revision, manifest_targets, text, cid):
+    if data.get('target') != REGION_TARGET:
+        raise ValueError(tr('s.noElement'))
+    region = parse_region(data.get('region'))
+    hits = parse_region_targets(data.get('targets'), manifest_targets)
+    frame_id = data.get('frame_id') if isinstance(data.get('frame_id'), str) else ''
+    if frame_id:
+        frame_title = None
+        for frame, _label, _digest, _ref in manifest_targets.values():
+            if frame and frame.get('id') == frame_id:
+                frame_title = frame.get('title') or frame_id
+                break
+        if frame_title is None:
+            raise ValueError(tr('s.badRegion'))
+    else:
+        frame_id, frame_title = '', tr('c.canvasArea')
+    element = tr('c.regionN', n=len(hits)) if hits else tr('c.regionEmpty')
+    digest = hashlib.sha256(json.dumps({'region': region, 'targets': [item['target'] for item in hits]}, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    return {'id': str(uuid.uuid4()), 'project_id': config['id'], 'revision': revision, 'frame_id': frame_id, 'frame': frame_title, 'target': REGION_TARGET, 'element': element, 'text': text, 'created_at': now(), 'status': 'pending', 'replies': [], 'source_hash': digest, 'excerpt': str(data.get('excerpt', element))[:500], 'kind': 'region', 'region': region, 'targets': hits}
+
 
 def comments_report(root, config, all_revisions):
     """CLI `comments` payload. The default list is the live revision only.
@@ -2993,29 +3054,32 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
             return self.response(403, {'error': tr('s.originMismatch')})
         try:
             length = int(self.headers.get('Content-Length', '0'))
-            if not 0 < length <= 24000:
+            if not 0 < length <= 64000:
                 raise ValueError(tr('s.badSize'))
             data = json.loads(self.rfile.read(length))
             config, targets = manifest(self.root)
             revision = comment_revision(data, config)
             targets = targets_for_revision(self.root, config, targets, revision)
-            target = data.get('target')
-            if target not in targets:
-                raise ValueError(tr('s.noElement'))
             text = data.get('text')
             if not isinstance(text, str) or not 0 < len(text.strip()) <= 4000:
                 raise ValueError(tr('s.commentLen'))
             cid = data.get('client_id')
             if not isinstance(cid, str) or not 1 <= len(cid) <= 100:
                 raise ValueError(tr('s.badClientId'))
-            frame, label, digest, ref = targets[target]
-            # Targets outside every frame belong to the canvas: no frame id, and the frame column says "Canvas".
-            comment = {'id': str(uuid.uuid4()), 'project_id': config['id'], 'revision': revision, 'frame_id': frame['id'] if frame else '', 'frame': frame['title'] if frame else tr('c.canvas'), 'target': target, 'element': label, 'text': text.strip(), 'created_at': now(), 'status': 'pending', 'replies': [], 'source_hash': digest, 'excerpt': str(data.get('excerpt', label))[:500]}
-            # Targets outside the phone also keep the click position, relative to the frame (title, subtitle) or the board (notes). Targets inside the phone are stored exactly as before.
-            position = data.get('position')
-            if ref and isinstance(position, dict) and all(isinstance(position.get(axis), (int, float)) and not isinstance(position.get(axis), bool) and abs(position[axis]) <= 1000 for axis in ('x', 'y')):
-                comment['position'] = {'x': round(float(position['x']), 6), 'y': round(float(position['y']), 6)}
-                comment['position_ref'] = ref
+            if data.get('kind') == 'region':
+                comment = region_comment(data, config, revision, targets, text.strip(), cid)
+            else:
+                target = data.get('target')
+                if target not in targets:
+                    raise ValueError(tr('s.noElement'))
+                frame, label, digest, ref = targets[target]
+                # Targets outside every frame belong to the canvas: no frame id, and the frame column says "Canvas".
+                comment = {'id': str(uuid.uuid4()), 'project_id': config['id'], 'revision': revision, 'frame_id': frame['id'] if frame else '', 'frame': frame['title'] if frame else tr('c.canvas'), 'target': target, 'element': label, 'text': text.strip(), 'created_at': now(), 'status': 'pending', 'replies': [], 'source_hash': digest, 'excerpt': str(data.get('excerpt', label))[:500]}
+                # Targets outside the phone also keep the click position, relative to the frame (title, subtitle) or the board (notes). Targets inside the phone are stored exactly as before.
+                position = data.get('position')
+                if ref and isinstance(position, dict) and all(isinstance(position.get(axis), (int, float)) and not isinstance(position.get(axis), bool) and abs(position[axis]) <= 1000 for axis in ('x', 'y')):
+                    comment['position'] = {'x': round(float(position['x']), 6), 'y': round(float(position['y']), 6)}
+                    comment['position_ref'] = ref
             con = database(self.root)
             try:
                 with con:

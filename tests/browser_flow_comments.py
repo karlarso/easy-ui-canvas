@@ -223,6 +223,27 @@ class FlowComments(test_server.ServerTest):
         self.assertEqual(m.locator('[data-comment]').count(), 0)
         self.assertEqual(m.locator('#annotate').count(), 0)
 
+    def test_flow_view_disables_box_select_and_region_locate(self):
+        status, body = test_server.http(self.url + '/api/comments', 'POST', {
+            'client_id': 'region-flow', 'project_id': self.project['id'], 'revision': self.project['revision'],
+            'kind': 'region', 'target': '~board~region', 'text': 'region comment for flow',
+            'region': {'x': 40, 'y': 80, 'w': 120, 'h': 90}, 'targets': [], 'frame_id': ''})
+        self.assertEqual(status, 201, body)
+        page = self.flow()
+        self.assertTrue(page.evaluate("document.getElementById('annotate-box').disabled"))
+        page.keyboard.press('v')
+        self.assertFalse(page.evaluate("document.body.classList.contains('comment-mode')"))
+        page.keyboard.press('c')
+        self.assertTrue(page.evaluate("document.body.classList.contains('comment-mode')"))
+        self.assertFalse(page.evaluate("document.body.classList.contains('box-select')"))
+        page.keyboard.press('d')
+        page.wait_for_selector('#comments:not([hidden])')
+        page.locator('.comment-card', has_text='region comment for flow').locator('.locate').click()
+        page.wait_for_function("getComputedStyle(document.getElementById('toast')).display!=='none'")
+        self.assertIn('Tile', page.inner_text('#toast'))
+        self.assertEqual(page.evaluate(CUR), 'f01')
+        self.assertEqual(page.errors, [])
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)
