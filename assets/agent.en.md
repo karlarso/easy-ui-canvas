@@ -195,6 +195,19 @@ Users turn on comment mode with "Add comment" or `C` (point-select). `V` turns o
 
 A box comment has `kind: "region"`, `target: "~board~region"`, `region: {x, y, w, h}` in unscaled board CSS pixels, and `targets` (the innermost elements the box hit, or `[]`). Locate it by `region` on that revision's tile board. Point comments keep the previous shape and have no `kind`.
 
+**Copy for AI** and **Copy this comment** paste the same header for point-select and box-select comments. The second line is the canvas URL on screen: the live canvas is `origin` + `pathname` with no query or hash; a history snapshot adds `?rev=<historyRev>`. A box comment then prints the region with each coordinate rounded to an integer:
+
+```
+Board design comments (proj / v1)
+Canvas: http://192.168.2.13:4199/
+Please update the canvas at these elements:
+
+1. Login / Selection (2 elements)
+Region: board (x=471, y=267, w=196, h=58)
+Elements: login--title (Title), login--submit-btn (Submit button)
+Feedback: too tight
+```
+
 ```bash
 python3 "<runtime>/app/scripts/canvas.py" comments --canvas 1 --runtime-dir "<runtime>" --list-port <port>
 python3 "<runtime>/app/scripts/canvas.py" comments --canvas 1 --all --runtime-dir "<runtime>" --list-port <port>

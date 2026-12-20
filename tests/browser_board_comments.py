@@ -13,6 +13,7 @@ import sqlite3
 import sys
 import unittest
 from pathlib import Path
+from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lazy_helpers  # noqa: E402
@@ -573,11 +574,19 @@ class BoardComments(test_server.ServerTest):
     def _ui(self, lang):
         return json.loads((Path(__file__).resolve().parents[1] / 'assets' / 'i18n.json').read_text(encoding='utf-8'))[lang]
 
-    def _feedback(self, lang, rows, rev=None):
+    def _canvas_url(self, page, history_rev=None):
+        origin, path = page.evaluate('() => [location.origin, location.pathname]')
+        url = origin + (path or '/')
+        return url + ('?rev=' + quote(history_rev, safe='') if history_rev else '')
+
+    def _feedback(self, lang, rows, rev=None, url=None):
         """Same substitution as commentFeedbackText / tr(): one Copy-for-AI payload."""
         text = self._ui(lang)
         rev = self.project['revision'] if rev is None else rev
         head = text['c.fbHead'].replace('{name}', self.project['name']).replace('{id}', self.project['id']).replace('{rev}', rev)
+        if url:
+            first, rest = head.split('\n', 1)
+            head = first + '\n' + text['c.fbCanvas'].replace('{url}', url) + '\n' + rest
         rows_text = []
         for index, comment in enumerate(rows, 1):
             rows_text.append(text['c.fbRow'].replace('{i}', str(index)).replace('{frame}', comment['frame']).replace('{element}', comment['element']).replace('{target}', comment['target']).replace('{text}', comment['text']))
@@ -601,7 +610,7 @@ class BoardComments(test_server.ServerTest):
         before = page.url
         card.locator('button.copy-comment').click()
         text = self._copied(page)
-        self.assertEqual(text, self._feedback('en', [self.seeded]))
+        self.assertEqual(text, self._feedback('en', [self.seeded], url=self._canvas_url(page)))
         self.assertIn(self._ui('en')['c.copied'].replace('{n}', '1'), page.inner_text('#toast'))
         self.assertEqual(page.url, before)
         self.assertFalse(card.locator('.comment-check').is_checked())
@@ -627,7 +636,7 @@ class BoardComments(test_server.ServerTest):
         hcard.locator('button.copy-comment').click()
         htext = self._copied(page)
         rev = page.inner_text('#history-banner-rev').strip()
-        self.assertEqual(htext, self._feedback('en', [self.seeded], rev=rev))
+        self.assertEqual(htext, self._feedback('en', [self.seeded], rev=rev, url=self._canvas_url(page, rev)))
         self.assertEqual(page.url, on_snapshot)
         self.assertIn('rev=' + rev, page.url)
         self.assertFalse(page.evaluate("document.getElementById('editor').open"))
@@ -644,7 +653,7 @@ class BoardComments(test_server.ServerTest):
             self.assertEqual(card.locator('button.copy-comment').inner_text(), self._ui('zh')['c.copyComment'])
             card.locator('button.copy-comment').click()
             text = self._copied(page)
-            self.assertEqual(text, self._feedback('zh', [self.seeded]))
+            self.assertEqual(text, self._feedback('zh', [self.seeded], url=self._canvas_url(page)))
             self.assertIn(self._ui('zh')['c.copied'].replace('{n}', '1'), page.inner_text('#toast'))
             self.assertEqual(page.errors, [])
         finally:

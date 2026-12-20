@@ -436,10 +436,15 @@ function historyLinkChoices(page, report, share){
 // <comment-copy> Plain text for "Copy for AI" and each comment card's "Copy this comment" button.
 // One comment or many: the same header and the same fields (frame, element, element id, feedback text).
 // Status and replies stay on the card; they are not part of this payload. meta.rev is the revision the caller is showing
-// (the history snapshot rev, or the revision the tab loaded). Pure (no DOM); node tests load this block verbatim.
-function fmtRegionNum(n){n=Number(n);if(!Number.isFinite(n))return'0';return Number.isInteger(n)?String(n):String(Math.round(n*1000)/1000)}
+// (the history snapshot rev, or the revision the tab loaded). meta.url is the canvas address on screen; omit it to leave
+// the Canvas line out. Pure (no DOM); node tests load this block verbatim.
+function fmtRegionNum(n){n=Number(n);if(!Number.isFinite(n))return'0';return String(Math.round(n))}
+function commentCanvasUrl(origin,pathname,historyRev){const base=String(origin||'').replace(/\/+$/,'')+(pathname||'/');return historyRev?base+'?rev='+encodeURIComponent(String(historyRev)):base}
 function commentFeedbackText(meta, rows, tr){
- const head=tr('c.fbHead',{name:meta.name,id:meta.id,rev:meta.rev});
+ meta=meta||{};
+ let head=tr('c.fbHead',{name:meta.name,id:meta.id,rev:meta.rev});
+ const url=typeof meta.url==='string'?meta.url.trim():'';
+ if(url){const line=tr('c.fbCanvas',{url}),nl=head.indexOf('\n');head=nl<0?head+'\n'+line+'\n':head.slice(0,nl+1)+line+'\n'+head.slice(nl+1)}
  return head+(rows||[]).map((c,i)=>{
   if(c&&c.kind==='region'){
    const r=c.region||{},lines=[i+1+'. '+c.frame+' / '+c.element,tr('c.fbRegion',{x:fmtRegionNum(r.x),y:fmtRegionNum(r.y),w:fmtRegionNum(r.w),h:fmtRegionNum(r.h)})];
@@ -887,7 +892,7 @@ function bindCommentInput(input,save){
  });
 }
 bindCommentInput($('comment-text'),()=>{if(!$('save').disabled)$('comment-form').requestSubmit($('save'))});
-$('comment-form').onsubmit=async e=>{e.preventDefault();if(historyRev||$('save').disabled)return;const text=$('comment-text').value.trim();if((!selected&&!regionDraft)||!text){$('save-error').textContent=tr('c.needFeedback');return}let payload;if(regionDraft){payload={client_id:$('comment-form').dataset.clientId,excerpt:regionDraft.element,project_id:project.id,revision,kind:'region',target:'~board~region',frame_id:regionDraft.frame_id,frame:regionDraft.frame,element:regionDraft.element,region:regionDraft.region,targets:regionDraft.targets,text}}else{const el=selected,frame=el.closest('.frame');const rect=el.getBoundingClientRect(),pr=(el.closest('.phone')||(frame?frame:board)).getBoundingClientRect();payload={client_id:$('comment-form').dataset.clientId,excerpt:el.textContent.trim().slice(0,500),project_id:project.id,revision,target:el.id,frame_id:frame?frame.dataset.frameId:'',frame:frame?frame.dataset.frame:tr('c.canvas'),element:el.dataset.comment,text,...(flowMode?{}:{position:{x:(rect.left-pr.left)/pr.width,y:(rect.top-pr.top)/pr.height}})}};$('save').disabled=true;$('save-error').textContent='';try{const res=await fetch('/api/comments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await res.json();if(!res.ok)throw new Error(data.error||tr('c.err.save'));comments.push(data.comment);cancel();renderComments();toast(tr('c.saved'))}catch(err){$('save-error').textContent=tr('c.textKept',{msg:err.message})}finally{$('save').disabled=false}};function feedback(rows){return commentFeedbackText({name:project.name,id:project.id,rev:historyRev||revision},rows,tr)}
+$('comment-form').onsubmit=async e=>{e.preventDefault();if(historyRev||$('save').disabled)return;const text=$('comment-text').value.trim();if((!selected&&!regionDraft)||!text){$('save-error').textContent=tr('c.needFeedback');return}let payload;if(regionDraft){payload={client_id:$('comment-form').dataset.clientId,excerpt:regionDraft.element,project_id:project.id,revision,kind:'region',target:'~board~region',frame_id:regionDraft.frame_id,frame:regionDraft.frame,element:regionDraft.element,region:regionDraft.region,targets:regionDraft.targets,text}}else{const el=selected,frame=el.closest('.frame');const rect=el.getBoundingClientRect(),pr=(el.closest('.phone')||(frame?frame:board)).getBoundingClientRect();payload={client_id:$('comment-form').dataset.clientId,excerpt:el.textContent.trim().slice(0,500),project_id:project.id,revision,target:el.id,frame_id:frame?frame.dataset.frameId:'',frame:frame?frame.dataset.frame:tr('c.canvas'),element:el.dataset.comment,text,...(flowMode?{}:{position:{x:(rect.left-pr.left)/pr.width,y:(rect.top-pr.top)/pr.height}})}};$('save').disabled=true;$('save-error').textContent='';try{const res=await fetch('/api/comments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await res.json();if(!res.ok)throw new Error(data.error||tr('c.err.save'));comments.push(data.comment);cancel();renderComments();toast(tr('c.saved'))}catch(err){$('save-error').textContent=tr('c.textKept',{msg:err.message})}finally{$('save').disabled=false}};function feedback(rows){return commentFeedbackText({name:project.name,id:project.id,rev:historyRev||revision,url:commentCanvasUrl(location.origin,location.pathname,historyRev)},rows,tr)}
 function commentCopyButton(c){
  const b=document.createElement('button');b.type='button';b.className='copy-comment';b.textContent=tr('c.copyComment');b.title=tr('c.copyComment');
  b.onclick=e=>{e.preventDefault();e.stopPropagation();copyFeedbackRows([c])};return b;

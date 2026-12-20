@@ -2,7 +2,7 @@
 
 ## 简体中文
 
-平铺视图可以框选添加评论。顶栏按钮显示「添加评论 C/V」，旁边有点选和框选两个图标按钮；`C` 开关点选，`V` 开关框选。框选时悬停元素不画出点选那种虚线框，鼠标进出屏幕也不会闪一下屏幕描边。在画布上拖出矩形后写下意见。评论记下框的位置和框到的元素。流程视图仍只能点选。侧栏「定位」会把镜头移到该区域并短暂画出选框。
+平铺视图可以框选添加评论。顶栏按钮显示「添加评论 C/V」，旁边有点选和框选两个图标按钮；`C` 开关点选，`V` 开关框选。框选时悬停元素不画出点选那种虚线框，鼠标进出屏幕也不会闪一下屏幕描边。在画布上拖出矩形后写下意见。评论记下框的位置和框到的元素。流程视图仍只能点选。侧栏「定位」会把镜头移到该区域并短暂画出选框。「复制给 AI」和「复制这条评论」的开头会带上正在看的画布地址；框选评论里的区域坐标写成整数。
 
 「历史版本 ▾」里，每个版本行右侧的复制链接会先弹出这块画布当前已绑定的地址。每一行是这个版本在该地址上的完整链接（`?rev=<版本号>`，流程视图再带上 `#view=flow&frame=<当前帧>&rev=<版本号>`），并标出局域网、Tailscale、仅本机或绑定地址。当前打开的地址只出现一次，并且排在最前。点一行就把该链接复制到剪贴板，提示「已复制 … 链接」，然后关掉弹窗。历史菜单保持打开，页面也不切换版本。关闭按钮、按 Esc，或点弹窗外面，都会关掉弹窗且不复制。如果没有返回绑定地址，弹窗仍给出当前页面的链接。横幅上的「复制此版本链接」仍直接复制当前页面的地址。地址来自打开时重新读取的 `GET /api/preview-hosts`（和「手机预览」用的是同一份正在监听的地址，`0.0.0.0` 和 `::` 不会变成链接）。
 
@@ -83,7 +83,7 @@ UI Canvas 元素地址
 
 ## English
 
-The Tile view can add a comment by dragging a rectangle. The toolbar button reads “Add comment C/V”. Next to it, two icon buttons choose point-select or box-select; `C` toggles point-select and `V` toggles box-select. In box-select, hovering an element does not draw the point-select dashed outline, and entering or leaving a screen does not flash the phone outline. The comment stores the box and the elements it hit. The Flow view stays point-select only. Locate on a box comment centres that region and briefly draws the rectangle.
+The Tile view can add a comment by dragging a rectangle. The toolbar button reads “Add comment C/V”. Next to it, two icon buttons choose point-select or box-select; `C` toggles point-select and `V` toggles box-select. In box-select, hovering an element does not draw the point-select dashed outline, and entering or leaving a screen does not flash the phone outline. The comment stores the box and the elements it hit. The Flow view stays point-select only. Locate on a box comment centres that region and briefly draws the rectangle. Copy for AI and Copy this comment include the canvas URL on screen, and a box comment prints region coordinates as integers.
 
 In History, the copy-link button on a version row opens a dialog of the addresses this canvas is listening on. Each row is that version’s full link on that address (`?rev=<id>`, and `#view=flow&frame=<current frame>&rev=<id>` in the Flow view), labelled LAN, Tailscale, this computer only, or bound address. The address of the open page is listed once and first. Choosing a row copies that link, shows “Copied link for …”, and closes the dialog. The History menu stays open and the page does not switch version. The close button, Esc, or a click on the backdrop closes the dialog without copying. If no bound address comes back, the dialog still offers this page’s link. “Copy link to this version” on the history banner still copies this page’s address directly. The list is read again from `GET /api/preview-hosts` when the dialog opens (the same listening addresses as Mobile preview; `0.0.0.0` and `::` are never links).
 

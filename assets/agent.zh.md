@@ -195,6 +195,19 @@ python3 "<runtime>/app/scripts/canvas.py" snapshot --canvas 1 --runtime-dir "<ru
 
 框选评论带有 `kind: "region"`、`target: "~board~region"`、画板未缩放 CSS 像素的 `region: {x, y, w, h}`，以及 `targets`（框到的最内层元素，或 `[]`）。按该版本平铺画板上的 `region` 定位。点选评论仍是原来的字段，没有 `kind`。
 
+「复制给 AI」和「复制这条评论」对点选、框选评论使用同一段开头。第二行是正在看的画布地址：实时画布是 `origin` + `pathname`，不带查询串和 hash；历史快照再带上 `?rev=<historyRev>`。框选评论随后写出区域，每个坐标四舍五入成整数：
+
+```
+Daybreak 应用主界面设计 设计评论（sample-ui / v1）
+画布：http://192.168.2.13:4199/
+请按以下元素位置修改画布：
+
+1. 登录页 / 框选区域（含 2 个元素）
+区域：board (x=471, y=267, w=196, h=58)
+涉及元素：login--title（标题）、login--submit-btn（提交按钮）
+意见：这两个元素间距太挤了
+```
+
 ```bash
 python3 "<runtime>/app/scripts/canvas.py" comments --canvas 1 --runtime-dir "<runtime>" --list-port <port>
 python3 "<runtime>/app/scripts/canvas.py" comments --canvas 1 --all --runtime-dir "<runtime>" --list-port <port>
