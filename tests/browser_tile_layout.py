@@ -90,9 +90,9 @@ class TileLayout(test_server.ServerTest):
         # One wrapped title in a row of three, a one-line frame on the next row, then another section. Screen height 400.
         cls.wrap_h = 400
         cls.wrap_frames = [
-            {'id': 'f01', 'title': '短内容面板（ManageCampSheet）', 'group': 'Sheets', 'state': 'One', 'width': 390, 'height': cls.wrap_h, 'path': 'frames/f01.html'},
-            {'id': 'f02', 'title': '三段式长内容面板（PlanDetailSheet）', 'group': 'Sheets', 'state': '固定高度，中部滚动', 'width': 390, 'height': cls.wrap_h, 'path': 'frames/f02.html'},
-            {'id': 'f03', 'title': '操作菜单（ActionSheet）', 'group': 'Sheets', 'state': 'Three', 'width': 390, 'height': cls.wrap_h, 'path': 'frames/f03.html'},
+            {'id': 'f01', 'title': '\u77ed\u5185\u5bb9\u9762\u677f\uff08ManageCampSheet\uff09', 'group': 'Sheets', 'state': 'One', 'width': 390, 'height': cls.wrap_h, 'path': 'frames/f01.html'},
+            {'id': 'f02', 'title': '\u4e09\u6bb5\u5f0f\u957f\u5185\u5bb9\u9762\u677f\uff08PlanDetailSheet\uff09', 'group': 'Sheets', 'state': '\u56fa\u5b9a\u9ad8\u5ea6\uff0c\u4e2d\u90e8\u6eda\u52a8', 'width': 390, 'height': cls.wrap_h, 'path': 'frames/f02.html'},
+            {'id': 'f03', 'title': '\u64cd\u4f5c\u83dc\u5355\uff08ActionSheet\uff09', 'group': 'Sheets', 'state': 'Three', 'width': 390, 'height': cls.wrap_h, 'path': 'frames/f03.html'},
             {'id': 'f04', 'title': 'Next row', 'group': 'Sheets', 'state': 'Four', 'width': 390, 'height': cls.wrap_h, 'path': 'frames/f04.html'},
             {'id': 'f05', 'title': 'Next section', 'group': 'Later', 'state': 'Five', 'width': 390, 'height': cls.wrap_h, 'path': 'frames/f05.html'},
         ]

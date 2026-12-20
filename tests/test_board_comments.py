@@ -512,6 +512,56 @@ class BoardCommentsTest(unittest.TestCase):
         source = (SKILL / 'assets' / 'canvas.js').read_text(encoding='utf-8')
         self.assertIn("fetch('/api/comments?revision='+encodeURIComponent(revision))", source)
 
+    def region_body(self, **extra):
+        BoardCommentsTest.n += 1
+        body = {'client_id': 'r%d' % BoardCommentsTest.n, 'project_id': 'board-test', 'revision': 'r1',
+                'kind': 'region', 'target': '~board~region', 'text': 'region feedback',
+                'region': {'x': 120, 'y': 340, 'w': 260, 'h': 140},
+                'targets': [{'target': 'f1--go', 'frame_id': 'f1', 'frame': 'Frame One', 'element': 'Go button'}],
+                'frame_id': 'f1'}
+        body.update(extra)
+        return body
+
+    def test_region_comment_succeeds_with_targets_and_with_an_empty_list(self):
+        status, data = self.request('POST', '/api/comments', self.region_body())
+        self.assertEqual(status, 201, data)
+        comment = data['comment']
+        self.assertEqual(comment['kind'], 'region')
+        self.assertEqual(comment['target'], '~board~region')
+        self.assertEqual(comment['region'], {'x': 120.0, 'y': 340.0, 'w': 260.0, 'h': 140.0})
+        self.assertEqual(comment['targets'], [{'target': 'f1--go', 'frame_id': 'f1', 'frame': 'Frame One', 'element': 'Go button'}])
+        self.assertEqual((comment['frame_id'], comment['frame'], comment['element']), ('f1', 'Frame One', 'Selection (1 elements)'))
+        self.assertNotIn('position', comment)
+        status, data = self.request('POST', '/api/comments', self.region_body(targets=[], frame_id='', text='empty box'), lang='zh')
+        self.assertEqual(status, 201, data)
+        empty = data['comment']
+        self.assertEqual(empty['targets'], [])
+        self.assertEqual((empty['frame_id'], empty['frame'], empty['element']), ('', '\u753b\u5e03\u533a\u57df', '\u6846\u9009\u533a\u57df'))
+        self.assertEqual(empty['kind'], 'region')
+
+    def test_region_comment_rejects_invalid_region_unknown_target_and_too_many_targets(self):
+        for region in (None, {'x': 1, 'y': 2, 'w': 0, 'h': 10}, {'x': 1, 'y': 2, 'w': 10, 'h': -1},
+                       {'x': '1', 'y': 2, 'w': 10, 'h': 10}, {'x': 1, 'y': 2, 'w': 10},
+                       {'x': float('nan'), 'y': 2, 'w': 10, 'h': 10}):
+            status, data = self.request('POST', '/api/comments', self.region_body(region=region))
+            self.assertEqual(status, 400, (region, data))
+            self.assertEqual(data['error'], DICT['en']['s.badRegion'])
+        status, data = self.request('POST', '/api/comments', self.region_body(targets=[{'target': 'missing--id'}]))
+        self.assertEqual((status, data['error']), (400, DICT['en']['s.noElement']))
+        too_many = [{'target': 'f1--go'} for _ in range(51)]
+        status, data = self.request('POST', '/api/comments', self.region_body(targets=too_many))
+        self.assertEqual((status, data['error']), (400, DICT['en']['s.tooManyTargets']))
+        status, data = self.request('POST', '/api/comments', self.region_body(targets='nope'))
+        self.assertEqual((status, data['error']), (400, DICT['en']['s.badTargets']))
+
+    def test_point_select_comments_still_omit_region_fields(self):
+        status, data = self.post('f1--go', kind='region-not', region={'x': 1, 'y': 1, 'w': 2, 'h': 2}, targets=[])
+        self.assertEqual(status, 201, data)
+        comment = data['comment']
+        self.assertEqual(sorted(comment), sorted(OLD_KEYS))
+        for key in ('kind', 'region', 'targets'):
+            self.assertNotIn(key, comment)
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

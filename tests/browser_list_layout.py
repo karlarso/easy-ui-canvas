@@ -7,6 +7,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -426,7 +427,11 @@ class ListLayoutBrowser(ServerTest):
 
     def _shot(self, page, name):
         dest = Path('/opt/cursor/artifacts')
-        dest.mkdir(parents=True, exist_ok=True)
+        try:
+            dest.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            dest = Path(tempfile.gettempdir()) / 'uic-artifacts'
+            dest.mkdir(parents=True, exist_ok=True)
         page.screenshot(path=str(dest / (name + '.png')), full_page=True)
 
     def menu_for(self, page, scope):

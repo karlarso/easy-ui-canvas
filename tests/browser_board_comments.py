@@ -13,6 +13,7 @@ import sqlite3
 import sys
 import unittest
 from pathlib import Path
+from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lazy_helpers  # noqa: E402
@@ -573,11 +574,19 @@ class BoardComments(test_server.ServerTest):
     def _ui(self, lang):
         return json.loads((Path(__file__).resolve().parents[1] / 'assets' / 'i18n.json').read_text(encoding='utf-8'))[lang]
 
-    def _feedback(self, lang, rows, rev=None):
+    def _canvas_url(self, page, history_rev=None):
+        origin, path = page.evaluate('() => [location.origin, location.pathname]')
+        url = origin + (path or '/')
+        return url + ('?rev=' + quote(history_rev, safe='') if history_rev else '')
+
+    def _feedback(self, lang, rows, rev=None, url=None):
         """Same substitution as commentFeedbackText / tr(): one Copy-for-AI payload."""
         text = self._ui(lang)
         rev = self.project['revision'] if rev is None else rev
         head = text['c.fbHead'].replace('{name}', self.project['name']).replace('{id}', self.project['id']).replace('{rev}', rev)
+        if url:
+            first, rest = head.split('\n', 1)
+            head = first + '\n' + text['c.fbCanvas'].replace('{url}', url) + '\n' + rest
         rows_text = []
         for index, comment in enumerate(rows, 1):
             rows_text.append(text['c.fbRow'].replace('{i}', str(index)).replace('{frame}', comment['frame']).replace('{element}', comment['element']).replace('{target}', comment['target']).replace('{text}', comment['text']))
@@ -601,7 +610,7 @@ class BoardComments(test_server.ServerTest):
         before = page.url
         card.locator('button.copy-comment').click()
         text = self._copied(page)
-        self.assertEqual(text, self._feedback('en', [self.seeded]))
+        self.assertEqual(text, self._feedback('en', [self.seeded], url=self._canvas_url(page)))
         self.assertIn(self._ui('en')['c.copied'].replace('{n}', '1'), page.inner_text('#toast'))
         self.assertEqual(page.url, before)
         self.assertFalse(card.locator('.comment-check').is_checked())
@@ -627,7 +636,7 @@ class BoardComments(test_server.ServerTest):
         hcard.locator('button.copy-comment').click()
         htext = self._copied(page)
         rev = page.inner_text('#history-banner-rev').strip()
-        self.assertEqual(htext, self._feedback('en', [self.seeded], rev=rev))
+        self.assertEqual(htext, self._feedback('en', [self.seeded], rev=rev, url=self._canvas_url(page, rev)))
         self.assertEqual(page.url, on_snapshot)
         self.assertIn('rev=' + rev, page.url)
         self.assertFalse(page.evaluate("document.getElementById('editor').open"))
@@ -644,7 +653,7 @@ class BoardComments(test_server.ServerTest):
             self.assertEqual(card.locator('button.copy-comment').inner_text(), self._ui('zh')['c.copyComment'])
             card.locator('button.copy-comment').click()
             text = self._copied(page)
-            self.assertEqual(text, self._feedback('zh', [self.seeded]))
+            self.assertEqual(text, self._feedback('zh', [self.seeded], url=self._canvas_url(page)))
             self.assertIn(self._ui('zh')['c.copied'].replace('{n}', '1'), page.inner_text('#toast'))
             self.assertEqual(page.errors, [])
         finally:
@@ -772,6 +781,112 @@ class BoardComments(test_server.ServerTest):
         self.assertEqual(g, {'board': [844, 792], 'notes': 0, 'mm': 0})  # two 390x700 frames in the old grid: 2*390+40+24 by 768+24
         self.pick(page, 'f01--b')
         self.assertEqual(page.inner_text('#selection-label'), 'Screen 1 / Button')
+        self.assertEqual(page.errors, [])
+
+    def board_client(self, page, x, y):
+        return page.evaluate("""([x,y])=>{const b=document.getElementById('board'),r=b.getBoundingClientRect(),s=r.width/b.offsetWidth;return [r.left+x*s,r.top+y*s]}""", [x, y])
+
+    def drag_board(self, page, x1, y1, x2, y2):
+        a = self.board_client(page, x1, y1)
+        b = self.board_client(page, x2, y2)
+        page.mouse.move(a[0], a[1])
+        page.mouse.down()
+        page.mouse.move(b[0], b[1], steps=8)
+        page.mouse.up()
+
+    def test_marquee_box_selection_saves_locates_and_ignores_tiny_drags(self):
+        page = self.open(self.url)
+        self.assertTrue(page.locator('#annotate-point').count())
+        self.assertTrue(page.locator('#annotate-box').count())
+        self.assertEqual(page.inner_text('#annotate').replace('\n', ' ').split(), ['Add', 'comment', 'C/V'])
+        self.assertEqual(page.locator('#annotate-point').inner_text().strip(), '')
+        page.click('#annotate-box')
+        self.assertTrue(page.evaluate("document.body.classList.contains('comment-mode')"))
+        self.assertTrue(page.evaluate("document.body.classList.contains('box-select')"))
+        self.assertEqual(page.get_attribute('#annotate', 'aria-pressed'), 'true')
+        self.assertEqual(page.get_attribute('#annotate-box', 'aria-pressed'), 'true')
+        styles = page.evaluate("""()=>{const read=id=>{const s=getComputedStyle(document.getElementById(id));return [s.backgroundColor,s.color]};return {annotate:read('annotate'),point:read('annotate-point'),box:read('annotate-box')}}""")
+        self.assertEqual(styles['annotate'][0], styles['point'][0])
+        self.assertNotEqual(styles['annotate'][0], styles['box'][0])
+        self.assertNotEqual(styles['point'][0], styles['box'][0])
+        page.hover('#f01--b')
+        box_hover = page.evaluate("()=>{const s=getComputedStyle(document.getElementById('f01--b'));return [s.outlineStyle,s.outlineWidth]}")
+        self.assertIn(box_hover[0], ('none', ''))
+        page.keyboard.press('c')
+        self.assertTrue(page.evaluate("document.body.classList.contains('comment-mode')"))
+        self.assertFalse(page.evaluate("document.body.classList.contains('box-select')"))
+        page.hover('#f01--b')
+        point_hover = page.evaluate("()=>{const s=getComputedStyle(document.getElementById('f01--b'));return [s.outlineStyle,s.outlineWidth]}")
+        self.assertEqual(point_hover[0], 'dashed')
+        self.assertNotEqual(point_hover[1], '0px')
+        page.click('#annotate-box')
+        self.assertTrue(page.evaluate("document.body.classList.contains('box-select')"))
+        phone = page.locator('#f01--screen')
+        def phone_outline():
+            return page.evaluate("()=>{const s=getComputedStyle(document.getElementById('f01--screen'));return [s.outlineStyle,s.outlineColor,s.outlineWidth]}")
+        def assert_phone_quiet(sample):
+            style, color, width = sample
+            visible = style not in ('none','') and width not in ('0px','') and color not in ('rgba(0, 0, 0, 0)','transparent')
+            self.assertFalse(visible, sample)
+        page.mouse.move(8, 8)
+        phone.hover()
+        assert_phone_quiet(phone_outline())
+        page.hover('#f01--b')
+        assert_phone_quiet(phone_outline())
+        page.mouse.move(8, 8)
+        for _ in range(15):
+            page.wait_for_timeout(20)
+            assert_phone_quiet(phone_outline())
+        box = page.evaluate("""()=>{const b=document.getElementById('f01--b').getBoundingClientRect(),board=document.getElementById('board').getBoundingClientRect(),s=board.width/document.getElementById('board').offsetWidth;return [(b.left-board.left)/s-8,(b.top-board.top)/s-8,(b.right-board.left)/s+8,(b.bottom-board.top)/s+8]}""")
+        self.drag_board(page, box[0], box[1], box[2], box[3])
+        page.wait_for_selector('#editor[open]')
+        self.assertFalse(page.locator('#region-marquee').is_hidden())
+        self.save(page, 'box around the first button')
+        saved = [c for c in self.comments() if c['text'] == 'box around the first button']
+        self.assertEqual(len(saved), 1)
+        comment = saved[0]
+        self.assertEqual(comment['kind'], 'region')
+        self.assertEqual(comment['target'], '~board~region')
+        self.assertTrue(comment['region']['w'] > 0 and comment['region']['h'] > 0)
+        self.assertTrue(any(t['target'] == 'f01--b' for t in comment['targets']))
+        self.assertTrue(page.locator('#region-marquee').is_hidden())
+        closed = page.evaluate("()=>{const s=getComputedStyle(document.getElementById('open-comments'));return [s.backgroundColor,s.color]}")
+        page.keyboard.press('d')
+        page.wait_for_selector('#comments:not([hidden])')
+        self.assertEqual(page.get_attribute('#open-comments', 'aria-expanded'), 'true')
+        opened = page.evaluate("()=>{const s=getComputedStyle(document.getElementById('open-comments'));return [s.backgroundColor,s.color]}")
+        self.assertNotEqual(opened[0], closed[0])
+        page.locator('.comment-card', has_text='box around the first button').locator('.locate').click()
+        page.wait_for_selector('#region-locate:not([hidden])')
+        page.wait_for_timeout(3200)
+        self.assertTrue(page.locator('#region-locate').is_hidden())
+        page.keyboard.press('d')
+        page.wait_for_function("document.getElementById('comments').hidden && document.getElementById('open-comments').getAttribute('aria-expanded')==='false'")
+        self.assertEqual(page.get_attribute('#open-comments', 'aria-expanded'), 'false')
+        closed_again = page.evaluate("()=>{const s=getComputedStyle(document.getElementById('open-comments'));return [s.backgroundColor,s.color]}")
+        self.assertEqual(closed_again[0], closed[0])
+        page.click('#annotate-box')  # already in box mode: exit
+        self.assertFalse(page.evaluate("document.body.classList.contains('comment-mode')"))
+        page.keyboard.press('v')
+        self.assertTrue(page.evaluate("document.body.classList.contains('box-select')"))
+        tiny = self.board_client(page, 20, 20)
+        page.mouse.move(tiny[0], tiny[1])
+        page.mouse.down()
+        page.mouse.move(tiny[0] + 3, tiny[1] + 3)
+        page.mouse.up()
+        page.wait_for_timeout(150)
+        self.assertFalse(page.evaluate("document.getElementById('editor').open"))
+        self.drag_board(page, 30, 30, 90, 90)
+        page.wait_for_selector('#editor[open]')
+        page.click('#cancel')
+        self.assertTrue(page.locator('#region-marquee').is_hidden())
+        page.keyboard.press('c')
+        self.assertTrue(page.evaluate("document.body.classList.contains('comment-mode')"))
+        self.assertFalse(page.evaluate("document.body.classList.contains('box-select')"))
+        page.keyboard.press('c')
+        self.assertFalse(page.evaluate("document.body.classList.contains('comment-mode')"))
+        page.click('#shortcuts')
+        self.assertIn('V', page.inner_text('#shortcuts-dialog'))
         self.assertEqual(page.errors, [])
 
 

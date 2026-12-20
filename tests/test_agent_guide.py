@@ -172,8 +172,13 @@ class AgentCustomTest(unittest.TestCase):
         self.assertFalse(link.is_symlink())
         self.assertEqual(link.read_text(encoding='utf-8'), 'visible')
         self.assertEqual(target.read_text(encoding='utf-8'), 'secret')
-        (self.tmp / 'agent.custom.md').write_text('other case', encoding='utf-8')
-        self.assertEqual(canvas_mod.read_agent_custom(self.tmp), ('ok', 'visible'))
+        probe = self.tmp / 'CaseProbe'
+        probe.write_text('x', encoding='utf-8')
+        case_insensitive = (self.tmp / 'caseprobe').exists()
+        probe.unlink()
+        if not case_insensitive:
+            (self.tmp / 'agent.custom.md').write_text('other case', encoding='utf-8')
+            self.assertEqual(canvas_mod.read_agent_custom(self.tmp), ('ok', 'visible'))
         canvas_mod.ensure_runtime(self.tmp)
         canvas_mod.sync_app(self.tmp)
         self.assertEqual((self.tmp / 'AGENT.custom.md').read_text(encoding='utf-8'), 'visible')

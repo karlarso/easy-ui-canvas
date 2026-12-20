@@ -83,6 +83,7 @@ function flowClickAction(target,root,ids){
 function commentClickPlan(s){
  if(s.history)return s.editorOpen?'close-editor':'ignore';
  if(s.editorOpen)return'block';
+ if(s.boxSelect)return'ignore';
  if(!s.hasTarget)return s.flow&&s.commentMode?'block':'ignore';
  if(!s.commentMode)return !s.flow&&s.onButton?'hint':'ignore';
  return'select';
@@ -435,10 +436,25 @@ function historyLinkChoices(page, report, share){
 // <comment-copy> Plain text for "Copy for AI" and each comment card's "Copy this comment" button.
 // One comment or many: the same header and the same fields (frame, element, element id, feedback text).
 // Status and replies stay on the card; they are not part of this payload. meta.rev is the revision the caller is showing
-// (the history snapshot rev, or the revision the tab loaded). Pure (no DOM); node tests load this block verbatim.
+// (the history snapshot rev, or the revision the tab loaded). meta.url is the canvas address on screen; omit it to leave
+// the Canvas line out. Pure (no DOM); node tests load this block verbatim.
+function fmtRegionNum(n){n=Number(n);if(!Number.isFinite(n))return'0';return String(Math.round(n))}
+function commentCanvasUrl(origin,pathname,historyRev){const base=String(origin||'').replace(/\/+$/,'')+(pathname||'/');return historyRev?base+'?rev='+encodeURIComponent(String(historyRev)):base}
 function commentFeedbackText(meta, rows, tr){
- const head=tr('c.fbHead',{name:meta.name,id:meta.id,rev:meta.rev});
- return head+(rows||[]).map((c,i)=>tr('c.fbRow',{i:i+1,frame:c.frame,element:c.element,target:c.target,text:c.text})).join('\n\n');
+ meta=meta||{};
+ let head=tr('c.fbHead',{name:meta.name,id:meta.id,rev:meta.rev});
+ const url=typeof meta.url==='string'?meta.url.trim():'';
+ if(url){const line=tr('c.fbCanvas',{url}),nl=head.indexOf('\n');head=nl<0?head+'\n'+line+'\n':head.slice(0,nl+1)+line+'\n'+head.slice(nl+1)}
+ return head+(rows||[]).map((c,i)=>{
+  if(c&&c.kind==='region'){
+   const r=c.region||{},lines=[i+1+'. '+c.frame+' / '+c.element,tr('c.fbRegion',{x:fmtRegionNum(r.x),y:fmtRegionNum(r.y),w:fmtRegionNum(r.w),h:fmtRegionNum(r.h)})];
+   const hits=Array.isArray(c.targets)?c.targets:[];
+   if(hits.length)lines.push(tr('c.fbRegionTargets',{list:hits.map(t=>tr('c.fbRegionTarget',{target:t.target,element:t.element})).join(tr('c.fbRegionJoin'))}));
+   lines.push(tr('c.fbOpinion',{text:c.text}));
+   return lines.join('\n');
+  }
+  return tr('c.fbRow',{i:i+1,frame:c.frame,element:c.element,target:c.target,text:c.text});
+ }).join('\n\n');
 }
 // </comment-copy>
 // <export-version> Which row the export dialog offers, and the request that confirms it. Pure (no DOM).
@@ -473,7 +489,7 @@ function exportMobileHref(pageHref, start){
 // </device-class>
 // <export-caps> Controls the static export may keep. Anything else in the toolbar is removed before handlers run.
 const EXPORT_KEEP_IDS=['view-tile','view-flow','zoom-out','zoom-trigger','zoom-in','zoom-value','theme','phone-preview','design-notes','flow-back','flow-home','flow-screen-title','flow-screen-sub','flow-title','flow-frame-id','flow-rev','pp-title','pp-close','pp-sub','pp-addr-label','pp-addr-name','pp-addr','pp-addr-value','pp-addr-menu','pp-qr','pp-url','pp-hint','pp-status','pp-copy','dn-title','dn-close','dn-sub','dn-body','brand-title','demo-toast','toast','viewport','space','board','minimap','minimap-world','minimap-viewport','flow-bar','zoom-menu','phone-preview-dialog','design-dialog'];
-const EXPORT_DROP_IDS=['brand-rename','services','history','export-ui','shortcuts','annotate','open-comments','comment-count','history-banner','history-banner-rev','history-banner-meta','history-copy','history-back','history-menu','flow-copy-ref','comments','panel-comment-count','close-comments','bulk-all','comment-filter','copy-feedback','export','comment-more','bulk-count','bulk-clear','bulk-status','bulk-apply','bulk-delete','bulk-error','comment-list','shortcuts-dialog','shortcuts-title','close-shortcuts','bulk-confirm','bulk-dialog-title','bulk-confirm-label','bulk-dialog-error','bulk-cancel-delete','bulk-confirm-delete','editor','comment-form','cancel','selection-label','copy-element-address','layer-picker','layer-parent','comment-text','save-error','cancel-bottom','save','export-dialog','export-title','export-close','export-sub','export-versions','export-error','export-cancel','export-confirm','hist-link-dialog','hist-link-title','hist-link-close','hist-link-sub','hist-link-list','hist-link-status'];
+const EXPORT_DROP_IDS=['brand-rename','services','history','export-ui','shortcuts','annotate','annotate-point','annotate-box','comment-tools','open-comments','comment-count','history-banner','history-banner-rev','history-banner-meta','history-copy','history-back','history-menu','flow-copy-ref','comments','panel-comment-count','close-comments','bulk-all','comment-filter','copy-feedback','export','comment-more','bulk-count','bulk-clear','bulk-status','bulk-apply','bulk-delete','bulk-error','comment-list','shortcuts-dialog','shortcuts-title','close-shortcuts','bulk-confirm','bulk-dialog-title','bulk-confirm-label','bulk-dialog-error','bulk-cancel-delete','bulk-confirm-delete','editor','comment-form','cancel','selection-label','copy-element-address','layer-picker','layer-parent','comment-text','save-error','cancel-bottom','save','export-dialog','export-title','export-close','export-sub','export-versions','export-error','export-cancel','export-confirm','hist-link-dialog','hist-link-title','hist-link-close','hist-link-sub','hist-link-list','hist-link-status'];
 // </export-caps>
 // <m-page> The /m/ phone page: read-only, one frame at a time. Reads only GET endpoints (frames), never comments or snapshot writes.
 const IS_M_PAGE=location.pathname==='/m'||location.pathname.startsWith('/m/');
@@ -635,7 +651,7 @@ let loadedTimer=0;function frameLoaded(){clearTimeout(loadedTimer);loadedTimer=s
 useBoard(await buildBoard(project,path=>'/project/'+path),project);
 function exportStub(){const node=document.createElement('div');node.hidden=true;return new Proxy(node,{get(target,prop){if(prop==='hidden')return true;if(prop==='open')return false;if(prop==='value')return'';if(prop==='disabled')return true;if(prop==='style')return target.style;if(prop==='classList')return target.classList;if(prop==='dataset')return target.dataset;if(prop==='textContent')return target.textContent;const value=target[prop];if(typeof value==='function')return value.bind(target);if(value!==undefined)return value;if(prop==='then')return undefined;return()=>exportStub()},set(target,prop,value){if(prop==='onclick'||prop==='onsubmit'||prop==='onchange')return true;try{target[prop]=value}catch(e){}return true}})}
 async function readProjectFile(path,url){if(UIC){const html=UIC.pages&&UIC.pages[path];if(typeof html==='string')return html;throw new Error(path)}const res=await fetch(url||('/project/'+path),{cache:'no-store'});if(!res.ok)throw new Error(String(res.status));return res.text()}
-const $=id=>{const el=document.getElementById(id);if(el)return el;return UIC?exportStub():el},board=$('board'),vp=$('viewport');let panX=0,panY=0;let scale=.65,commentMode=false,selected=null,comments=[],liveCommentCount=0,historyRev=null,historyIsLive=false,savedCamera=null;const revision=project.revision;let toastTimer;function toast(msg){$('toast').textContent=msg;$('toast').style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').style.display='none',3200)}function dimensions(){const L=tileLayout(project,tileTitleHeights),notes=[];let w=L.w,h=L.h;board.querySelectorAll(':scope>.board-note').forEach(n=>{if(!n.offsetWidth)return;const b={x:n.offsetLeft,y:n.offsetTop,w:n.offsetWidth,h:n.offsetHeight};notes.push(b);w=Math.max(w,b.x+b.w+TILE.pad);h=Math.max(h,b.y+b.h+TILE.pad)});board.style.width=w+'px';board.style.setProperty('--board-h',h+'px');return{...L,w,h,notes}}
+const $=id=>{const el=document.getElementById(id);if(el)return el;return UIC?exportStub():el},board=$('board'),vp=$('viewport');let panX=0,panY=0;let scale=.65,commentMode=false,commentSubMode='point',lastCommentSubMode='point',selected=null,regionDraft=null,marquee=null,locateRegionTimer=0,comments=[],liveCommentCount=0,historyRev=null,historyIsLive=false,savedCamera=null;const revision=project.revision;let toastTimer;function toast(msg){$('toast').textContent=msg;$('toast').style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').style.display='none',3200)}function dimensions(){const L=tileLayout(project,tileTitleHeights),notes=[];let w=L.w,h=L.h;board.querySelectorAll(':scope>.board-note').forEach(n=>{if(!n.offsetWidth)return;const b={x:n.offsetLeft,y:n.offsetTop,w:n.offsetWidth,h:n.offsetHeight};notes.push(b);w=Math.max(w,b.x+b.w+TILE.pad);h=Math.max(h,b.y+b.h+TILE.pad)});board.style.width=w+'px';board.style.setProperty('--board-h',h+'px');return{...L,w,h,notes}}
 function availableWidth(){return vp.clientWidth-(document.body.classList.contains('panel-open')&&innerWidth>1000?340:0)}
 function apply(){board.style.transform=`translate(${panX}px,${panY}px) scale(${scale})`;$('zoom-value').textContent=Math.round(scale*100)+'%';updateMinimapViewport();scheduleVisible()}
 // Start-up camera (also after switching versions): see initialCamera. "Fit window" in the zoom menu still fits the whole board at any scale.
@@ -716,12 +732,12 @@ zoomBtn.onclick=e=>{e.stopPropagation();if(zoomMenu.hidden)openZoomMenu();else c
 zoomMenu.addEventListener('click',e=>{const b=e.target.closest('[data-zoom]');if(!b)return;closeZoomMenu();const a=b.dataset.zoom;if(a==='fit')fit();else if(a==='actual')centerZoom(1);else if(a==='in')centerZoom(scale*1.2);else if(a==='out')centerZoom(scale/1.2)});
 document.addEventListener('click',e=>{if(!zoomMenu.hidden&&!e.target.closest('#zoom-menu')&&!e.target.closest('#zoom-trigger'))closeZoomMenu()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!zoomMenu.hidden){closeZoomMenu();zoomBtn.focus()}});
-$('theme').onclick=()=>{document.body.classList.toggle('dark');$('theme').textContent=document.body.classList.contains('dark')?tr('h.light'):tr('h.dark')};function setMode(on){if(UIC)return;if(on&&historyRev){toast(tr('c.hist.noComment'));return}commentMode=on;document.body.classList.toggle('comment-mode',on);$('annotate').setAttribute('aria-pressed',String(on))}$('annotate').onclick=()=>setMode(!commentMode);function openPanel(){document.body.classList.add('panel-open');$('comments').hidden=false;$('open-comments').setAttribute('aria-expanded','true');renderComments()}function closePanel(){document.body.classList.remove('panel-open');$('comments').hidden=true;$('open-comments').setAttribute('aria-expanded','false')}function togglePanel(){if(UIC)return;if($('comments').hidden)openPanel();else closePanel()}$('open-comments').onclick=togglePanel;$('close-comments').onclick=closePanel;function clearSelection(){document.querySelectorAll('.comment-selected').forEach(e=>e.classList.remove('comment-selected'));selected=null}function cancel(){$('editor').close();clearSelection()}$('cancel').onclick=cancel;$('cancel-bottom').onclick=cancel;$('editor').addEventListener('cancel',clearSelection);board.addEventListener('click',e=>{let el=e.target.closest('[data-comment]');const plan=commentClickPlan({history:!!historyRev,editorOpen:$('editor').open,flow:flowMode,commentMode,hasTarget:!!el,onButton:!!e.target.closest('button')});if(plan==='close-editor'){$('editor').close();return}if(plan==='block'){e.preventDefault();if(flowMode)e.stopImmediatePropagation();return}if(plan==='hint'){toast(tr('c.demoHint'));return}if(plan!=='select')return;if(e.target.closest('svg'))el=e.target.closest('svg').parentElement.closest('[data-comment]')||el;e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();selectLayer(el);$('comment-text').value='';$('comment-form').dataset.clientId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);$('save-error').textContent='';$('editor').show();$('comment-text').focus()},true);async function fetchComments(rev){const res=await fetch('/api/comments?revision='+encodeURIComponent(rev));if(!res.ok)throw new Error(tr('c.err.comments'));return (await res.json()).comments}async function loadComments(){try{const res=await fetch('/api/comments?revision='+encodeURIComponent(revision));if(!res.ok)throw new Error(tr('c.err.comments'));comments=(await res.json()).comments;liveCommentCount=comments.length;renderComments()}catch(e){toast(e.message)}}function renderComments(){if(!historyRev)liveCommentCount=comments.length;$('comment-count').textContent=comments.length;$('panel-comment-count').textContent=comments.length;const list=$('comment-list');list.replaceChildren();if(!comments.length){const p=document.createElement('p');p.className='empty-comments';p.textContent=historyRev?tr('c.empty.hist'):tr('c.empty.none');list.append(p)}comments.forEach((c,i)=>{if($('comment-filter').value!=='all'&&c.status!==$('comment-filter').value)return;const item=document.createElement('div');item.className='comment-card';const context=document.createElement('div');context.className='context';const label=document.createTextNode('');label._base=`${i+1}. ${c.frame} / ${c.element}`;label.data=label._base+missingLabel(c);context.append(label);item.dataset.cid=c.id;item._label=label;const p=document.createElement('p');p.textContent=c.text;const state=document.createElement('p');state.textContent=({pending:tr('h.pending'),changed:tr('h.changed'),discussion:tr('h.needs_discussion')}[c.status]||tr('h.pending'))+(c.replies?.length?'\n'+c.replies.map(r=>r.text).join('\n'):'');const time=document.createElement('time');time.textContent=new Date(c.created_at).toLocaleString('zh-CN');const locate=document.createElement('button');locate.className='locate';locate.textContent=tr('c.locate');locate.onclick=()=>locateComment(c);item.append(context,p,state,time);if(historyRev){const actions=document.createElement('div');actions.className='comment-actions';actions.append(commentCopyButton(c),locate);item.append(actions)}else addCommentManagement(item,c,p,locate);list.append(item)});if(comments.length&&!list.children.length){const empty=document.createElement('p');empty.className='empty-comments';empty.textContent=tr('c.empty.state');list.append(empty)};refreshBulk();const pt=document.querySelector('#comments .panel-top h2');if(pt)pt.firstChild.textContent=historyRev?tr('c.histComments'):tr('h.design_comments')}// The frame a comment belongs to (its frame_id, or the "<frame id>--" prefix of the target), or null for targets outside frames.
+$('theme').onclick=()=>{document.body.classList.toggle('dark');$('theme').textContent=document.body.classList.contains('dark')?tr('h.light'):tr('h.dark')};function boxSelectActive(){return commentMode&&commentSubMode==='box'&&!flowMode}function syncCommentChrome(){const pointOn=commentMode&&commentSubMode==='point',boxOn=commentMode&&commentSubMode==='box';$('annotate').setAttribute('aria-pressed',String(commentMode));if($('annotate-point'))$('annotate-point').setAttribute('aria-pressed',String(pointOn));if($('annotate-box')){$('annotate-box').setAttribute('aria-pressed',String(boxOn));$('annotate-box').disabled=!!historyRev||flowMode}document.body.classList.toggle('comment-mode',commentMode);document.body.classList.toggle('box-select',boxOn)}function setMode(on,sub){if(UIC)return;if(on&&historyRev){toast(tr('c.hist.noComment'));return}if(on){let next=sub||lastCommentSubMode||'point';if(flowMode||next!=='box')next='point';commentSubMode=next;lastCommentSubMode=next}commentMode=!!on;if(!commentMode){hideMarquee();regionDraft=null}syncCommentChrome()}function enterCommentSubMode(sub){if(commentMode&&commentSubMode===sub){setMode(false);return}setMode(true,sub)}$('annotate').onclick=()=>{if(commentMode)setMode(false);else setMode(true,lastCommentSubMode)};if($('annotate-point'))$('annotate-point').onclick=()=>enterCommentSubMode('point');if($('annotate-box'))$('annotate-box').onclick=()=>{if(flowMode)return;enterCommentSubMode('box')};function openPanel(){document.body.classList.add('panel-open');$('comments').hidden=false;$('open-comments').setAttribute('aria-expanded','true');renderComments()}function closePanel(){document.body.classList.remove('panel-open');$('comments').hidden=true;$('open-comments').setAttribute('aria-expanded','false')}function togglePanel(){if(UIC)return;if($('comments').hidden)openPanel();else closePanel()}$('open-comments').onclick=togglePanel;$('close-comments').onclick=closePanel;function hideMarquee(){const el=$('region-marquee');if(el)el.hidden=true}function showBoardRect(id,rect,cls){let el=$(id);if(!el){el=document.createElement('div');el.id=id;board.append(el)}el.className=cls;el.hidden=false;el.style.left=rect.x+'px';el.style.top=rect.y+'px';el.style.width=rect.w+'px';el.style.height=rect.h+'px';return el}function clearSelection(){document.querySelectorAll('.comment-selected').forEach(e=>e.classList.remove('comment-selected'));selected=null;regionDraft=null;hideMarquee();const loc=$('region-locate');if(loc)loc.hidden=true;clearTimeout(locateRegionTimer)}function cancel(){$('editor').close();clearSelection();syncEditorChrome(false)}function syncEditorChrome(region){const title=$('editor').querySelector('h2');if(title)title.textContent=region?tr('c.regionEmpty'):tr('h.comment_on_this_element');const layers=document.querySelector('.layer-controls');if(layers)layers.hidden=!!region;if($('copy-element-address'))$('copy-element-address').hidden=!!region}$('cancel').onclick=cancel;$('cancel-bottom').onclick=cancel;$('editor').addEventListener('cancel',clearSelection);board.addEventListener('click',e=>{let el=e.target.closest('[data-comment]');const plan=commentClickPlan({history:!!historyRev,editorOpen:$('editor').open,flow:flowMode,commentMode,boxSelect:boxSelectActive(),hasTarget:!!el,onButton:!!e.target.closest('button')});if(plan==='close-editor'){$('editor').close();return}if(plan==='block'){e.preventDefault();if(flowMode)e.stopImmediatePropagation();return}if(plan==='hint'){toast(tr('c.demoHint'));return}if(plan!=='select')return;if(e.target.closest('svg'))el=e.target.closest('svg').parentElement.closest('[data-comment]')||el;e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();selectLayer(el);syncEditorChrome(false);$('comment-text').value='';$('comment-form').dataset.clientId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);$('save-error').textContent='';$('editor').show();$('comment-text').focus()},true);async function fetchComments(rev){const res=await fetch('/api/comments?revision='+encodeURIComponent(rev));if(!res.ok)throw new Error(tr('c.err.comments'));return (await res.json()).comments}async function loadComments(){try{const res=await fetch('/api/comments?revision='+encodeURIComponent(revision));if(!res.ok)throw new Error(tr('c.err.comments'));comments=(await res.json()).comments;liveCommentCount=comments.length;renderComments()}catch(e){toast(e.message)}}function renderComments(){if(!historyRev)liveCommentCount=comments.length;$('comment-count').textContent=comments.length;$('panel-comment-count').textContent=comments.length;const list=$('comment-list');list.replaceChildren();if(!comments.length){const p=document.createElement('p');p.className='empty-comments';p.textContent=historyRev?tr('c.empty.hist'):tr('c.empty.none');list.append(p)}comments.forEach((c,i)=>{if($('comment-filter').value!=='all'&&c.status!==$('comment-filter').value)return;const item=document.createElement('div');item.className='comment-card';const context=document.createElement('div');context.className='context';const label=document.createTextNode('');label._base=`${i+1}. ${c.frame} / ${c.element}`;label.data=label._base+missingLabel(c);context.append(label);item.dataset.cid=c.id;item._label=label;const p=document.createElement('p');p.textContent=c.text;const state=document.createElement('p');state.textContent=({pending:tr('h.pending'),changed:tr('h.changed'),discussion:tr('h.needs_discussion')}[c.status]||tr('h.pending'))+(c.replies?.length?'\n'+c.replies.map(r=>r.text).join('\n'):'');const time=document.createElement('time');time.textContent=new Date(c.created_at).toLocaleString('zh-CN');const locate=document.createElement('button');locate.className='locate';locate.textContent=tr('c.locate');locate.onclick=()=>locateComment(c);item.append(context,p,state,time);if(historyRev){const actions=document.createElement('div');actions.className='comment-actions';actions.append(commentCopyButton(c),locate);item.append(actions)}else addCommentManagement(item,c,p,locate);list.append(item)});if(comments.length&&!list.children.length){const empty=document.createElement('p');empty.className='empty-comments';empty.textContent=tr('c.empty.state');list.append(empty)};refreshBulk();const pt=document.querySelector('#comments .panel-top h2');if(pt)pt.firstChild.textContent=historyRev?tr('c.histComments'):tr('h.design_comments')}// The frame a comment belongs to (its frame_id, or the "<frame id>--" prefix of the target), or null for targets outside frames.
 function commentArticle(c){const id=c.frame_id||(String(c.target||'').includes('--')?String(c.target).split('--')[0]:'');return id?frameArticleById(id):null}
 // '' when the target is on the board, or when its frame is not loaded yet (we cannot know yet); otherwise the "removed" label.
-function missingLabel(c){if($(c.target))return '';const a=commentArticle(c);if(a&&a.dataset.load!=='loaded')return '';return historyRev?tr('c.missingInVersion'):tr('c.elementRemoved')}
+function missingLabel(c){if(c&&c.kind==='region')return '';if($(c.target))return '';const a=commentArticle(c);if(a&&a.dataset.load!=='loaded')return '';return historyRev?tr('c.missingInVersion'):tr('c.elementRemoved')}
 function refreshMissingLabels(){const by=new Map(comments.map(c=>[c.id,c]));document.querySelectorAll('#comment-list .comment-card[data-cid]').forEach(item=>{const c=by.get(item.dataset.cid),label=item._label;if(c&&label)label.data=label._base+missingLabel(c)})}
-async function locateComment(c){let el=$(c.target);if(!el){const a=commentArticle(c);if(a&&a.dataset.load!=='loaded'){await ensureFrame(a,'urgent');el=$(c.target)}}
+async function locateComment(c){if(c&&c.kind==='region'){if(flowMode){toast(tr('c.flow.noLocate'));return}const r=c.region||{};if(![r.x,r.y,r.w,r.h].every(n=>typeof n==='number'&&Number.isFinite(n))){toast(tr('c.err.elementGone'));return}const v=vp.getBoundingClientRect(),br=board.getBoundingClientRect();const cx=br.left+(r.x+r.w/2)*scale,cy=br.top+(r.y+r.h/2)*scale;panX+=availableWidth()/2-(cx-v.left);panY+=vp.clientHeight/2-(cy-v.top);apply();showBoardRect('region-locate',r,'region-locate');clearTimeout(locateRegionTimer);locateRegionTimer=setTimeout(()=>{const el=$('region-locate');if(el)el.hidden=true},3000);return}let el=$(c.target);if(!el){const a=commentArticle(c);if(a&&a.dataset.load!=='loaded'){await ensureFrame(a,'urgent');el=$(c.target)}}
 if(!el){toast(tr('c.err.elementGone'));return}let k=scale;if(flowMode){const art=el.closest('.frame');if(art&&art.dataset.frameId!==flow.cur)await flowGo(art.dataset.frameId);if(!el.getClientRects().length){toast(tr('c.flow.noLocate'));return}k=parseFloat(document.documentElement.style.getPropertyValue('--flow-scale'))||1}const scroll=el.closest('.screen-scroll')||el.closest('.phone');if(scroll){const r=el.getBoundingClientRect(),sr=scroll.getBoundingClientRect();scroll.scrollTop+=(r.top+r.height/2-sr.top-sr.height/2)/k}if(!flowMode){const r=el.getBoundingClientRect(),v=vp.getBoundingClientRect();panX+=availableWidth()/2-(r.left+r.width/2-v.left);panY+=vp.clientHeight/2-(r.top+r.height/2-v.top);apply()}el.classList.add('comment-selected');setTimeout(()=>el.classList.remove('comment-selected'),3000)}
 // Comment management never changes the annotation mode or the camera.
 document.addEventListener('click',e=>{if(!e.target.closest('#comment-more'))$('comment-more').open=false});
@@ -818,6 +834,52 @@ function selectLayer(el){
 }
 $('layer-picker').onchange=e=>{const el=$(e.target.value);if(el)selectLayer(el)};
 $('layer-parent').onclick=()=>{const parent=selected?.parentElement.closest('[data-comment]');if(parent)selectLayer(parent)};
+function boardPoint(clientX,clientY){const r=board.getBoundingClientRect();return{x:(clientX-r.left)/scale,y:(clientY-r.top)/scale}}
+function normRegion(a,b){const x=Math.min(a.x,b.x),y=Math.min(a.y,b.y);return{x:x,y:y,w:Math.abs(a.x-b.x),h:Math.abs(a.y-b.y)}}
+function clientBox(rect){return{left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom}}
+function boxesIntersect(a,b){return a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top}
+function visibleCommentRect(el){const r=el.getBoundingClientRect();if(!(r.width||r.height)||!el.getClientRects().length)return null;const phone=el.closest('.phone');if(!phone)return clientBox(r);const p=phone.getBoundingClientRect();const left=Math.max(r.left,p.left),top=Math.max(r.top,p.top),right=Math.min(r.right,p.right),bottom=Math.min(r.bottom,p.bottom);if(right<=left||bottom<=top)return null;return{left,top,right,bottom}}
+function boardBoxOf(el){const br=board.getBoundingClientRect(),r=el.getBoundingClientRect();return{x:(r.left-br.left)/scale,y:(r.top-br.top)/scale,w:r.width/scale,h:r.height/scale}}
+function regionHits(rect){
+ const br=board.getBoundingClientRect(),box={left:br.left+rect.x*scale,top:br.top+rect.y*scale,right:br.left+(rect.x+rect.w)*scale,bottom:br.top+(rect.y+rect.h)*scale};
+ const hits=[];
+ board.querySelectorAll('[data-comment]').forEach(el=>{
+  if(!el.id||el.id.endsWith('--screen'))return;
+  const vis=visibleCommentRect(el);if(!vis||!boxesIntersect(vis,box))return;
+  hits.push({el,vis});
+ });
+ const leaves=hits.filter(item=>!hits.some(other=>other.el!==item.el&&item.el.contains(other.el)));
+ leaves.sort((a,b)=>a.vis.top-b.vis.top||a.vis.left-b.vis.left||a.el.id.localeCompare(b.el.id));
+ return leaves.slice(0,50).map(item=>{
+  const frame=item.el.closest('.frame');
+  return{target:item.el.id,frame_id:frame?frame.dataset.frameId:'',frame:frame?frame.dataset.frame:tr('c.canvas'),element:item.el.dataset.comment||item.el.id};
+ });
+}
+function regionFrame(rect){
+ const frames=[...board.querySelectorAll(':scope>.frame')].map(el=>({el,box:boardBoxOf(el)}));
+ const inside=frames.filter(f=>rect.x>=f.box.x-0.5&&rect.y>=f.box.y-0.5&&rect.x+rect.w<=f.box.x+f.box.w+0.5&&rect.y+rect.h<=f.box.y+f.box.h+0.5);
+ if(inside.length===1)return{frame_id:inside[0].el.dataset.frameId,frame:inside[0].el.dataset.frame};
+ return{frame_id:'',frame:tr('c.canvasArea')};
+}
+function openRegionEditor(rect){
+ clearSelection();
+ regionDraft={region:rect,targets:regionHits(rect),...regionFrame(rect)};
+ regionDraft.element=regionDraft.targets.length?tr('c.regionN',{n:regionDraft.targets.length}):tr('c.regionEmpty');
+ selected={id:'~board~region'};
+ showBoardRect('region-marquee',rect,'region-marquee');
+ $('selection-label').textContent=regionDraft.frame+' / '+regionDraft.element;
+ syncEditorChrome(true);
+ $('comment-text').value='';$('comment-form').dataset.clientId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);$('save-error').textContent='';
+ $('editor').show();$('comment-text').focus();
+}
+function finishMarquee(){
+ if(!marquee)return;
+ const rect=normRegion({x:marquee.x0,y:marquee.y0},{x:marquee.x1,y:marquee.y1});
+ const id=marquee.id;marquee=null;
+ if(vp.hasPointerCapture(id))vp.releasePointerCapture(id);
+ if(rect.w<8&&rect.h<8){hideMarquee();return}
+ openRegionEditor(rect);
+}
 // Both comment inputs use Enter to save and Shift+Enter for a native newline.
 function bindCommentInput(input,save){
  let composing=false;
@@ -830,7 +892,7 @@ function bindCommentInput(input,save){
  });
 }
 bindCommentInput($('comment-text'),()=>{if(!$('save').disabled)$('comment-form').requestSubmit($('save'))});
-$('comment-form').onsubmit=async e=>{e.preventDefault();if(historyRev||$('save').disabled)return;const text=$('comment-text').value.trim();if(!selected||!text){$('save-error').textContent=tr('c.needFeedback');return}const el=selected,frame=el.closest('.frame');const rect=el.getBoundingClientRect(),pr=(el.closest('.phone')||(frame?frame:board)).getBoundingClientRect();const payload={client_id:$('comment-form').dataset.clientId,excerpt:el.textContent.trim().slice(0,500),project_id:project.id,revision,target:el.id,frame_id:frame?frame.dataset.frameId:'',frame:frame?frame.dataset.frame:tr('c.canvas'),element:el.dataset.comment,text,...(flowMode?{}:{position:{x:(rect.left-pr.left)/pr.width,y:(rect.top-pr.top)/pr.height}})};$('save').disabled=true;$('save-error').textContent='';try{const res=await fetch('/api/comments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await res.json();if(!res.ok)throw new Error(data.error||tr('c.err.save'));comments.push(data.comment);cancel();renderComments();toast(tr('c.saved'))}catch(err){$('save-error').textContent=tr('c.textKept',{msg:err.message})}finally{$('save').disabled=false}};function feedback(rows){return commentFeedbackText({name:project.name,id:project.id,rev:historyRev||revision},rows,tr)}
+$('comment-form').onsubmit=async e=>{e.preventDefault();if(historyRev||$('save').disabled)return;const text=$('comment-text').value.trim();if((!selected&&!regionDraft)||!text){$('save-error').textContent=tr('c.needFeedback');return}let payload;if(regionDraft){payload={client_id:$('comment-form').dataset.clientId,excerpt:regionDraft.element,project_id:project.id,revision,kind:'region',target:'~board~region',frame_id:regionDraft.frame_id,frame:regionDraft.frame,element:regionDraft.element,region:regionDraft.region,targets:regionDraft.targets,text}}else{const el=selected,frame=el.closest('.frame');const rect=el.getBoundingClientRect(),pr=(el.closest('.phone')||(frame?frame:board)).getBoundingClientRect();payload={client_id:$('comment-form').dataset.clientId,excerpt:el.textContent.trim().slice(0,500),project_id:project.id,revision,target:el.id,frame_id:frame?frame.dataset.frameId:'',frame:frame?frame.dataset.frame:tr('c.canvas'),element:el.dataset.comment,text,...(flowMode?{}:{position:{x:(rect.left-pr.left)/pr.width,y:(rect.top-pr.top)/pr.height}})}};$('save').disabled=true;$('save-error').textContent='';try{const res=await fetch('/api/comments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await res.json();if(!res.ok)throw new Error(data.error||tr('c.err.save'));comments.push(data.comment);cancel();renderComments();toast(tr('c.saved'))}catch(err){$('save-error').textContent=tr('c.textKept',{msg:err.message})}finally{$('save').disabled=false}};function feedback(rows){return commentFeedbackText({name:project.name,id:project.id,rev:historyRev||revision,url:commentCanvasUrl(location.origin,location.pathname,historyRev)},rows,tr)}
 function commentCopyButton(c){
  const b=document.createElement('button');b.type='button';b.className='copy-comment';b.textContent=tr('c.copyComment');b.title=tr('c.copyComment');
  b.onclick=e=>{e.preventDefault();e.stopPropagation();copyFeedbackRows([c])};return b;
@@ -883,11 +945,11 @@ document.addEventListener('keydown',e=>{
 });
 // C toggles annotation; D toggles the comments panel outside editing/dialogs.
 document.addEventListener('keydown',e=>{
- if(UIC||!['KeyC','KeyD'].includes(e.code)||e.metaKey||e.ctrlKey||e.altKey||e.shiftKey||e.repeat||e.isComposing||e.keyCode===229||e.defaultPrevented)return;
+ if(UIC||!['KeyC','KeyD','KeyV'].includes(e.code)||e.metaKey||e.ctrlKey||e.altKey||e.shiftKey||e.repeat||e.isComposing||e.keyCode===229||e.defaultPrevented)return;
  if(editingTarget(e.target)||document.querySelector('dialog[open]'))return;
- e.preventDefault();if(e.code==='KeyD')togglePanel();else setMode(!commentMode);
+ e.preventDefault();if(e.code==='KeyD')togglePanel();else if(e.code==='KeyV'){if(!flowMode)enterCommentSubMode('box')}else enterCommentSubMode('point');
 });
-function stopDrag(){if(drag&&vp.hasPointerCapture(drag.id))vp.releasePointerCapture(drag.id);if(scrollDrag&&vp.hasPointerCapture(scrollDrag.id))vp.releasePointerCapture(scrollDrag.id);drag=null;scrollDrag=null;document.body.classList.remove('canvas-dragging')}
+function stopDrag(){if(drag&&vp.hasPointerCapture(drag.id))vp.releasePointerCapture(drag.id);if(scrollDrag&&vp.hasPointerCapture(scrollDrag.id))vp.releasePointerCapture(scrollDrag.id);if(marquee&&vp.hasPointerCapture(marquee.id))vp.releasePointerCapture(marquee.id);drag=null;scrollDrag=null;if(marquee){marquee=null;if(!regionDraft)hideMarquee()}document.body.classList.remove('canvas-dragging')}
  document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&$('editor').open&&!document.querySelector('dialog[open]:not(#editor)')){e.preventDefault();cancel();return}
   if(flowMode||e.code!=='Space'||e.isComposing||e.keyCode===229||document.querySelector('dialog[open]:not(#editor)'))return;
@@ -945,6 +1007,10 @@ window.addEventListener('blur',endWheelRound);
 vp.addEventListener('pointerdown',e=>{
  if(flowMode||e.target.closest('#minimap')||e.pointerType==='touch'||!(e.button===0||e.button===1))return;
  e.preventDefault();suppressClickUntil=0;
+ if(boxSelectActive()&&e.button===0&&!spaceHeld&&!$('editor').open&&!historyRev){
+  const p=boardPoint(e.clientX,e.clientY);marquee={id:e.pointerId,x0:p.x,y0:p.y,x1:p.x,y1:p.y};showBoardRect('region-marquee',{x:p.x,y:p.y,w:0,h:0},'region-marquee');
+  return;
+ }
  // A scrollable demo screen scrolls on drag too; only other areas pan the canvas.
  const scroller=e.button===0&&!spaceHeld?wheelScroller(e.target,1,1):null;
  if(scroller)scrollDrag={id:e.pointerId,x:e.clientX,y:e.clientY,top:scroller.scrollTop,left:scroller.scrollLeft,el:scroller,moved:false};
@@ -952,6 +1018,13 @@ vp.addEventListener('pointerdown',e=>{
  // Capture only after movement, so a stationary click keeps its original target.
 },true);
 window.addEventListener('pointermove',e=>{
+ if(marquee&&marquee.id===e.pointerId){
+  const p=boardPoint(e.clientX,e.clientY);marquee.x1=p.x;marquee.y1=p.y;
+  const rect=normRegion({x:marquee.x0,y:marquee.y0},p);
+  if(rect.w>3||rect.h>3){if(!vp.hasPointerCapture(e.pointerId))vp.setPointerCapture(e.pointerId);document.body.classList.add('canvas-dragging')}
+  showBoardRect('region-marquee',rect,'region-marquee');
+  return;
+ }
  if(scrollDrag&&scrollDrag.id===e.pointerId){
   const sdx=e.clientX-scrollDrag.x,sdy=e.clientY-scrollDrag.y;
   if(!scrollDrag.moved){if(Math.hypot(sdx,sdy)<=3)return;scrollDrag.moved=true;vp.setPointerCapture(e.pointerId);document.body.classList.add('canvas-dragging')}
@@ -964,6 +1037,7 @@ window.addEventListener('pointermove',e=>{
  panX=drag.px+dx;panY=drag.py+dy;apply();
 });
 window.addEventListener('pointerup',e=>{
+ if(marquee&&marquee.id===e.pointerId){finishMarquee();document.body.classList.remove('canvas-dragging');return}
  if(scrollDrag&&scrollDrag.id===e.pointerId){
   if(scrollDrag.moved)suppressClickUntil=performance.now()+400;
   stopDrag();
@@ -974,7 +1048,7 @@ window.addEventListener('pointerup',e=>{
  stopDrag();
 });
 vp.addEventListener('dragstart',e=>e.preventDefault());
-vp.addEventListener('pointercancel',stopDrag);vp.addEventListener('lostpointercapture',stopDrag);
+vp.addEventListener('pointercancel',()=>{if(marquee){marquee=null;hideMarquee()}stopDrag()});vp.addEventListener('lostpointercapture',stopDrag);
 vp.addEventListener('click',e=>{if(spaceHeld||performance.now()<suppressClickUntil){e.preventDefault();e.stopImmediatePropagation()}},true);
 vp.addEventListener('auxclick',e=>{if(e.button===1)e.preventDefault()});
 
@@ -1024,9 +1098,11 @@ function setBrand(){const h=document.querySelector('.brand h1'),p=document.query
 function applyHistoryChrome(){
  const on=!!historyRev;document.body.classList.toggle('history-mode',on);if(banner)banner.hidden=!on;
  $('annotate').disabled=on;$('annotate').title=on?tr('c.annHist'):tr('h.toggle_add_comment_mode_shortcut_c');
+ if($('annotate-point')){$('annotate-point').disabled=on;$('annotate-point').title=on?tr('c.annHist'):tr('h.point_select')}
+ if($('annotate-box')){$('annotate-box').disabled=on||flowMode;$('annotate-box').title=on?tr('c.annHist'):tr('h.box_select')}
  $('export-ui').title=tr('h.export_all_pages_of_the_current');
  const pencil=$('brand-rename'),title=$('brand-title');if(pencil)pencil.disabled=on;if(title)title.classList.toggle('brand-locked',on);
- histBtn.textContent=on?tr('c.histBtn',{rev:historyRev}):tr('h.history');syncDesignButton();syncToolbarHeight();
+ histBtn.textContent=on?tr('c.histBtn',{rev:historyRev}):tr('h.history');syncDesignButton();syncToolbarHeight();syncCommentChrome();
 }
 // Display name. 100 matches NAME_MAX in canvas.py. History keeps the snapshot name and does not edit it.
 const DISPLAY_NAME_MAX=100;let renamingBrand=false;
@@ -1340,7 +1416,7 @@ function focusTileOnFlowFrame(){
 function setView(mode,start){
  const on=mode==='flow';if(on===flowMode)return;
  if($('editor').open)$('editor').close();clearSelection();setMode(false);if(on)endWheelRound();
- flowMode=on;document.body.classList.toggle('flow-mode',on);flowBar.hidden=!on;
+ flowMode=on;document.body.classList.toggle('flow-mode',on);flowBar.hidden=!on;syncCommentChrome();
  $('view-tile').setAttribute('aria-pressed',String(!on));$('view-flow').setAttribute('aria-pressed',String(on));
  ['zoom-out','zoom-in','zoom-trigger'].forEach(id=>{$(id).disabled=on});if(on)closeZoomMenu();applyHistoryChrome();
  if(on)flowReset(start);else{flowSeq++;host.querySelectorAll('.flow-current').forEach(a=>a.classList.remove('flow-current'));vp.scrollTop=0;vp.scrollLeft=0;flowLayout();syncViewHash();if(syncTileHeights(project)){dimensions();rebuildMinimap()}focusTileOnFlowFrame();apply()}
