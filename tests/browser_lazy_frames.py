@@ -42,8 +42,8 @@ class LazyFrames(test_server.ServerTest):
     def setUpClass(cls):
         super().setUpClass()
         created = json.loads(cls.cli('new', '--name', 'Lazy'))
-        cls.url = 'http://127.0.0.1:%d' % created['port']
-        cls.cdir = next((Path(cls.tmp) / 'canvases').glob('%d-*' % created['port']))
+        cls.url = created['url'].rstrip('/')
+        cls.cdir = Path(cls.tmp) / 'canvases' / created['id']
         cls.cid = created['id']
         project = json.loads((cls.cdir / 'project.json').read_text())
         project['frames'] = [{'id': 'f%02d' % i, 'title': 'Screen %d' % i, 'width': 390, 'height': 820, 'path': 'frames/f%02d.html' % i} for i in range(1, N + 1)]
@@ -63,8 +63,8 @@ class LazyFrames(test_server.ServerTest):
         project['revision'] = 'r2'
         (cls.cdir / 'project.json').write_text(json.dumps(project, indent=2))
         small = json.loads(cls.cli('new', '--name', 'Small'))
-        cls.small_url = 'http://127.0.0.1:%d' % small['port']
-        sdir = next((Path(cls.tmp) / 'canvases').glob('%d-*' % small['port']))
+        cls.small_url = small['url'].rstrip('/')
+        sdir = Path(cls.tmp) / 'canvases' / small['id']
         sp = json.loads((sdir / 'project.json').read_text())
         sp['frames'] = sp['frames'][:3]
         (sdir / 'project.json').write_text(json.dumps(sp, indent=2))

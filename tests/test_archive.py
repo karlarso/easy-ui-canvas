@@ -30,7 +30,7 @@ import canvas as canvas_mod  # noqa: E402
 canvas_mod.ListHandler.log_message = lambda self, *args: None
 
 LIVE_KEYS = {
-    'id', 'display_id', 'name', 'port', 'status', 'status_note', 'dir',
+    'id', 'display_id', 'name', 'dir', 'path',
     'created_at', 'project_path', 'metadata_missing', 'locked',
 }
 
@@ -119,21 +119,21 @@ class ArchiveRestoreTest(unittest.TestCase):
 
         listed = canvas_mod.scan_archived(runtime)
         self.assertEqual([item['id'] for item in listed], ['2'])
-        self.assertEqual(listed[0]['status'], 'archived')
+        self.assertTrue(listed[0]['archived'])
         self.assertEqual(listed[0]['name'], 'Old')
         self.assertEqual(listed[0]['display_id'], '#2')
-        self.assertEqual(listed[0]['port'], old_port)
+        self.assertNotIn('port', listed[0])
         self.assertEqual(listed[0]['dir'], '%d-2' % old_port)
         self.assertEqual(listed[0]['trash'], trash.name)
         self.assertTrue(listed[0]['archived_at'])
 
-        restored = canvas_mod.restore_canvas(runtime, '2', bind='127.0.0.1')
+        restored = canvas_mod.restore_canvas(runtime, '2')
         self.assertTrue(restored['restored'])
-        self.assertFalse(restored['port_changed'])
-        self.assertEqual(restored['port'], old_port)
+        self.assertNotIn('port', restored)
+        self.assertNotIn('port_changed', restored)
         self.assertEqual(restored['trash'], trash.name)
         dest = Path(restored['dir'])
-        self.assertEqual(dest, runtime / 'canvases' / ('%d-2' % old_port))
+        self.assertEqual(dest, runtime / 'canvases' / '2')
         self.assertFalse(trash.exists())
         self.assertEqual(tree_bytes(dest), before)
         self.assertEqual((dest / 'frames' / 'home.html').stat().st_ino, inode)
@@ -144,23 +144,21 @@ class ArchiveRestoreTest(unittest.TestCase):
         self.assertEqual(sorted(item['id'] for item in live), ['1', '2'])
         brought = next(item for item in live if item['id'] == '2')
         self.assertEqual(brought['name'], 'Old')
-        self.assertEqual(brought['status'], 'stopped')
+        self.assertEqual(brought['path'], '/c/2/')
         self.assertNotIn('archived', brought)
         self.assertEqual(canvas_mod.scan_archived(runtime), [])
         self.assertEqual(tree_bytes(kept), kept_before)
 
-    def test_restore_picks_a_new_port_when_the_old_one_is_taken(self):
+    def test_restore_returns_to_canvases_id(self):
         runtime = self.tmp
         port = free_port()
         entry = self.publish('4', port, name='Moved', marker='moved-frame')
         before = tree_bytes(entry)
         removed = canvas_mod.remove_canvas(runtime, '4')
         occupant = self.publish('7', port, name='Occupant', marker='occupant-frame')
-        restored = canvas_mod.restore_canvas(runtime, '#4', bind='127.0.0.1')
-        self.assertTrue(restored['port_changed'])
-        self.assertNotEqual(restored['port'], port)
+        restored = canvas_mod.restore_canvas(runtime, '#4')
         dest = Path(restored['dir'])
-        self.assertEqual(dest.name, '%d-4' % restored['port'])
+        self.assertEqual(dest.name, '4')
         self.assertEqual(tree_bytes(dest), before)
         self.assertEqual(tree_bytes(occupant)['frames/home.html'], b'occupant-frame')
         self.assertFalse(Path(removed['trash']).exists())
@@ -218,8 +216,8 @@ class ArchiveRestoreTest(unittest.TestCase):
         restored = canvas_mod.restore_canvas(runtime, 'abc123', bind='127.0.0.1')
         self.assertEqual(restored['id'], 'abc123')
         self.assertEqual(restored['display_id'], 'abc123')
-        self.assertFalse(restored['port_changed'])
-        self.assertEqual(canvas_mod.find_canvas(runtime, 'abc123').name, '%d-abc123' % port)
+        self.assertNotIn('port_changed', restored)
+        self.assertEqual(canvas_mod.find_canvas(runtime, 'abc123').name, 'abc123')
 
     def test_cli_list_and_restore(self):
         runtime = self.tmp
@@ -245,10 +243,10 @@ class ArchiveRestoreTest(unittest.TestCase):
         self.assertEqual(archived['canvases'][0]['name'], 'Cli')
         restored = cli('restore', '--canvas', '#3')
         self.assertTrue(restored['restored'])
-        self.assertFalse(restored['port_changed'])
+        self.assertNotIn('port_changed', restored)
         again = cli('list')
         self.assertEqual(again['canvases'][0]['id'], '3')
-        self.assertEqual(again['canvases'][0]['status'], 'stopped')
+        self.assertEqual(again['canvases'][0]['path'], '/c/3/')
         self.assertNotIn('archived', again['canvases'][0])
         self.assertEqual(cli('list', '--archived')['canvases'], [])
 
@@ -314,14 +312,14 @@ class ArchiveHttpTest(unittest.TestCase):
         self.assertEqual([item['id'] for item in live['canvases']], ['1'])
         self.assertEqual(set(live['canvases'][0]), LIVE_KEYS)
         self.assertEqual(live['canvases'][0]['name'], 'Live')
-        self.assertEqual(live['canvases'][0]['status'], 'stopped')
+        self.assertEqual(live['canvases'][0]['path'], '/c/1/')
 
         status, archived = self.request('GET', '/api/canvases?archived=1')
         self.assertEqual(status, 200)
         self.assertTrue(archived['archived'])
         self.assertEqual([item['id'] for item in archived['canvases']], ['2'])
         item = archived['canvases'][0]
-        self.assertEqual(item['status'], 'archived')
+        self.assertTrue(item['archived'])
         self.assertTrue(item['archived'])
         self.assertEqual(item['name'], 'Gone')
         self.assertEqual(item['dir'], '%d-2' % self.old_port)
@@ -343,9 +341,10 @@ class ArchiveHttpTest(unittest.TestCase):
         status, restored = self.request('POST', '/api/canvases/2/restore', {'trash': item['trash']})
         self.assertEqual(status, 200, restored)
         self.assertTrue(restored['restored'])
-        self.assertFalse(restored['port_changed'])
-        self.assertEqual(restored['port'], self.old_port)
+        self.assertNotIn('port_changed', restored)
+        self.assertNotIn('port', restored)
         dest = Path(restored['dir'])
+        self.assertEqual(dest.name, '2')
         self.assertEqual((dest / 'frames' / 'home.html').read_bytes(), before)
         self.assertEqual((dest / 'snapshots' / 'v1' / 'project.json').read_text(encoding='utf-8'), '{"revision":"v1"}')
 
@@ -356,7 +355,7 @@ class ArchiveHttpTest(unittest.TestCase):
         self.assertEqual(next(item for item in live['canvases'] if item['id'] == '1')['name'], 'Live')
         brought = next(item for item in live['canvases'] if item['id'] == '2')
         self.assertEqual(set(brought), LIVE_KEYS)
-        self.assertEqual(brought['status'], 'stopped')
+        self.assertEqual(brought['path'], '/c/2/')
         self.assertEqual(brought['name'], 'Gone')
 
         status, archived = self.request('GET', '/api/canvases?archived=true')

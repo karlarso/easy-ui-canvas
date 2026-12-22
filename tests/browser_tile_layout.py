@@ -66,7 +66,7 @@ class TileLayout(test_server.ServerTest):
     @classmethod
     def make(cls, name, frames, **extra):
         created = json.loads(cls.cli('new', '--name', name))
-        cdir = next((Path(cls.tmp) / 'canvases').glob('%d-*' % created['port']))
+        cdir = Path(cls.tmp) / 'canvases' / created['id']
         project = json.loads((cdir / 'project.json').read_text())
         project['frames'] = frames
         project['flow_start'] = frames[0]['id']
@@ -76,7 +76,7 @@ class TileLayout(test_server.ServerTest):
         for f in frames:
             (cdir / 'frames' / (f['id'] + '.html')).write_text(html(f['id']))
         (cdir / 'project.json').write_text(json.dumps(project, indent=2))
-        return 'http://127.0.0.1:%d' % created['port'], cdir
+        return created['url'].rstrip('/'), cdir
 
     @classmethod
     def setUpClass(cls):

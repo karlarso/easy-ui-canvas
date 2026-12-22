@@ -45,7 +45,7 @@ def shown_canvas_id(cid):
 
 def setup_canvas(cli, tmp, name, frames, revs):
     created = json.loads(cli('new', '--name', name))
-    cdir = next((Path(tmp) / 'canvases').glob('%d-*' % created['port']))
+    cdir = Path(tmp) / 'canvases' / created['id']
     project = json.loads((cdir / 'project.json').read_text())
     project['frames'] = frames
     project.pop('groupColumns', None)
@@ -71,9 +71,9 @@ class FrameRef(test_server.ServerTest):
                   {'id': 'f02', 'title': '02 Next', 'width': 390, 'height': 700, 'path': 'frames/f02.html'},
                   {'id': 'f03', 'title': '03 A very long frame title that needs more than one line in the title bar', 'width': 390, 'height': 700, 'path': 'frames/f02.html'}]
         created, cls.cdir = setup_canvas(cls.cli, cls.tmp, 'Frame ref', frames, ['r1', 'r2', 'r3'])  # snapshots r1, r2; live r3
-        cls.cid, cls.url = created['id'], 'http://127.0.0.1:%d' % created['port']
+        cls.cid, cls.url = created['id'], created['url'].rstrip('/')
         bare, _ = setup_canvas(cls.cli, cls.tmp, 'No snapshots', frames, ['r1'])
-        cls.bare_id, cls.bare_url = bare['id'], 'http://127.0.0.1:%d' % bare['port']
+        cls.bare_id, cls.bare_url = bare['id'], bare['url'].rstrip('/')
         cls.pw = sync_playwright().start()
         cls.addClassCleanup(cls.pw.stop)
         launch = {'args': ['--no-sandbox']}
@@ -96,7 +96,7 @@ class FrameRef(test_server.ServerTest):
         self.addCleanup(context.close)
         page.goto(url or self.url)
         page.wait_for_selector('#board>.frame .frame-ref', state='attached')
-        page.wait_for_function("fetch('/api/snapshots').then(()=>true)")
+        page.wait_for_function("fetch((location.pathname.match(/^\\/c\\/[^/]+/)||[''])[0]+'/api/snapshots').then(()=>true)")
         page.wait_for_timeout(400)  # /healthz and /api/snapshots answered
         return page
 
@@ -333,7 +333,7 @@ class FrameRef(test_server.ServerTest):
             self.assertTrue(page.locator('#annotate').is_disabled())
             self.assertEqual(page.evaluate('location.href'), self.url + '/?rev=r1')
             self.assertTrue(page.evaluate("performance.getEntriesByType('resource').some(e=>e.name.includes('/api/snapshots/r1/project'))"))
-            live = page.evaluate("fetch('/api/project').then(r=>r.json()).then(p=>p.revision)")
+            live = page.evaluate("fetch((location.pathname.match(/^\\/c\\/[^/]+/)||[''])[0]+'/api/project').then(r=>r.json()).then(p=>p.revision)")
             self.assertEqual(live, 'r3')  # the page is showing r1, not the live revision
             page.click('#history-copy')
             page.wait_for_function("document.getElementById('history-copy').textContent==='Copied'")
@@ -669,7 +669,7 @@ class FrameRef(test_server.ServerTest):
             self.cli('lang', 'zh')
             page.reload()
             page.wait_for_selector('#board>.frame .frame-ref', state='attached')
-            page.wait_for_function("fetch('/api/snapshots').then(()=>true)")
+            page.wait_for_function("fetch((location.pathname.match(/^\\/c\\/[^/]+/)||[''])[0]+'/api/snapshots').then(()=>true)")
             page.wait_for_timeout(400)
             mode['name'] = 'many'
             page.click('#history')

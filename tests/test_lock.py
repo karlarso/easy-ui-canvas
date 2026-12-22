@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Canvas lock: only a running canvas can be locked, locked rows pin by locked_at,
-stop and archive are refused until unlock, and rename keeps the new fields.
+"""Canvas lock: any non-archived canvas can be locked, locked rows pin by locked_at,
+archive is refused until unlock, and rename keeps the new fields.
 Run: python3 tests/test_lock.py
 """
 import http.client
@@ -128,34 +128,23 @@ class LockTest(unittest.TestCase):
 
         stopped_port = free_port()
         stopped = self.publish('2', stopped_port, name='Down')
-        with self.assertRaises(canvas_mod.CanvasError) as not_running:
-            canvas_mod.set_canvas_lock(self.tmp, '2', True)
-        self.assertEqual(not_running.exception.status, 409)
-        self.assertEqual(str(not_running.exception), EN['s.lockNotRunning'])
-        self.assertNotIn('locked', self.meta(stopped))
-
-        server.mode = 'bad'
-        with self.assertRaises(canvas_mod.CanvasError) as unresponsive:
-            canvas_mod.set_canvas_lock(self.tmp, '1', True)
-        self.assertEqual(str(unresponsive.exception), EN['s.lockNotRunning'])
-        self.assertEqual(self.meta(entry)['locked_at'], '2026-06-01T00:00:00+00:00')
-        server.mode = 'other'
-        with self.assertRaises(canvas_mod.CanvasError):
-            canvas_mod.set_canvas_lock(self.tmp, '1', True)
-        server.mode = 'running'
+        locked_down = canvas_mod.set_canvas_lock(self.tmp, '2', True)
+        self.assertTrue(locked_down['locked'])
+        self.assertTrue(self.meta(stopped)['locked'])
+        canvas_mod.set_canvas_lock(self.tmp, '2', False)
 
         missing = self.tmp / 'canvases' / ('%d-3' % free_port())
         missing.mkdir()
         (missing / 'project.json').write_text('{"id":"p","name":"x","revision":"v1","frames":[]}\n', encoding='utf-8')
         with self.assertRaises(canvas_mod.CanvasError) as no_meta:
             canvas_mod.set_canvas_lock(self.tmp, '3', True)
-        self.assertEqual(str(no_meta.exception), EN['s.lockNotRunning'])
+        self.assertEqual(str(no_meta.exception), EN['s.lockMeta'])
 
         canvas_mod.remove_canvas(self.tmp, '2')
         with self.assertRaises(canvas_mod.CanvasError) as archived:
             canvas_mod.set_canvas_lock(self.tmp, '2', True)
         self.assertEqual(archived.exception.status, 409)
-        self.assertEqual(str(archived.exception), EN['s.lockNotRunning'])
+        self.assertEqual(str(archived.exception), EN['s.lockArchived'])
 
     def test_pinned_order_is_newest_lock_then_the_old_created_at_order(self):
         same_lock = '2026-06-01T00:00:00+00:00'
@@ -195,42 +184,17 @@ class LockTest(unittest.TestCase):
         port, server = self.listen('1')
         entry = self.publish('1', port, name='Held', created_at='2026-01-01T00:00:00+00:00')
         canvas_mod.set_canvas_lock(self.tmp, '1', True)
-        for call in (
-            lambda: canvas_mod.stop_canvas(self.tmp, '1'),
-            lambda: canvas_mod.remove_canvas(self.tmp, '1'),
-        ):
-            with self.assertRaises(canvas_mod.CanvasError) as refused:
-                call()
-            self.assertEqual(refused.exception.status, 409)
-        with self.assertRaises(canvas_mod.CanvasError) as stop_error:
-            canvas_mod.stop_canvas(self.tmp, '1')
-        self.assertEqual(str(stop_error.exception), EN['s.lockedStop'])
         with self.assertRaises(canvas_mod.CanvasError) as archive_error:
             canvas_mod.remove_canvas(self.tmp, '1')
+        self.assertEqual(archive_error.exception.status, 409)
         self.assertEqual(str(archive_error.exception), EN['s.lockedArchive'])
         self.assertTrue(entry.is_dir())
         self.assertTrue(self.meta(entry)['locked'])
 
-        server.shutdown()
-        server.server_close()
-        self.servers.remove(server)
         records = canvas_mod.scan_canvases(self.tmp)
         self.assertEqual(records[0]['id'], '1')
-        self.assertEqual(records[0]['status'], 'stopped')
         self.assertTrue(records[0]['locked'])
-        with self.assertRaises(canvas_mod.CanvasError) as still:
-            canvas_mod.stop_canvas(self.tmp, '1')
-        self.assertEqual(str(still.exception), EN['s.lockedStop'])
-        with self.assertRaises(canvas_mod.CanvasError):
-            canvas_mod.set_canvas_lock(self.tmp, '1', True)
-        with mock.patch.object(canvas_mod, 'launch_canvas', return_value=(entry, 4242)):
-            started = canvas_mod.start_canvas(self.tmp, '1', bind='127.0.0.1', list_port=9)
-        self.assertEqual(started['pid'], 4242)
-        self.assertTrue(self.meta(entry)['locked'])
 
-        stopped = self.cli('stop', '--canvas', '1')
-        self.assertEqual(stopped.returncode, 3, stopped.stderr)
-        self.assertEqual(json.loads(stopped.stderr)['error'], EN['s.lockedStop'])
         removed = self.cli('remove', '--canvas', '1', '--yes')
         self.assertEqual(removed.returncode, 3, removed.stderr)
         self.assertEqual(json.loads(removed.stderr)['error'], EN['s.lockedArchive'])
@@ -243,7 +207,6 @@ class LockTest(unittest.TestCase):
         self.assertIsNone(self.meta(entry)['locked_at'])
         listed = canvas_mod.scan_canvases(self.tmp)
         self.assertFalse(listed[0]['locked'])
-        self.assertEqual(canvas_mod.stop_canvas(self.tmp, '1')['already_stopped'], True)
         self.assertTrue(canvas_mod.remove_canvas(self.tmp, '1')['removed'])
         self.assertFalse(entry.exists())
 
@@ -255,16 +218,10 @@ class LockTest(unittest.TestCase):
         server.mode = 'bad'
         records = canvas_mod.scan_canvases(self.tmp)
         self.assertEqual([item['id'] for item in records], ['6', '7'])
-        self.assertEqual(records[0]['status'], 'unresponsive')
         self.assertTrue(records[0]['locked'])
-        with self.assertRaises(canvas_mod.CanvasError) as stop_error:
-            canvas_mod.stop_canvas(self.tmp, '6')
-        self.assertEqual(str(stop_error.exception), EN['s.lockedStop'])
         with self.assertRaises(canvas_mod.CanvasError) as archive_error:
             canvas_mod.remove_canvas(self.tmp, '6')
         self.assertEqual(str(archive_error.exception), EN['s.lockedArchive'])
-        with self.assertRaises(canvas_mod.CanvasError):
-            canvas_mod.set_canvas_lock(self.tmp, '6', True)
         canvas_mod.set_canvas_lock(self.tmp, '6', False)
         again = canvas_mod.scan_canvases(self.tmp)
         self.assertEqual([item['id'] for item in again], ['7', '6'])
@@ -301,15 +258,14 @@ class LockTest(unittest.TestCase):
         self.assertEqual(archived[0]['id'], '8')
         self.assertTrue(archived[0]['locked'])
         self.assertEqual(archived[0]['locked_at'], '2026-04-01T00:00:00+00:00')
-        restored = canvas_mod.restore_canvas(self.tmp, '8', bind='127.0.0.1')
-        self.assertFalse(restored['port_changed'])
+        restored = canvas_mod.restore_canvas(self.tmp, '8')
         live = canvas_mod.scan_canvases(self.tmp)
         self.assertEqual([item['id'] for item in live], ['8', '9'])
-        self.assertEqual(live[0]['status'], 'stopped')
         self.assertTrue(live[0]['locked'])
         self.assertTrue(later.is_dir())
-        with self.assertRaises(canvas_mod.CanvasError):
-            canvas_mod.set_canvas_lock(self.tmp, '8', True)
+        again = canvas_mod.set_canvas_lock(self.tmp, '8', True)
+        self.assertTrue(again['locked'])
+        self.assertEqual(again['locked_at'], '2026-04-01T00:00:00+00:00')
         canvas_mod.set_canvas_lock(self.tmp, '8', False)
         self.assertEqual([item['id'] for item in canvas_mod.scan_canvases(self.tmp)], ['9', '8'])
 
@@ -377,9 +333,9 @@ class LockHttpTest(unittest.TestCase):
         entry = self.publish('2', port, 'Live', '2026-01-01T00:00:00+00:00')
         self.ctx['cache'].invalidate()
 
-        status, denied = self.request('POST', '/api/canvases/1/lock')
-        self.assertEqual(status, 409)
-        self.assertEqual(denied['error'], EN['s.lockNotRunning'])
+        status, locked_idle = self.request('POST', '/api/canvases/1/lock')
+        self.assertEqual(status, 200, locked_idle)
+        canvas_mod.set_canvas_lock(self.tmp, '1', False)
 
         status, locked = self.request('POST', '/api/canvases/2/lock')
         self.assertEqual(status, 200, locked)
@@ -397,25 +353,20 @@ class LockHttpTest(unittest.TestCase):
         self.assertFalse(listed['canvases'][1]['locked'])
         self.assertNotIn('locked_at', listed['canvases'][0])
 
-        status, stopped = self.request('POST', '/api/canvases/2/stop')
-        self.assertEqual(status, 409)
-        self.assertEqual(stopped['error'], EN['s.lockedStop'])
         status, archived = self.request('DELETE', '/api/canvases/2')
         self.assertEqual(status, 409)
         self.assertEqual(archived['error'], EN['s.lockedArchive'])
         self.assertTrue(entry.is_dir())
         self.assertTrue(json.loads((entry / 'canvas.json').read_text(encoding='utf-8'))['locked'])
 
-        server.mode = 'bad'
         self.ctx['cache'].invalidate()
         status, listed = self.request('GET', '/api/canvases')
         row = listed['canvases'][0]
         self.assertEqual(row['id'], '2')
-        self.assertEqual(row['status'], 'unresponsive')
         self.assertTrue(row['locked'])
         status, relock = self.request('POST', '/api/canvases/2/lock')
-        self.assertEqual(status, 409)
-        self.assertEqual(relock['error'], EN['s.lockNotRunning'])
+        self.assertEqual(status, 200, relock)
+        self.assertTrue(relock['locked'])
 
         renamed = self.request('POST', '/api/canvases/2/rename', {'name': 'Renamed'})
         self.assertEqual(renamed[0], 200, renamed[1])

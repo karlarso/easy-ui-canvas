@@ -18,15 +18,12 @@ main{padding:12px 28px 40px;container-type:inline-size}
 table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;table-layout:fixed}
 /* Short columns stay one line wide. Name takes whatever is left and truncates. */
 #table col.c-id{width:84px}
-#table col.c-port{width:72px}
-#table col.c-status{width:132px}
 #table col.c-created{width:176px}
 #table col.c-actions{width:224px}
 th,td{text-align:left;padding:10px 14px;border-bottom:1px solid #eef0f3;vertical-align:top;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #table td.empty{white-space:normal;overflow:visible;text-overflow:clip}
 @container (max-width:800px){
 #table col.c-id{width:68px}
-#table col.c-status{width:108px}
 #table col.c-created{width:112px}
 }
 th{font-size:12px;color:#6b7280;background:#fafbfc;font-weight:600}
@@ -159,9 +156,9 @@ footer{padding:0 14px 20px}
 </header>
 <main>
 <table data-i18n-aria-label="l.tableLabel" id="table" aria-label="Canvases">
-<colgroup><col class="c-id"><col class="c-name"><col class="c-port"><col class="c-status"><col class="c-created"><col class="c-actions"></colgroup>
-<thead><tr><th data-i18n="l.colId">ID</th><th data-i18n="l.colName">Name</th><th data-i18n="l.colPort">Port</th><th data-i18n="l.colStatus">Status</th><th data-i18n="l.colCreated">Created</th><th data-i18n="l.colActions">Actions</th></tr></thead>
-<tbody id="rows"><tr><td data-i18n="c.loading" colspan="6" class="empty">Loading…</td></tr></tbody>
+<colgroup><col class="c-id"><col class="c-name"><col class="c-created"><col class="c-actions"></colgroup>
+<thead><tr><th data-i18n="l.colId">ID</th><th data-i18n="l.colName">Name</th><th data-i18n="l.colCreated">Created</th><th data-i18n="l.colActions">Actions</th></tr></thead>
+<tbody id="rows"><tr><td data-i18n="c.loading" colspan="4" class="empty">Loading…</td></tr></tbody>
 </table>
 <div id="cards" class="cards" data-i18n-aria-label="l.tableLabel" aria-label="Canvases"><div class="empty" data-i18n="c.loading">Loading…</div></div>
 </main>
@@ -176,10 +173,10 @@ footer{padding:0 14px 20px}
 (function(){
 'use strict';
 var rowsEl=document.getElementById('rows'),cardsEl=document.getElementById('cards'),summaryEl=document.getElementById('summary'),msgEl=document.getElementById('msg');
-var busy={},timer=null,view='active',refreshGen=0,STATUS={running:tr('l.st.running'),stopped:tr('l.st.stopped'),unresponsive:tr('l.st.unresponsive'),archived:tr('l.st.archived')};
+var busy={},timer=null,view='active',refreshGen=0;
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
 function say(text,ok){msgEl.textContent=text||'';msgEl.className=ok?'ok':''}
-function canvasUrl(c){return location.protocol+'//'+location.hostname+':'+c.port+'/'}
+function canvasUrl(c){return (c.path||('/c/'+encodeURIComponent(c.id)+'/'))}
 // Fallback when the server omits display_id. Keep in sync with frameRefCanvasLabel in canvas.js
 // (this page does not load that file): server display_id wins; otherwise '#' + digits unless the id is exactly 6 digits.
 function canvasLabel(c){if(c.display_id)return c.display_id;var id=String(c.id||'');return /^[1-9]\d*$/.test(id)&&id.length!==6?'#'+id:id}
@@ -199,14 +196,13 @@ function button(label,cls,disabled,title,handler){
 }
 function previewControl(c,cls){
   var pv;
-  if(c.status==='running'){pv=el('a',cls,tr('h.mobile_preview'));pv.href=canvasUrl(c)+'m/';pv.target='_blank';pv.rel='noopener';pv.title=tr('l.mobileTitle')}
+  if(!c.archived){pv=el('a',cls,tr('h.mobile_preview'));pv.href=canvasUrl(c)+'m/';pv.target='_blank';pv.rel='noopener';pv.title=tr('l.mobileTitle')}
   else{pv=el('span',cls+' off',tr('h.mobile_preview'));pv.setAttribute('aria-disabled','true');pv.title=tr('l.mobileOff')}
   return pv;
 }
-function stopButton(c,cls,isBusy){return button(tr('l.stop'),cls,isBusy,tr('l.stopTitle'),function(){stop(c)})}
 function renameButton(c,cls,isBusy){return button(tr('l.rename'),cls,isBusy,tr('l.renameTitle'),function(){renameCanvas(c)})}
 function removeButton(c,cls,isBusy){
-  return button(tr('l.remove'),cls,isBusy||c.status==='running',c.status==='running'?tr('l.removeRunning'):tr('l.removeTitle'),function(){remove(c)});
+  return button(tr('l.remove'),cls,isBusy,tr('l.removeTitle'),function(){remove(c)});
 }
 var floatMenu=null,floatBtn=null;
 function menuNodes(){
@@ -296,13 +292,9 @@ function fillMenu(menu,c,isBusy){
   }
   if(!c.metadata_missing)menu.append(renameButton(c,'item',isBusy));
   if(c.locked&&!c.metadata_missing)menu.append(button(tr('l.unlock'),'item',isBusy,tr('l.unlockTitle'),function(){unlock(c)}));
-  else if(c.status==='running'&&!c.metadata_missing)menu.append(button(tr('l.lock'),'item',isBusy,tr('l.lockTitle'),function(){lock(c)}));
-  if(c.status==='running'){
-    var open=el('a','item',tr('l.open'));open.href=canvasUrl(c);open.target='_blank';open.rel='noopener';open.title=tr('l.openTitle');
-    menu.append(open);
-  }
-  if(c.status==='stopped'&&!c.metadata_missing)menu.append(button(tr('l.start'),'item',isBusy,tr('l.startTitle'),function(){start(c)}));
-  if(!c.locked&&(c.status==='running'||(c.status==='unresponsive'&&!c.metadata_missing)))menu.append(stopButton(c,'item',isBusy));
+  else if(!c.metadata_missing)menu.append(button(tr('l.lock'),'item',isBusy,tr('l.lockTitle'),function(){lock(c)}));
+  var open=el('a','item',tr('l.open'));open.href=canvasUrl(c);open.target='_blank';open.rel='noopener';open.title=tr('l.openTitle');
+  menu.append(open);
   if(!c.locked){
     menu.append(el('div','sep'));
     menu.append(removeButton(c,'item danger',isBusy));
@@ -316,7 +308,7 @@ function moreControl(c,menu){
 function nameNotes(c){
   var sub=[];
   if(c.archived&&c.archived_at)sub.push(tr('l.archivedWhen',{time:when(c.archived_at)}));
-  if(c.status_note)sub.push(c.status_note);if(c.project_path)sub.push(c.project_path);
+  if(c.metadata_missing)sub.push(tr('s.metaMissing'));if(c.project_path)sub.push(c.project_path);
   return sub;
 }
 function subLine(text){
@@ -330,14 +322,12 @@ function renderRow(c){
   if(label)idCell.title=label;
   row.append(idCell);
   var nameTd=el('td','name');
-  if(!c.archived&&c.status==='running'){
+  if(!c.archived){
     var a=el('a','',c.name);a.href=canvasUrl(c);a.target='_blank';a.rel='noopener';nameTd.append(nameLine(c,a));
   }else nameTd.append(nameLine(c,el('span','plain',c.name)));
   var sub=nameNotes(c);
   if(sub.length)nameTd.append(subLine(sub.join(' · ')));
   row.append(nameTd);
-  row.append(el('td','mono',String(c.port)));
-  var st=el('td');st.append(el('span','badge '+c.status,STATUS[c.status]||c.status));row.append(st);
   var createdText=when(c.created_at),created=el('td','sub',createdText);
   if(createdText)created.title=createdText;
   row.append(created);
@@ -354,13 +344,12 @@ function renderRow(c){
 function renderCard(c){
   var card=el('article','card');card.dataset.id=c.id;if(c.trash)card.dataset.trash=c.trash;
   var top=el('div','card-top'),title=el('div','card-title');
-  if(!c.archived&&c.status==='running'){
+  if(!c.archived){
     var link=el('a','',c.name);link.href=canvasUrl(c);link.target='_blank';link.rel='noopener';title.append(nameLine(c,link));
   }else title.append(nameLine(c,el('span','plain',c.name)));
   top.append(title);
-  top.append(el('span','badge '+c.status,STATUS[c.status]||c.status));
   card.append(top);
-  var metaText=tr('l.cardMeta',{id:canvasLabel(c),port:String(c.port)}),meta=el('p','meta',metaText);
+  var metaText=tr('l.cardMeta',{id:canvasLabel(c)}),meta=el('p','meta',metaText);
   if(metaText)meta.title=metaText;
   card.append(meta);
   var notes=nameNotes(c);
@@ -388,7 +377,7 @@ function render(list){
   summaryEl.textContent=summaryText(list);
   if(!list.length){
     var empty=emptyText();
-    var row=el('tr'),td=el('td','empty',empty);td.colSpan=6;row.append(td);rowsEl.append(row);
+    var row=el('tr'),td=el('td','empty',empty);td.colSpan=4;row.append(td);rowsEl.append(row);
     cardsEl.append(el('div','empty',empty));
     return;
   }
@@ -430,22 +419,18 @@ async function renameCanvas(c){
   }catch(e){say(e.message,false)}
   finally{busy[c.id]=false;await refresh()}
 }
-async function start(c){
-  await act(c,'POST',canvasPath(c)+'/start',tr('l.starting'),function(r){return tr('l.started',{name:c.name,port:r.port})});
-}
-async function stop(c){await act(c,'POST',canvasPath(c)+'/stop',tr('l.stopping'),function(){return tr('l.stopped',{name:c.name})})}
 async function lock(c){await act(c,'POST',canvasPath(c)+'/lock',tr('l.locking'),function(){return tr('l.locked',{name:c.name})})}
 async function unlock(c){await act(c,'POST',canvasPath(c)+'/unlock',tr('l.unlocking'),function(){return tr('l.unlocked',{name:c.name})})}
 async function remove(c){
   var info;
   try{info=await api('GET',canvasPath(c))}catch(e){say(e.message,false);return}
   var s=info.stats||{};
-  var text=tr('l.confirm',{name:c.name,id:canvasLabel(c),port:c.port,active:s.comments_active||0,total:s.comments_total||0,snaps:s.snapshots||0,kb:Math.round((s.size_bytes||0)/1024)});
+  var text=tr('l.confirm',{name:c.name,id:canvasLabel(c),active:s.comments_active||0,total:s.comments_total||0,snaps:s.snapshots||0,kb:Math.round((s.size_bytes||0)/1024)});
   if(!window.confirm(text))return;
   await act(c,'DELETE',canvasPath(c),tr('l.removing'),function(r){return tr('l.removed',{name:c.name,trash:r.trash||'trash/'})});
 }
 async function restore(c){
-  var text=tr('l.restorePrompt',{name:c.name,id:canvasLabel(c),port:c.port});
+  var text=tr('l.restorePrompt',{name:c.name,id:canvasLabel(c)});
   if(!window.confirm(text))return;
   var key=busyKey(c);
   if(busy[key])return;
@@ -453,7 +438,7 @@ async function restore(c){
   try{
     var payload=c.trash?{trash:c.trash}:{};
     var r=await api('POST',canvasPath(c)+'/restore',payload);
-    say(r&&r.port_changed?tr('l.restoredPort',{name:c.name,port:r.port}):tr('l.restored',{name:c.name}),true);
+    say(tr('l.restored',{name:c.name}),true);
     view='active';setViewPressed();
   }catch(e){say(e.message,false)}
   finally{busy[key]=false;await refresh()}

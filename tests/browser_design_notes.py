@@ -58,8 +58,8 @@ class DesignNotes(test_server.ServerTest):
     def setUpClass(cls):
         super().setUpClass()
         created = json.loads(cls.cli('new', '--name', 'Design notes'))
-        cls.url = 'http://127.0.0.1:%d' % created['port']
-        cls.cdir = next((Path(cls.tmp) / 'canvases').glob('%d-*' % created['port']))
+        cls.url = created['url'].rstrip('/')
+        cls.cdir = Path(cls.tmp) / 'canvases' / created['id']
         cls.cid = created['id']
         project = json.loads((cls.cdir / 'project.json').read_text())
         project['frames'] = [{'id': 'f01', 'title': 'Screen 1', 'width': 390, 'height': 700, 'path': 'frames/f01.html'}]
@@ -82,8 +82,8 @@ class DesignNotes(test_server.ServerTest):
         (cls.cdir / 'project.json').write_text(json.dumps(project, indent=2))
         (cls.cdir / 'DESIGN.md').write_text(NEW, encoding='utf-8')
         other = json.loads(cls.cli('new', '--name', 'No notes'))  # a canvas without DESIGN.md
-        cls.other_url = 'http://127.0.0.1:%d' % other['port']
-        cls.other_dir = next((Path(cls.tmp) / 'canvases').glob('%d-*' % other['port']))
+        cls.other_url = other['url'].rstrip('/')
+        cls.other_dir = Path(cls.tmp) / 'canvases' / other['id']
         (cls.other_dir / 'DESIGN.md').unlink(missing_ok=True)
         cls.pw = sync_playwright().start()
         cls.addClassCleanup(cls.pw.stop)

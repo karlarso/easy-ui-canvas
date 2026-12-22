@@ -42,7 +42,11 @@ function createWheelRouter(opts){
 // <flow-core> Pure helpers shared by the canvas "Flow" view and the /m/ phone page (node tests load this block verbatim).
 // data-goto="<frame id>" marks a jump button. The tile view never looks at it.
 const flowDemoEnd=()=>typeof tr==='function'?tr('flow.demoEnd'):'End of demo';
-function flowFrameUrl(rev,path){return rev?'/api/snapshots/'+encodeURIComponent(rev)+'/'+path.split('/').map(encodeURIComponent).join('/'):'/project/'+path}
+function canvasBasePath(pathname){const m=String(pathname||'').match(/^\/c\/([^/?#]+)/);return m?'/c/'+m[1]:''}
+function canvasHomePath(pathname){const base=canvasBasePath(pathname);return base?base+'/':'/'}
+function canvasApi(path,pathname){return canvasBasePath(pathname!=null?pathname:(typeof location!=='undefined'?location.pathname:''))+path}
+function rewriteProjectUrls(html,base){if(!base)return html;return String(html).replace(/(\s(?:src|href)=["'])\/project\//gi,'$1'+base+'/project/').replace(/url\((['"]?)\/project\//gi,'url($1'+base+'/project/')}
+function flowFrameUrl(rev,path){const prefix=canvasBasePath(typeof location!=='undefined'?location.pathname:'');return prefix+(rev?'/api/snapshots/'+encodeURIComponent(rev)+'/'+path.split('/').map(encodeURIComponent).join('/'):'/project/'+path)}
 // Browse entry: ?start= (want) wins, then project.flow_start, then the first frame. An id that is not a frame falls through.
 // This is the frame Flow view calls "Back to start" and the frame the phone preview (/m/) opens on.
 function flowPickStart(ids,flowStart,want){for(const c of [want,flowStart])if(typeof c==='string'&&ids.includes(c))return c;return ids[0]}
@@ -343,13 +347,14 @@ function renderDesignMd(src){
 // Numbered canvas ids are shown as #1, #2, … The stored id and /healthz id stay digits (a bare # is a URL fragment). A value that already starts with # is kept.
 // Exactly 6 digits are left alone: that shape is also a legacy random id. /healthz display_id carries the hash for a real numbered canvas of any length.
 // Keep frameRefCanvasLabel in sync with canvasLabel in list.html (that page does not load this file): server display_id wins there; this fallback is the same '#' + digits rule, except exactly 6 digits.
-function frameRefLink(origin,frameId,rev){const p=new URLSearchParams();p.set('view','flow');p.set('frame',String(frameId||''));if(rev)p.set('rev',rev);return String(origin||'').replace(/\/+$/,'')+'/#'+p.toString()}
+function frameRefHome(path){return typeof path==='string'&&(path==='/'||/^\/c\/(?:[1-9]\d*|[a-z0-9]{6})\/$/.test(path))?path:'/'}
+function frameRefLink(origin,frameId,rev,path){const p=new URLSearchParams();p.set('view','flow');p.set('frame',String(frameId||''));if(rev)p.set('rev',rev);const home=frameRefHome(path);return String(origin||'').replace(/\/+$/,'')+home+'#'+p.toString()}
 function frameRefCanvasLabel(id){const s=String(id==null?'':id);if(!s||s.charAt(0)==='#')return s;return /^[1-9]\d*$/.test(s)&&s.length!==6?'#'+s:s}
 function frameRefText(o,tr){
- const base=String(o.origin||'').replace(/\/+$/,'')+'/',f=o.frame||{},id=String(f.id||''),title=String(f.title||'').trim(),rev=o.rev?String(o.rev):'';
+ const home=frameRefHome(o.path),base=String(o.origin||'').replace(/\/+$/,'')+home,f=o.frame||{},id=String(f.id||''),title=String(f.title||'').trim(),rev=o.rev?String(o.rev):'';
  const lines=[tr('c.ref.head'),o.canvasId?tr('c.ref.canvas',{url:base,id:frameRefCanvasLabel(o.canvasId)}):tr('c.ref.canvasNoId',{url:base})];
  if(rev)lines.push(tr('c.ref.rev',{rev}));
- lines.push(title&&title!==id?tr('c.ref.frame',{id,title}):tr('c.ref.frameNoTitle',{id}),tr('c.ref.link',{url:frameRefLink(o.origin,id,o.history?rev:'')}));
+ lines.push(title&&title!==id?tr('c.ref.frame',{id,title}):tr('c.ref.frameNoTitle',{id}),tr('c.ref.link',{url:frameRefLink(o.origin,id,o.history?rev:'',home)}));
  return lines.join('\n');
 }
 // The newest usable snapshot in a GET /api/snapshots list (the server sorts it newest first); '' when there is none.
@@ -363,7 +368,7 @@ function latestSnapshotRev(list){if(!Array.isArray(list))return'';const it=list.
 // No file path and no server endpoint. Needs frameRefCanvasLabel from <frame-ref>. Pure (no DOM); node tests load both blocks verbatim.
 function elementAddressText(o, tr){
  const one=s=>String(s==null?'':s).replace(/[\r\n]+/g,' ').trim();
- const base=String(o.origin||'').replace(/\/+$/,'')+'/', rev=o.rev?String(o.rev):'';
+ const home=frameRefHome(o.path), base=String(o.origin||'').replace(/\/+$/,'')+home, rev=o.rev?String(o.rev):'';
  const frameId=String(o.frameId||''), title=one(o.frameTitle), element=one(o.element), target=String(o.target==null?'':o.target);
  const lines=[tr('c.addr.head'), o.canvasId?tr('c.ref.canvas',{url:base,id:frameRefCanvasLabel(o.canvasId)}):tr('c.ref.canvasNoId',{url:base})];
  if(rev)lines.push(tr('c.addr.rev',{rev}));
@@ -382,7 +387,7 @@ function historyQueryRejected(search){try{const p=new URLSearchParams(String(sea
 function historyHashRev(hash){try{const p=new URLSearchParams(String(hash||'').replace(/^#/,''));if(p.get('view')!=='flow')return '';const rev=p.get('rev')||'';return historyRevOk(rev)?rev:''}catch(e){return ''}}
 function historyBootRev(search,hash){const q=historyQueryRev(search);return q||historyHashRev(hash)}
 function historySearch(search,rev){const p=new URLSearchParams(String(search||'').replace(/^\?/,''));if(rev)p.set('rev',rev);else p.delete('rev');const s=p.toString();return s?'?'+s:''}
-function historyShareUrl(o){o=o||{};const origin=String(o.origin||'').replace(/\/+$/,''),rev=historyRevOk(o.rev)?o.rev:'';if(!rev)return origin+'/';const q=new URLSearchParams();q.set('rev',rev);let url=origin+'/?'+q.toString();if(o.flow){const p=new URLSearchParams();p.set('view','flow');if(o.frame)p.set('frame',String(o.frame));p.set('rev',rev);url+='#'+p.toString()}return url}
+function historyShareUrl(o){o=o||{};const origin=String(o.origin||'').replace(/\/+$/,''),rev=historyRevOk(o.rev)?o.rev:'';let home=typeof o.path==='string'&&o.path?o.path:'/';if(home.charAt(0)!=='/')home='/'+home;if(!home.endsWith('/'))home+='/';if(!rev)return origin+home;const q=new URLSearchParams();q.set('rev',rev);let url=origin+home+'?'+q.toString();if(o.flow){const p=new URLSearchParams();p.set('view','flow');if(o.frame)p.set('frame',String(o.frame));p.set('rev',rev);url+='#'+p.toString()}return url}
 // Bound addresses for one history version. Same host rules as phone preview: the open page is first, 0.0.0.0 and :: are
 // not links, and a host already in the list is not repeated. No bound address still leaves the open page's link.
 function historyBareHost(host){return String(host==null?'':host).trim().replace(/^\[|\]$/g,'').split('%')[0]}
@@ -400,7 +405,7 @@ function historyChoiceLabel(choice, labels){
 }
 function historyLinkChoices(page, report, share){
  page=page||{};share=share||{};
- const origin=String(page.origin||'').replace(/\/+$/,''),rev=share.rev,flow=!!share.flow,frame=share.frame||'';
+ const origin=String(page.origin||'').replace(/\/+$/,''),rev=share.rev,flow=!!share.flow,frame=share.frame||'',path=share.path||page.path||'/';
  const choices=[],seen=new Map();
  function add(url, host, access, current){
   const key=historyOriginKey(url);if(!url||!key)return null;
@@ -421,14 +426,14 @@ function historyLinkChoices(page, report, share){
  if(port!=null)rows.forEach(row=>{
   if(!row||historyUnspecifiedHost(row.address))return;
   const bare=historyBareHost(row.address);if(!bare||historyUnspecifiedHost(bare))return;
-  add(historyShareUrl({origin:historyOriginFor(protocol,bare,port),rev:rev,flow:flow,frame:frame}),bare,row.access||'explicit',false);
+  add(historyShareUrl({origin:historyOriginFor(protocol,bare,port),rev:rev,flow:flow,frame:frame,path:path}),bare,row.access||'explicit',false);
  });
  let currentItem=null;
- if(origin&&host&&!historyUnspecifiedHost(host))currentItem=add(historyShareUrl({origin:origin,rev:rev,flow:flow,frame:frame}),host,historyLoopbackHost(host)?'local-only':'explicit',true);
+ if(origin&&host&&!historyUnspecifiedHost(host))currentItem=add(historyShareUrl({origin:origin,rev:rev,flow:flow,frame:frame,path:path}),host,historyLoopbackHost(host)?'local-only':'explicit',true);
  if(currentItem){const i=choices.indexOf(currentItem);if(i>0){choices.splice(i,1);choices.unshift(currentItem)}}
  if(!choices.length&&origin){
   let fb='';try{fb=new URL(origin).hostname}catch(e){fb=''}
-  add(historyShareUrl({origin:origin,rev:rev,flow:flow,frame:frame}),fb,historyLoopbackHost(fb)?'local-only':'explicit',true);
+  add(historyShareUrl({origin:origin,rev:rev,flow:flow,frame:frame,path:path}),fb,historyLoopbackHost(fb)?'local-only':'explicit',true);
  }
  return {choices:choices,discoveryFailed:!!(report&&report.discovery==='failed'),empty:choices.length===0};
 }
@@ -492,7 +497,7 @@ const EXPORT_KEEP_IDS=['view-tile','view-flow','zoom-out','zoom-trigger','zoom-i
 const EXPORT_DROP_IDS=['brand-rename','services','history','export-ui','shortcuts','annotate','annotate-point','annotate-box','comment-tools','open-comments','comment-count','history-banner','history-banner-rev','history-banner-meta','history-copy','history-back','history-menu','flow-copy-ref','comments','panel-comment-count','close-comments','bulk-all','comment-filter','copy-feedback','export','comment-more','bulk-count','bulk-clear','bulk-status','bulk-apply','bulk-delete','bulk-error','comment-list','shortcuts-dialog','shortcuts-title','close-shortcuts','bulk-confirm','bulk-dialog-title','bulk-confirm-label','bulk-dialog-error','bulk-cancel-delete','bulk-confirm-delete','editor','comment-form','cancel','selection-label','copy-element-address','layer-picker','layer-parent','comment-text','save-error','cancel-bottom','save','export-dialog','export-title','export-close','export-sub','export-versions','export-error','export-cancel','export-confirm','hist-link-dialog','hist-link-title','hist-link-close','hist-link-sub','hist-link-list','hist-link-status'];
 // </export-caps>
 // <m-page> The /m/ phone page: read-only, one frame at a time. Reads only GET endpoints (frames), never comments or snapshot writes.
-const IS_M_PAGE=location.pathname==='/m'||location.pathname.startsWith('/m/');
+const IS_M_PAGE=location.pathname==='/m'||location.pathname.startsWith('/m/')||/\/c\/[^/]+\/m\/?$/.test(location.pathname)||/\/c\/[^/]+\/m\//.test(location.pathname);
 function mobileMain(){
  const $=id=>document.getElementById(id);
  const fail=msg=>{const p=document.createElement('p');p.className='m-error';p.setAttribute('role','alert');p.textContent=msg;document.body.append(p)};
@@ -519,7 +524,7 @@ function mobileMain(){
   frameEl.style.width=w+'px';frameEl.style.height=(ah/s)+'px';frameEl.style.transform='translate('+(i.l+(aw-w*s)/2)+'px,'+i.t+'px) scale('+s+')'}
  // A full-cover overlay (scrim) inside the frame is often a <button>; the page-wide button style gives it a 9px radius, which shows as rounded screen corners. Square it off on the phone page only.
  function squareCovers(){const pr=phone.getBoundingClientRect();if(!pr.width)return;phone.querySelectorAll('button,a,div,span,section').forEach(el=>{const r=el.getBoundingClientRect();if(r.width<pr.width-2||r.height<pr.height-2)return;const c=getComputedStyle(el);if((c.position==='absolute'||c.position==='fixed')&&parseFloat(c.borderTopLeftRadius)>0)el.style.borderRadius='0'})}
- function show(id,html){const keep=keepScrollCapture(phone);cur=id;frameEl.dataset.frameId=id;phone.innerHTML=html;phone.scrollTop=0;layout();squareCovers();keepScrollRestore(phone,keep);const bg=getComputedStyle(phone).backgroundColor;document.body.style.background=bg;document.documentElement.style.background=bg}
+ function show(id,html){const keep=keepScrollCapture(phone);cur=id;frameEl.dataset.frameId=id;phone.innerHTML=rewriteProjectUrls(html,canvasBasePath(location.pathname));phone.scrollTop=0;layout();squareCovers();keepScrollRestore(phone,keep);const bg=getComputedStyle(phone).backgroundColor;document.body.style.background=bg;document.documentElement.style.background=bg}
  async function go(id,push){if(!ids.includes(id)||(push&&id===cur))return;const mine=++seq;let html;try{html=await load(id)}catch(e){demo(tr('m.err.page'));return}if(mine!==seq)return;show(id,html);if(push){replay='';history.pushState({f:id},'')}}
  frameEl.addEventListener('click',e=>{const a=flowClickAction(e.target,phone,ids);if(!a)return;e.preventDefault();e.stopPropagation();if(a.kind==='goto')go(a.id,true);else demo()},true);
  frameEl.addEventListener('submit',e=>e.preventDefault(),true);
@@ -534,7 +539,7 @@ if(IS_M_PAGE){mobileMain();return}
 const UIC=(window.UIC_EXPORT&&typeof window.UIC_EXPORT==='object')?window.UIC_EXPORT:null;
 if(uicIsPhone(navigator.userAgent,navigator.maxTouchPoints||0)){
  if(UIC){location.replace(exportMobileHref(location.href));return}
- if(location.pathname==='/'){location.replace('/m/'+(location.search||''));return}
+ if(location.pathname===canvasHomePath(location.pathname)||location.pathname===canvasBasePath(location.pathname)){location.replace(canvasHomePath(location.pathname)+'m/'+(location.search||''));return}
 }
 if(UIC){
  const keep=new Set(EXPORT_KEEP_IDS);
@@ -551,7 +556,7 @@ if(UIC){
 }
 let project,liveProject;
 if(UIC){project=UIC.project;liveProject=project}
-else{const response=await fetch('/api/project');if(!response.ok)throw new Error(tr('c.err.project'));project=await response.json();liveProject=project}
+else{const response=await fetch(canvasApi('/api/project'));if(!response.ok)throw new Error(tr('c.err.project'));project=await response.json();liveProject=project}
 document.title=project.name+' · '+tr('h.ui_exploration_canvas');document.querySelector('.brand h1').textContent=project.name;document.querySelector('.brand p').textContent=project.id+' / '+project.revision;
 const bulkSelected=new Set();let copyingFeedback=false;let flowMode=false;
 const host=document.getElementById('board');
@@ -584,7 +589,7 @@ const FRAME_PREVIEW_ICON='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none
 function frameActionButton(cls,label,icon){const b=document.createElement('button');b.type='button';b.className=cls;b.title=label;b.setAttribute('aria-label',label);b.innerHTML=icon;return b}
 function frameShell(f){const article=document.createElement('article');article.className='frame';article.dataset.frame=f.title;article.dataset.frameId=f.id;article.dataset.load='idle';article.style.width=f.width+'px';article._frame=f;const header=document.createElement('header');header.className='frame-title';const h=document.createElement('h2');h.textContent=f.title;h.id=f.id+'~title';h.dataset.comment=tr('c.frameTitle',{title:f.title});const sub=document.createElement('p');sub.textContent=[f.group,f.state].filter(Boolean).join(' / ');if(sub.textContent){sub.id=f.id+'~subtitle';sub.dataset.comment=tr('c.frameSubtitle',{text:sub.textContent})}const actions=document.createElement('div');actions.className='frame-actions';if(!UIC)actions.append(frameActionButton('frame-ref',tr('h.copy_reference_name'),FRAME_REF_ICON));const preview=frameActionButton('frame-preview',tr('h.mobile_preview'),FRAME_PREVIEW_ICON);preview.setAttribute('aria-haspopup','dialog');actions.append(preview);header.append(h,actions,sub);const phone=document.createElement('div');phone.className='phone';phone.style.width=f.width+'px';phone.style.height=f.height+'px';phone.id=f.id+'--screen';phone.dataset.comment=tr('c.wholeLayout',{title:f.title});phone.append(framePlaceholder(tr('c.loading')));article.append(header,phone);return article}
 function framePlaceholder(label){const ph=document.createElement('div');ph.className='frame-placeholder';ph.setAttribute('aria-hidden','true');ph.dataset.label=label;return ph}
-function fillFrame(article,fragment){const f=article._frame,phone=article.querySelector('.phone');phone.innerHTML=fragment;phone.querySelectorAll('[data-ui-id]').forEach(el=>{el.id=f.id+'--'+el.dataset.uiId;el.dataset.comment=el.dataset.uiLabel||el.textContent.trim().slice(0,80)||el.dataset.uiId})}
+function fillFrame(article,fragment){const f=article._frame,phone=article.querySelector('.phone');phone.innerHTML=rewriteProjectUrls(fragment,canvasBasePath(location.pathname));phone.querySelectorAll('[data-ui-id]').forEach(el=>{el.id=f.id+'--'+el.dataset.uiId;el.dataset.comment=el.dataset.uiLabel||el.textContent.trim().slice(0,80)||el.dataset.uiId})}
 // Lays out the shells of `proj` (no frame HTML is fetched here) plus its notes. Returns {nodes, frames: [article per frame], urlFor}.
 async function buildBoard(proj,urlFor){const frames=proj.frames.map(frameShell);return{nodes:placeFrames(proj,frames).concat(await buildNotes(proj,urlFor)),frames,urlFor}}
 const loader={gen:0,active:0,queue:new Map(),waiters:new Map(),frames:[],urlFor:null,boxes:[],hold:false};
@@ -648,9 +653,9 @@ function queueVisible(){
  loaderPump();
 }
 let loadedTimer=0;function frameLoaded(){clearTimeout(loadedTimer);loadedTimer=setTimeout(()=>{if(typeof refreshMissingLabels==='function')refreshMissingLabels()},120)}
-useBoard(await buildBoard(project,path=>'/project/'+path),project);
+useBoard(await buildBoard(project,path=>canvasApi('/project/'+path)),project);
 function exportStub(){const node=document.createElement('div');node.hidden=true;return new Proxy(node,{get(target,prop){if(prop==='hidden')return true;if(prop==='open')return false;if(prop==='value')return'';if(prop==='disabled')return true;if(prop==='style')return target.style;if(prop==='classList')return target.classList;if(prop==='dataset')return target.dataset;if(prop==='textContent')return target.textContent;const value=target[prop];if(typeof value==='function')return value.bind(target);if(value!==undefined)return value;if(prop==='then')return undefined;return()=>exportStub()},set(target,prop,value){if(prop==='onclick'||prop==='onsubmit'||prop==='onchange')return true;try{target[prop]=value}catch(e){}return true}})}
-async function readProjectFile(path,url){if(UIC){const html=UIC.pages&&UIC.pages[path];if(typeof html==='string')return html;throw new Error(path)}const res=await fetch(url||('/project/'+path),{cache:'no-store'});if(!res.ok)throw new Error(String(res.status));return res.text()}
+async function readProjectFile(path,url){if(UIC){const html=UIC.pages&&UIC.pages[path];if(typeof html==='string')return html;throw new Error(path)}const res=await fetch(url||canvasApi('/project/'+path),{cache:'no-store'});if(!res.ok)throw new Error(String(res.status));return res.text()}
 const $=id=>{const el=document.getElementById(id);if(el)return el;return UIC?exportStub():el},board=$('board'),vp=$('viewport');let panX=0,panY=0;let scale=.65,commentMode=false,commentSubMode='point',lastCommentSubMode='point',selected=null,regionDraft=null,marquee=null,locateRegionTimer=0,comments=[],liveCommentCount=0,historyRev=null,historyIsLive=false,savedCamera=null;const revision=project.revision;let toastTimer;function toast(msg){$('toast').textContent=msg;$('toast').style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').style.display='none',3200)}function dimensions(){const L=tileLayout(project,tileTitleHeights),notes=[];let w=L.w,h=L.h;board.querySelectorAll(':scope>.board-note').forEach(n=>{if(!n.offsetWidth)return;const b={x:n.offsetLeft,y:n.offsetTop,w:n.offsetWidth,h:n.offsetHeight};notes.push(b);w=Math.max(w,b.x+b.w+TILE.pad);h=Math.max(h,b.y+b.h+TILE.pad)});board.style.width=w+'px';board.style.setProperty('--board-h',h+'px');return{...L,w,h,notes}}
 function availableWidth(){return vp.clientWidth-(document.body.classList.contains('panel-open')&&innerWidth>1000?340:0)}
 function apply(){board.style.transform=`translate(${panX}px,${panY}px) scale(${scale})`;$('zoom-value').textContent=Math.round(scale*100)+'%';updateMinimapViewport();scheduleVisible()}
@@ -686,7 +691,7 @@ async function openExportDialog(){
  $('export-confirm').disabled=true;
  if(!exportDialog.open)exportDialog.showModal();
  try{
-  const res=await fetch('/api/snapshots',{cache:'no-store'});
+  const res=await fetch(canvasApi('/api/snapshots'),{cache:'no-store'});
   if(!res.ok)throw new Error(tr('c.err.histList'));
   const data=await res.json();
   if(ticket!==exportTicket||!exportDialog.open)return;
@@ -706,7 +711,7 @@ async function confirmExport(){
  const button=$('export-ui');
  $('export-confirm').disabled=true;button.disabled=true;button.textContent=tr('c.exporting');
  try{
-  const res=await fetch(exportRequestPath(row));
+  const res=await fetch(canvasApi(exportRequestPath(row)));
   if(!res.ok){let msg='';try{msg=(await res.json()).error}catch{}throw new Error(msg||tr('c.exportFailed'))}
   const disposition=res.headers.get('Content-Disposition')||'';
   const filename=disposition.match(/filename="([^"\r\n]+)"/)?.[1]||'ui-handoff.zip';
@@ -721,8 +726,8 @@ $('export-cancel').onclick=closeExportDialog;
 $('export-close').onclick=closeExportDialog;
 exportDialog.addEventListener('cancel',()=>{exportTicket++});
 exportDialog.addEventListener('click',e=>{if(e.target!==exportDialog)return;const r=exportDialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeExportDialog()});
-let listPort=4042;const refInfo={canvasId:'',rev:''};const loadListPort=()=>fetch('/healthz',{cache:'no-store'}).then(r=>r.json()).then(h=>{if(h&&h.list_port)listPort=h.list_port;if(h&&typeof h.display_id==='string'&&h.display_id)refInfo.canvasId=h.display_id;else if(h&&typeof h.id==='string')refInfo.canvasId=h.id}).catch(()=>{});loadListPort();
-$('services').onclick=()=>{window.open('//'+location.hostname+':'+listPort+'/','_blank','noopener');loadListPort()};$('shortcuts').onclick=()=>{$('shortcuts-dialog').showModal()};$('close-shortcuts').onclick=()=>{$('shortcuts-dialog').close()};
+let listPort=4042;const refInfo={canvasId:'',rev:''};const loadListPort=()=>fetch(canvasApi('/healthz'),{cache:'no-store'}).then(r=>r.json()).then(h=>{if(h&&h.list_port)listPort=h.list_port;if(h&&typeof h.display_id==='string'&&h.display_id)refInfo.canvasId=h.display_id;else if(h&&typeof h.id==='string')refInfo.canvasId=h.id}).catch(()=>{});loadListPort();
+$('services').onclick=()=>{window.open('/','_blank','noopener');loadListPort()};$('shortcuts').onclick=()=>{$('shortcuts-dialog').showModal()};$('close-shortcuts').onclick=()=>{$('shortcuts-dialog').close()};
 $('zoom-out').onclick=()=>centerZoom(scale/1.2);$('zoom-in').onclick=()=>centerZoom(scale*1.2);
 // Zoom dropdown: the same fit / centerZoom functions the old buttons used; the button label follows the scale (apply()).
 const zoomBtn=$('zoom-trigger'),zoomMenu=$('zoom-menu');
@@ -732,7 +737,7 @@ zoomBtn.onclick=e=>{e.stopPropagation();if(zoomMenu.hidden)openZoomMenu();else c
 zoomMenu.addEventListener('click',e=>{const b=e.target.closest('[data-zoom]');if(!b)return;closeZoomMenu();const a=b.dataset.zoom;if(a==='fit')fit();else if(a==='actual')centerZoom(1);else if(a==='in')centerZoom(scale*1.2);else if(a==='out')centerZoom(scale/1.2)});
 document.addEventListener('click',e=>{if(!zoomMenu.hidden&&!e.target.closest('#zoom-menu')&&!e.target.closest('#zoom-trigger'))closeZoomMenu()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!zoomMenu.hidden){closeZoomMenu();zoomBtn.focus()}});
-$('theme').onclick=()=>{document.body.classList.toggle('dark');$('theme').textContent=document.body.classList.contains('dark')?tr('h.light'):tr('h.dark')};function boxSelectActive(){return commentMode&&commentSubMode==='box'&&!flowMode}function syncCommentChrome(){const pointOn=commentMode&&commentSubMode==='point',boxOn=commentMode&&commentSubMode==='box';$('annotate').setAttribute('aria-pressed',String(commentMode));if($('annotate-point'))$('annotate-point').setAttribute('aria-pressed',String(pointOn));if($('annotate-box')){$('annotate-box').setAttribute('aria-pressed',String(boxOn));$('annotate-box').disabled=!!historyRev||flowMode}document.body.classList.toggle('comment-mode',commentMode);document.body.classList.toggle('box-select',boxOn)}function setMode(on,sub){if(UIC)return;if(on&&historyRev){toast(tr('c.hist.noComment'));return}if(on){let next=sub||lastCommentSubMode||'point';if(flowMode||next!=='box')next='point';commentSubMode=next;lastCommentSubMode=next}commentMode=!!on;if(!commentMode){hideMarquee();regionDraft=null}syncCommentChrome()}function enterCommentSubMode(sub){if(commentMode&&commentSubMode===sub){setMode(false);return}setMode(true,sub)}$('annotate').onclick=()=>{if(commentMode)setMode(false);else setMode(true,lastCommentSubMode)};if($('annotate-point'))$('annotate-point').onclick=()=>enterCommentSubMode('point');if($('annotate-box'))$('annotate-box').onclick=()=>{if(flowMode)return;enterCommentSubMode('box')};function openPanel(){document.body.classList.add('panel-open');$('comments').hidden=false;$('open-comments').setAttribute('aria-expanded','true');renderComments()}function closePanel(){document.body.classList.remove('panel-open');$('comments').hidden=true;$('open-comments').setAttribute('aria-expanded','false')}function togglePanel(){if(UIC)return;if($('comments').hidden)openPanel();else closePanel()}$('open-comments').onclick=togglePanel;$('close-comments').onclick=closePanel;function hideMarquee(){const el=$('region-marquee');if(el)el.hidden=true}function showBoardRect(id,rect,cls){let el=$(id);if(!el){el=document.createElement('div');el.id=id;board.append(el)}el.className=cls;el.hidden=false;el.style.left=rect.x+'px';el.style.top=rect.y+'px';el.style.width=rect.w+'px';el.style.height=rect.h+'px';return el}function clearSelection(){document.querySelectorAll('.comment-selected').forEach(e=>e.classList.remove('comment-selected'));selected=null;regionDraft=null;hideMarquee();const loc=$('region-locate');if(loc)loc.hidden=true;clearTimeout(locateRegionTimer)}function cancel(){$('editor').close();clearSelection();syncEditorChrome(false)}function syncEditorChrome(region){const title=$('editor').querySelector('h2');if(title)title.textContent=region?tr('c.regionEmpty'):tr('h.comment_on_this_element');const layers=document.querySelector('.layer-controls');if(layers)layers.hidden=!!region;if($('copy-element-address'))$('copy-element-address').hidden=!!region}$('cancel').onclick=cancel;$('cancel-bottom').onclick=cancel;$('editor').addEventListener('cancel',clearSelection);board.addEventListener('click',e=>{let el=e.target.closest('[data-comment]');const plan=commentClickPlan({history:!!historyRev,editorOpen:$('editor').open,flow:flowMode,commentMode,boxSelect:boxSelectActive(),hasTarget:!!el,onButton:!!e.target.closest('button')});if(plan==='close-editor'){$('editor').close();return}if(plan==='block'){e.preventDefault();if(flowMode)e.stopImmediatePropagation();return}if(plan==='hint'){toast(tr('c.demoHint'));return}if(plan!=='select')return;if(e.target.closest('svg'))el=e.target.closest('svg').parentElement.closest('[data-comment]')||el;e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();selectLayer(el);syncEditorChrome(false);$('comment-text').value='';$('comment-form').dataset.clientId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);$('save-error').textContent='';$('editor').show();$('comment-text').focus()},true);async function fetchComments(rev){const res=await fetch('/api/comments?revision='+encodeURIComponent(rev));if(!res.ok)throw new Error(tr('c.err.comments'));return (await res.json()).comments}async function loadComments(){try{const res=await fetch('/api/comments?revision='+encodeURIComponent(revision));if(!res.ok)throw new Error(tr('c.err.comments'));comments=(await res.json()).comments;liveCommentCount=comments.length;renderComments()}catch(e){toast(e.message)}}function renderComments(){if(!historyRev)liveCommentCount=comments.length;$('comment-count').textContent=comments.length;$('panel-comment-count').textContent=comments.length;const list=$('comment-list');list.replaceChildren();if(!comments.length){const p=document.createElement('p');p.className='empty-comments';p.textContent=historyRev?tr('c.empty.hist'):tr('c.empty.none');list.append(p)}comments.forEach((c,i)=>{if($('comment-filter').value!=='all'&&c.status!==$('comment-filter').value)return;const item=document.createElement('div');item.className='comment-card';const context=document.createElement('div');context.className='context';const label=document.createTextNode('');label._base=`${i+1}. ${c.frame} / ${c.element}`;label.data=label._base+missingLabel(c);context.append(label);item.dataset.cid=c.id;item._label=label;const p=document.createElement('p');p.textContent=c.text;const state=document.createElement('p');state.textContent=({pending:tr('h.pending'),changed:tr('h.changed'),discussion:tr('h.needs_discussion')}[c.status]||tr('h.pending'))+(c.replies?.length?'\n'+c.replies.map(r=>r.text).join('\n'):'');const time=document.createElement('time');time.textContent=new Date(c.created_at).toLocaleString('zh-CN');const locate=document.createElement('button');locate.className='locate';locate.textContent=tr('c.locate');locate.onclick=()=>locateComment(c);item.append(context,p,state,time);if(historyRev){const actions=document.createElement('div');actions.className='comment-actions';actions.append(commentCopyButton(c),locate);item.append(actions)}else addCommentManagement(item,c,p,locate);list.append(item)});if(comments.length&&!list.children.length){const empty=document.createElement('p');empty.className='empty-comments';empty.textContent=tr('c.empty.state');list.append(empty)};refreshBulk();const pt=document.querySelector('#comments .panel-top h2');if(pt)pt.firstChild.textContent=historyRev?tr('c.histComments'):tr('h.design_comments')}// The frame a comment belongs to (its frame_id, or the "<frame id>--" prefix of the target), or null for targets outside frames.
+$('theme').onclick=()=>{document.body.classList.toggle('dark');$('theme').textContent=document.body.classList.contains('dark')?tr('h.light'):tr('h.dark')};function boxSelectActive(){return commentMode&&commentSubMode==='box'&&!flowMode}function syncCommentChrome(){const pointOn=commentMode&&commentSubMode==='point',boxOn=commentMode&&commentSubMode==='box';$('annotate').setAttribute('aria-pressed',String(commentMode));if($('annotate-point'))$('annotate-point').setAttribute('aria-pressed',String(pointOn));if($('annotate-box')){$('annotate-box').setAttribute('aria-pressed',String(boxOn));$('annotate-box').disabled=!!historyRev||flowMode}document.body.classList.toggle('comment-mode',commentMode);document.body.classList.toggle('box-select',boxOn)}function setMode(on,sub){if(UIC)return;if(on&&historyRev){toast(tr('c.hist.noComment'));return}if(on){let next=sub||lastCommentSubMode||'point';if(flowMode||next!=='box')next='point';commentSubMode=next;lastCommentSubMode=next}commentMode=!!on;if(!commentMode){hideMarquee();regionDraft=null}syncCommentChrome()}function enterCommentSubMode(sub){if(commentMode&&commentSubMode===sub){setMode(false);return}setMode(true,sub)}$('annotate').onclick=()=>{if(commentMode)setMode(false);else setMode(true,lastCommentSubMode)};if($('annotate-point'))$('annotate-point').onclick=()=>enterCommentSubMode('point');if($('annotate-box'))$('annotate-box').onclick=()=>{if(flowMode)return;enterCommentSubMode('box')};function openPanel(){document.body.classList.add('panel-open');$('comments').hidden=false;$('open-comments').setAttribute('aria-expanded','true');renderComments()}function closePanel(){document.body.classList.remove('panel-open');$('comments').hidden=true;$('open-comments').setAttribute('aria-expanded','false')}function togglePanel(){if(UIC)return;if($('comments').hidden)openPanel();else closePanel()}$('open-comments').onclick=togglePanel;$('close-comments').onclick=closePanel;function hideMarquee(){const el=$('region-marquee');if(el)el.hidden=true}function showBoardRect(id,rect,cls){let el=$(id);if(!el){el=document.createElement('div');el.id=id;board.append(el)}el.className=cls;el.hidden=false;el.style.left=rect.x+'px';el.style.top=rect.y+'px';el.style.width=rect.w+'px';el.style.height=rect.h+'px';return el}function clearSelection(){document.querySelectorAll('.comment-selected').forEach(e=>e.classList.remove('comment-selected'));selected=null;regionDraft=null;hideMarquee();const loc=$('region-locate');if(loc)loc.hidden=true;clearTimeout(locateRegionTimer)}function cancel(){$('editor').close();clearSelection();syncEditorChrome(false)}function syncEditorChrome(region){const title=$('editor').querySelector('h2');if(title)title.textContent=region?tr('c.regionEmpty'):tr('h.comment_on_this_element');const layers=document.querySelector('.layer-controls');if(layers)layers.hidden=!!region;if($('copy-element-address'))$('copy-element-address').hidden=!!region}$('cancel').onclick=cancel;$('cancel-bottom').onclick=cancel;$('editor').addEventListener('cancel',clearSelection);board.addEventListener('click',e=>{let el=e.target.closest('[data-comment]');const plan=commentClickPlan({history:!!historyRev,editorOpen:$('editor').open,flow:flowMode,commentMode,boxSelect:boxSelectActive(),hasTarget:!!el,onButton:!!e.target.closest('button')});if(plan==='close-editor'){$('editor').close();return}if(plan==='block'){e.preventDefault();if(flowMode)e.stopImmediatePropagation();return}if(plan==='hint'){toast(tr('c.demoHint'));return}if(plan!=='select')return;if(e.target.closest('svg'))el=e.target.closest('svg').parentElement.closest('[data-comment]')||el;e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();selectLayer(el);syncEditorChrome(false);$('comment-text').value='';$('comment-form').dataset.clientId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);$('save-error').textContent='';$('editor').show();$('comment-text').focus()},true);async function fetchComments(rev){const res=await fetch(canvasApi('/api/comments?revision='+encodeURIComponent(rev)));if(!res.ok)throw new Error(tr('c.err.comments'));return (await res.json()).comments}async function loadComments(){try{const res=await fetch(canvasApi('/api/comments?revision='+encodeURIComponent(revision)));if(!res.ok)throw new Error(tr('c.err.comments'));comments=(await res.json()).comments;liveCommentCount=comments.length;renderComments()}catch(e){toast(e.message)}}function renderComments(){if(!historyRev)liveCommentCount=comments.length;$('comment-count').textContent=comments.length;$('panel-comment-count').textContent=comments.length;const list=$('comment-list');list.replaceChildren();if(!comments.length){const p=document.createElement('p');p.className='empty-comments';p.textContent=historyRev?tr('c.empty.hist'):tr('c.empty.none');list.append(p)}comments.forEach((c,i)=>{if($('comment-filter').value!=='all'&&c.status!==$('comment-filter').value)return;const item=document.createElement('div');item.className='comment-card';const context=document.createElement('div');context.className='context';const label=document.createTextNode('');label._base=`${i+1}. ${c.frame} / ${c.element}`;label.data=label._base+missingLabel(c);context.append(label);item.dataset.cid=c.id;item._label=label;const p=document.createElement('p');p.textContent=c.text;const state=document.createElement('p');state.textContent=({pending:tr('h.pending'),changed:tr('h.changed'),discussion:tr('h.needs_discussion')}[c.status]||tr('h.pending'))+(c.replies?.length?'\n'+c.replies.map(r=>r.text).join('\n'):'');const time=document.createElement('time');time.textContent=new Date(c.created_at).toLocaleString('zh-CN');const locate=document.createElement('button');locate.className='locate';locate.textContent=tr('c.locate');locate.onclick=()=>locateComment(c);item.append(context,p,state,time);if(historyRev){const actions=document.createElement('div');actions.className='comment-actions';actions.append(commentCopyButton(c),locate);item.append(actions)}else addCommentManagement(item,c,p,locate);list.append(item)});if(comments.length&&!list.children.length){const empty=document.createElement('p');empty.className='empty-comments';empty.textContent=tr('c.empty.state');list.append(empty)};refreshBulk();const pt=document.querySelector('#comments .panel-top h2');if(pt)pt.firstChild.textContent=historyRev?tr('c.histComments'):tr('h.design_comments')}// The frame a comment belongs to (its frame_id, or the "<frame id>--" prefix of the target), or null for targets outside frames.
 function commentArticle(c){const id=c.frame_id||(String(c.target||'').includes('--')?String(c.target).split('--')[0]:'');return id?frameArticleById(id):null}
 // '' when the target is on the board, or when its frame is not loaded yet (we cannot know yet); otherwise the "removed" label.
 function missingLabel(c){if(c&&c.kind==='region')return '';if($(c.target))return '';const a=commentArticle(c);if(a&&a.dataset.load!=='loaded')return '';return historyRev?tr('c.missingInVersion'):tr('c.elementRemoved')}
@@ -745,7 +750,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')$('comment-more').op
 $('comment-filter').onchange=()=>{bulkSelected.clear();closeBulkConfirmation();renderComments()};
 async function updateComment(c,changes,deleting=false){
  if(historyRev)throw new Error(tr('c.err.histReadonly'));
- const response=await fetch('/api/comments/'+encodeURIComponent(c.id),{method:deleting?'DELETE':'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({project_id:project.id,revision,...changes})});
+ const response=await fetch(canvasApi('/api/comments/'+encodeURIComponent(c.id)),{method:deleting?'DELETE':'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({project_id:project.id,revision,...changes})});
  const data=await response.json();if(!response.ok)throw new Error(data.error||tr('c.err.save'));
  if(deleting)comments=comments.filter(item=>item.id!==c.id);
  else comments=comments.map(item=>item.id===c.id?data.comment:item);
@@ -794,7 +799,7 @@ async function manageBulk(deleting){
  const ids=[...bulkSelected];bulkBusy=true;$('bulk-error').textContent='';$('bulk-dialog-error').textContent='';
  const controls=[...$('comments').querySelectorAll('button,input,select,textarea'),...$('bulk-confirm').querySelectorAll('button')];controls.forEach(el=>el.disabled=true);
  try{
-  const res=await fetch('/api/comments/batch',{method:deleting?'DELETE':'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({project_id:project.id,revision,ids,status:$('bulk-status').value})});
+  const res=await fetch(canvasApi('/api/comments/batch'),{method:deleting?'DELETE':'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({project_id:project.id,revision,ids,status:$('bulk-status').value})});
   const data=await res.json();if(!res.ok)throw new Error(data.error||tr('c.err.bulk'));
   const updates=new Map(data.comments.map(c=>[c.id,c]));
   comments=deleting?comments.filter(c=>!updates.has(c.id)):comments.map(c=>updates.get(c.id)||c);
@@ -892,7 +897,7 @@ function bindCommentInput(input,save){
  });
 }
 bindCommentInput($('comment-text'),()=>{if(!$('save').disabled)$('comment-form').requestSubmit($('save'))});
-$('comment-form').onsubmit=async e=>{e.preventDefault();if(historyRev||$('save').disabled)return;const text=$('comment-text').value.trim();if((!selected&&!regionDraft)||!text){$('save-error').textContent=tr('c.needFeedback');return}let payload;if(regionDraft){payload={client_id:$('comment-form').dataset.clientId,excerpt:regionDraft.element,project_id:project.id,revision,kind:'region',target:'~board~region',frame_id:regionDraft.frame_id,frame:regionDraft.frame,element:regionDraft.element,region:regionDraft.region,targets:regionDraft.targets,text}}else{const el=selected,frame=el.closest('.frame');const rect=el.getBoundingClientRect(),pr=(el.closest('.phone')||(frame?frame:board)).getBoundingClientRect();payload={client_id:$('comment-form').dataset.clientId,excerpt:el.textContent.trim().slice(0,500),project_id:project.id,revision,target:el.id,frame_id:frame?frame.dataset.frameId:'',frame:frame?frame.dataset.frame:tr('c.canvas'),element:el.dataset.comment,text,...(flowMode?{}:{position:{x:(rect.left-pr.left)/pr.width,y:(rect.top-pr.top)/pr.height}})}};$('save').disabled=true;$('save-error').textContent='';try{const res=await fetch('/api/comments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await res.json();if(!res.ok)throw new Error(data.error||tr('c.err.save'));comments.push(data.comment);cancel();renderComments();toast(tr('c.saved'))}catch(err){$('save-error').textContent=tr('c.textKept',{msg:err.message})}finally{$('save').disabled=false}};function feedback(rows){return commentFeedbackText({name:project.name,id:project.id,rev:historyRev||revision,url:commentCanvasUrl(location.origin,location.pathname,historyRev)},rows,tr)}
+$('comment-form').onsubmit=async e=>{e.preventDefault();if(historyRev||$('save').disabled)return;const text=$('comment-text').value.trim();if((!selected&&!regionDraft)||!text){$('save-error').textContent=tr('c.needFeedback');return}let payload;if(regionDraft){payload={client_id:$('comment-form').dataset.clientId,excerpt:regionDraft.element,project_id:project.id,revision,kind:'region',target:'~board~region',frame_id:regionDraft.frame_id,frame:regionDraft.frame,element:regionDraft.element,region:regionDraft.region,targets:regionDraft.targets,text}}else{const el=selected,frame=el.closest('.frame');const rect=el.getBoundingClientRect(),pr=(el.closest('.phone')||(frame?frame:board)).getBoundingClientRect();payload={client_id:$('comment-form').dataset.clientId,excerpt:el.textContent.trim().slice(0,500),project_id:project.id,revision,target:el.id,frame_id:frame?frame.dataset.frameId:'',frame:frame?frame.dataset.frame:tr('c.canvas'),element:el.dataset.comment,text,...(flowMode?{}:{position:{x:(rect.left-pr.left)/pr.width,y:(rect.top-pr.top)/pr.height}})}};$('save').disabled=true;$('save-error').textContent='';try{const res=await fetch(canvasApi('/api/comments'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await res.json();if(!res.ok)throw new Error(data.error||tr('c.err.save'));comments.push(data.comment);cancel();renderComments();toast(tr('c.saved'))}catch(err){$('save-error').textContent=tr('c.textKept',{msg:err.message})}finally{$('save').disabled=false}};function feedback(rows){return commentFeedbackText({name:project.name,id:project.id,rev:historyRev||revision,url:commentCanvasUrl(location.origin,location.pathname,historyRev)},rows,tr)}
 function commentCopyButton(c){
  const b=document.createElement('button');b.type='button';b.className='copy-comment';b.textContent=tr('c.copyComment');b.title=tr('c.copyComment');
  b.onclick=e=>{e.preventDefault();e.stopPropagation();copyFeedbackRows([c])};return b;
@@ -1059,7 +1064,7 @@ const histBtn=$('history'),histMenu=$('history-menu');
 const dnBtn=$('design-notes'),dnDialog=$('design-dialog');
 async function fetchDesign(rev){
  if(UIC)return typeof UIC.design==='string'?UIC.design:null;
- const res=await fetch(rev?'/api/snapshots/'+encodeURIComponent(rev)+'/design':'/api/design',{cache:'no-store'});
+ const res=await fetch(canvasApi(rev?'/api/snapshots/'+encodeURIComponent(rev)+'/design':'/api/design'),{cache:'no-store'});
  if(!res.ok){let msg='';try{msg=(await res.json()).error}catch{}throw new Error(msg||tr('c.err.design'))}
  const data=await res.json();return typeof data.markdown==='string'?data.markdown:null;
 }
@@ -1122,7 +1127,7 @@ function startBrandRename(){
   if(!name||name.length>DISPLAY_NAME_MAX){toast(tr('s.nameLen'));input.focus();return}
   settled=true;input.disabled=true;
   try{
-   const res=await fetch('/api/rename',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+   const res=await fetch(canvasApi('/api/rename'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
    const data=await res.json().catch(()=>({}));
    if(!res.ok)throw new Error(data.error||tr('c.err.save'));
    const saved=typeof data.name==='string'?data.name:name;
@@ -1145,7 +1150,7 @@ if(!UIC){
 async function refreshLiveName(){
  if(UIC||renamingBrand||document.hidden)return;
  try{
-  const res=await fetch('/api/project',{cache:'no-store'});if(!res.ok)return;
+  const res=await fetch(canvasApi('/api/project'),{cache:'no-store'});if(!res.ok)return;
   const data=await res.json();
   if(!data||typeof data.name!=='string'||!liveProject||data.name===liveProject.name)return;
   liveProject.name=data.name;
@@ -1192,12 +1197,12 @@ function closeHistoryLinkDialog(){const dlg=$('hist-link-dialog');if(dlg.open)dl
 function openHistoryLinkDialog(rev, btn){
  if(!historyRevOk(rev))return;
  const ticket=++histLinkTicket;histLinkRev=rev;histLinkBtn=btn||null;
- const share={rev:rev,flow:flowMode,frame:flowMode?flow.cur:''},page={origin:location.origin};
+ const share={rev:rev,flow:flowMode,frame:flowMode?flow.cur:'',path:canvasHomePath(location.pathname)},page={origin:location.origin,path:canvasHomePath(location.pathname)};
  $('hist-link-title').textContent=tr('c.histCopyLink',{rev:rev});
  $('hist-link-sub').textContent=tr('c.histLinkSub',{rev:rev});
  renderHistoryLinks(historyLinkChoices(page, null, share), true, false);
  const dlg=$('hist-link-dialog');if(!dlg.open)dlg.showModal();
- fetch('/api/preview-hosts',{cache:'no-store'}).then(res=>{if(!res.ok)throw new Error('preview-hosts');return res.json()}).then(data=>{
+ fetch(canvasApi('/api/preview-hosts'),{cache:'no-store'}).then(res=>{if(!res.ok)throw new Error('preview-hosts');return res.json()}).then(data=>{
   if(ticket!==histLinkTicket||!dlg.open)return;
   renderHistoryLinks(historyLinkChoices(page, data, share), false, true);
  }).catch(()=>{
@@ -1237,7 +1242,7 @@ function historyLiveItem(liveRev){
 let snapCache=null,snapFetch=null,histOpenSeq=0;
 function fetchSnapshots(force){
  if(!force&&snapFetch)return snapFetch;
- const p=fetch('/api/snapshots',{cache:'no-store'}).then(async r=>{
+ const p=fetch(canvasApi('/api/snapshots'),{cache:'no-store'}).then(async r=>{
   if(!r.ok)throw new Error(tr('c.err.histList'));
   const d=await r.json();snapCache=d;refInfo.rev=latestSnapshotRev(d.snapshots);return d;
  }).finally(()=>{if(snapFetch===p)snapFetch=null});
@@ -1295,7 +1300,7 @@ $('hist-link-dialog').addEventListener('click',e=>{
  const r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeHistoryLinkDialog();
 });
 async function openHistory(rev){
- const base='/api/snapshots/'+encodeURIComponent(rev);
+ const base=canvasApi('/api/snapshots/'+encodeURIComponent(rev));
  try{
   const sd=await fetchSnapshots(true).catch(()=>null);
   let useLive=false;
@@ -1309,11 +1314,11 @@ async function openHistory(rev){
   }
   let snap,snapComments,urlFor;
   if(useLive){
-   const [pr,loaded]=await Promise.all([fetch('/api/project',{cache:'no-store'}),fetchComments(rev).catch(()=>[])]);
+   const [pr,loaded]=await Promise.all([fetch(canvasApi('/api/project'),{cache:'no-store'}),fetchComments(rev).catch(()=>[])]);
    if(!pr.ok)throw new Error(tr('c.err.histRead',{rev}));
    snap=await pr.json();if(!Array.isArray(snap.frames)||!snap.frames.length)throw new Error(tr('c.err.snapFrames'));
    snapComments=loaded;
-   urlFor=path=>'/project/'+path;
+   urlFor=path=>canvasApi('/project/'+path);
   }else{
    const [pr,cr]=await Promise.all([fetch(base+'/project',{cache:'no-store'}),fetch(base+'/comments',{cache:'no-store'})]);
    if(!pr.ok)throw new Error(tr('c.err.histRead',{rev}));
@@ -1334,9 +1339,9 @@ function syncHistoryQuery(){const next=historySearch(location.search,historyRev|
 async function backToCurrent(){
  if(!historyRev)return;
  try{
-  const res=await fetch('/api/project',{cache:'no-store'});if(!res.ok)throw new Error(tr('c.err.current'));const fresh=await res.json();
+  const res=await fetch(canvasApi('/api/project'),{cache:'no-store'});if(!res.ok)throw new Error(tr('c.err.current'));const fresh=await res.json();
   if(fresh.revision!==revision){historyRev=null;historyIsLive=false;syncHistoryQuery();location.reload();return}
-  const built=await buildBoard(fresh,path=>'/project/'+path);
+  const built=await buildBoard(fresh,path=>canvasApi('/project/'+path));
   useBoard(built,fresh);liveProject=fresh;project=fresh;historyRev=null;historyIsLive=false;syncHistoryQuery();if(flowMode)flowReset();
   setBrand();applyHistoryChrome();await loadComments();rebuildMinimap();
   if(savedCamera){panX=savedCamera.panX;panY=savedCamera.panY;scale=savedCamera.scale;apply()}else initView();
@@ -1434,18 +1439,20 @@ board.addEventListener('submit',e=>{if(flowMode)e.preventDefault()},true);
 function previewBareHost(host){return String(host==null?'':host).trim().replace(/^\[|\]$/g,'').split('%')[0]}
 function unspecifiedHost(host){const bare=previewBareHost(host).toLowerCase();return bare==='0.0.0.0'||bare==='::'||bare==='::0'||bare==='0::0'}
 function loopbackHost(host){const bare=previewBareHost(host).toLowerCase();return bare==='localhost'||bare.endsWith('.localhost')||bare==='::1'||/^127(?:\.\d{1,3}){3}$/.test(bare)}
-function previewPath(rev, start){
+function previewPath(rev, start, base){
  const q=[];
  if(rev!=null&&String(rev))q.push('rev='+encodeURIComponent(String(rev)));
  if(start!=null&&String(start))q.push('start='+encodeURIComponent(String(start)));
- return q.length?'/m/?'+q.join('&'):'/m/';
+ const prefix=(typeof base==='string'&&base)?base.replace(/\/+$/,''):'';
+ const path=prefix+'/m/';
+ return q.length?path+'?'+q.join('&'):path;
 }
 function previewProtocol(origin){const m=String(origin||'').match(/^([a-zA-Z][a-zA-Z0-9+.-]*):/);return m?m[1].toLowerCase():'http'}
-function previewUrlFor(protocol, host, port, rev, start){
+function previewUrlFor(protocol, host, port, rev, start, base){
  const bare=previewBareHost(host),formatted=bare.indexOf(':')>=0?'['+bare+']':bare;
  let url=String(protocol||'http').replace(/:$/,'').toLowerCase()+'://'+formatted;
  if(port!=null&&port!=='')url+=':'+port;
- return url+previewPath(rev, start);
+ return url+previewPath(rev, start, base);
 }
 function previewOriginKey(url){try{return new URL(url).origin}catch(e){return String(url||'')}}
 function previewChoiceLabel(choice, labels){
@@ -1457,17 +1464,17 @@ function previewChoiceLabel(choice, labels){
 }
 function buildPreviewChoices(page, report, rev, start){
  page=page||{};
- const origin=String(page.origin||'').replace(/\/+$/,''),choices=[],seen=new Set();
+ const origin=String(page.origin||'').replace(/\/+$/,''),choices=[],seen=new Set(),base=page.base||'';
  let host='';
  try{if(origin)host=new URL(origin).hostname}catch(e){host=''}
  function push(choice){const key=previewOriginKey(choice.url);if(!choice.url||seen.has(key))return;seen.add(key);choices.push(choice)}
- if(origin&&host&&!unspecifiedHost(host)){const bare=previewBareHost(host);push({url:origin+previewPath(rev, start),host:bare,access:loopbackHost(bare)?'local-only':'explicit',current:true,loopback:loopbackHost(bare)})}
+ if(origin&&host&&!unspecifiedHost(host)){const bare=previewBareHost(host);push({url:origin+previewPath(rev, start, base),host:bare,access:loopbackHost(bare)?'local-only':'explicit',current:true,loopback:loopbackHost(bare)})}
  const rows=report&&Array.isArray(report.addresses)?report.addresses:[];
  const port=report&&report.port!=null&&report.port!==''?report.port:null;
  if(port!=null)rows.forEach(row=>{
   if(!row||unspecifiedHost(row.address))return;
   const bare=previewBareHost(row.address);
-  push({url:previewUrlFor(previewProtocol(origin),bare,port,rev,start),host:bare,access:row.access||'explicit',current:false,loopback:loopbackHost(bare)});
+  push({url:previewUrlFor(previewProtocol(origin),bare,port,rev,start,base),host:bare,access:row.access||'explicit',current:false,loopback:loopbackHost(bare)});
  });
  return {choices:choices,selected:0,showSelect:choices.length>1,discoveryFailed:!!(report&&report.discovery==='failed'),empty:choices.length===0};
 }
@@ -1570,14 +1577,14 @@ function openPreview(frame){
   if(!ppDialog.open)ppDialog.showModal();
   return;
  }
- const rev=historyRev||'',ticket=++previewTicket,page={origin:location.origin};
+ const rev=historyRev||'',ticket=++previewTicket,page={origin:location.origin,base:canvasBasePath(location.pathname)};
  previewModel=buildPreviewChoices(page, null, rev, start);
  fillPreview(previewModel, 0);
  $('pp-status').hidden=true;
  $('pp-sub').textContent=title?(rev?tr('c.ppSubHistFrame',{rev:rev,title:title}):tr('c.ppSubFrame',{title:title})):(rev?tr('c.ppSubHist',{rev:rev}):tr('h.scan_with_a_phone_to_open'));
  $('pp-copy').textContent=tr('h.copy_preview_link');
  if(!ppDialog.open)ppDialog.showModal();
- fetch('/api/preview-hosts',{cache:'no-store'}).then(res=>{if(!res.ok)throw new Error('preview-hosts');return res.json()}).then(data=>{
+ fetch(canvasApi('/api/preview-hosts'),{cache:'no-store'}).then(res=>{if(!res.ok)throw new Error('preview-hosts');return res.json()}).then(data=>{
   if(ticket!==previewTicket||!ppDialog.open)return;
   const keep=$('pp-url').value;
   previewModel=buildPreviewChoices(page, data, rev, start);
@@ -1630,13 +1637,13 @@ async function copyText(text){if(navigator.clipboard&&window.isSecureContext){tr
 // reaches a copy button and after each copy), so the copy itself never waits for the network. No snapshot yet: no rev line. The link has &rev only in a history version.
 let refRevAt=0;
 function refreshRefRev(force){if(UIC)return;if(!force&&Date.now()-refRevAt<5000)return;refRevAt=Date.now();fetchSnapshots(!!force).catch(()=>{})}
-function frameRefFor(f){return frameRefText({origin:location.origin,canvasId:refInfo.canvasId,rev:historyRev||refInfo.rev,history:!!historyRev,frame:f},tr)}
+function frameRefFor(f){return frameRefText({origin:location.origin,canvasId:refInfo.canvasId,rev:historyRev||refInfo.rev,history:!!historyRev,frame:f,path:canvasHomePath(location.pathname)},tr)}
 async function copyFrameRef(f){if(UIC||!f)return;const ok=await copyText(frameRefFor(f));toast(ok?tr('c.ref.copied'):tr('c.copyFailed'));refreshRefRev(true)}
 // Copy element address (text from <element-address>) from the add-comment box. Revision is the one on screen: the history snapshot, else the revision this tab loaded.
 function elementAddressFor(el){
  if(!el)return'';
  const frame=el.closest('.frame'),meta=frame&&frame._frame,title=meta&&meta.title!=null?meta.title:(frame?frame.dataset.frame||'':'');
- return elementAddressText({origin:location.origin,canvasId:refInfo.canvasId,rev:historyRev||revision,frameId:frame?frame.dataset.frameId||'':'',frameTitle:title,element:el.dataset.comment||'',target:el.id},tr);
+ return elementAddressText({origin:location.origin,canvasId:refInfo.canvasId,rev:historyRev||revision,frameId:frame?frame.dataset.frameId||'':'',frameTitle:title,element:el.dataset.comment||'',target:el.id,path:canvasHomePath(location.pathname)},tr);
 }
 let addrCopyTimer=0;
 $('copy-element-address').onclick=async e=>{
@@ -1658,7 +1665,7 @@ $('flow-copy-ref').onclick=()=>copyFrameRef(project.frames.find(f=>f.id===flow.c
 let histCopyTimer=0;
 $('history-copy').onclick=async()=>{
  if(!historyRev)return;
- const url=historyShareUrl({origin:location.origin,rev:historyRev,flow:flowMode,frame:flowMode?flow.cur:''});
+ const url=historyShareUrl({origin:location.origin,rev:historyRev,flow:flowMode,frame:flowMode?flow.cur:'',path:canvasHomePath(location.pathname)});
  const ok=await copyText(url),btn=$('history-copy');
  btn.textContent=ok?tr('c.copied1'):tr('c.copyFailed');
  clearTimeout(histCopyTimer);histCopyTimer=setTimeout(()=>{btn.textContent=tr('h.copy_history_link')},1500);

@@ -91,7 +91,7 @@ class BrowserSmoke(ServerTest):
             self.skipTest('no --shots directory given')
         self.set_lang('en')
         context, page = self.page('en-US', 1440, 900)
-        page.goto('http://127.0.0.1:%d/' % self.en_canvas['port'])
+        page.goto(self.en_canvas['url'])
         page.wait_for_selector('#annotate')
         page.wait_for_timeout(1200)
         page.screenshot(path=str(SHOTS / 'smoke-canvas.png'))

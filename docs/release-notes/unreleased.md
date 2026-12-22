@@ -2,6 +2,8 @@
 
 ## 简体中文
 
+列表和所有画布现在由同一个列表服务、同一个端口提供。画布在 `/c/<编号>/`，手机预览在 `/c/<编号>/m/`。`/c/<编号>` 会跳到带斜杠的地址。新画布目录是 `canvases/<编号>/`；已有的 `canvases/<端口>-<编号>/` 仍会读取，两份同时存在时用没有端口前缀的那份。归档后 `/c/<编号>/` 返回 404。恢复会放回 `canvases/<编号>/`。列表不再显示端口和运行状态，也不再提供启动或停止。未归档的画布都可以打开和预览；锁定不再要求画布正在运行，未锁定的画布可以直接归档。从多端口版本升级时，先停掉残留的旧 `canvas.py serve` 进程。`ensure-list` 发现列表 healthz 没有 `routing: "path"` 时会自动重启该列表。`serve --project-dir` 仍可在单独端口预览一个项目目录。
+
 平铺视图可以框选添加评论。顶栏按钮显示「添加评论 C/V」，旁边有点选和框选两个图标按钮；`C` 开关点选，`V` 开关框选。框选时悬停元素不画出点选那种虚线框，鼠标进出屏幕也不会闪一下屏幕描边。在画布上拖出矩形后写下意见。评论记下框的位置和框到的元素。流程视图仍只能点选。侧栏「定位」会把镜头移到该区域并短暂画出选框。「复制给 AI」和「复制这条评论」的开头会带上正在看的画布地址；框选评论里的区域坐标写成整数。
 
 「历史版本 ▾」里，每个版本行右侧的复制链接会先弹出这块画布当前已绑定的地址。每一行是这个版本在该地址上的完整链接（`?rev=<版本号>`，流程视图再带上 `#view=flow&frame=<当前帧>&rev=<版本号>`），并标出局域网、Tailscale、仅本机或绑定地址。当前打开的地址只出现一次，并且排在最前。点一行就把该链接复制到剪贴板，提示「已复制 … 链接」，然后关掉弹窗。历史菜单保持打开，页面也不切换版本。关闭按钮、按 Esc，或点弹窗外面，都会关掉弹窗且不复制。如果没有返回绑定地址，弹窗仍给出当前页面的链接。横幅上的「复制此版本链接」仍直接复制当前页面的地址。地址来自打开时重新读取的 `GET /api/preview-hosts`（和「手机预览」用的是同一份正在监听的地址，`0.0.0.0` 和 `::` 不会变成链接）。
@@ -82,6 +84,8 @@ UI Canvas 元素地址
 升级到编号画布之后，不要再用已经装上的旧副本操作同一个 runtime。旧版的 `dir_ports` 看不到编号目录，给新画布选端口时可能选到已经被占用的端口。
 
 ## English
+
+The list and every canvas are now served by the same list process on one port. A canvas is at `/c/<id>/`, and the phone preview is at `/c/<id>/m/`. `/c/<id>` redirects to the slash form. New canvas directories are `canvases/<id>/`. Existing `canvases/<port>-<id>/` directories are still read; when both exist, the name without a port prefix wins. An archived canvas returns 404 on `/c/<id>/`. Restore puts the directory back at `canvases/<id>/`. The list no longer shows a port or a running status, and it no longer offers Start or Stop. Every non-archived canvas can be opened and previewed. Lock no longer requires a running canvas, and an unlocked canvas can be archived directly. After upgrading from a multi-port version, stop any leftover `canvas.py serve` processes. `ensure-list` restarts a list whose healthz has no `routing: "path"`. `serve --project-dir` can still preview one project directory on its own port.
 
 The Tile view can add a comment by dragging a rectangle. The toolbar button reads “Add comment C/V”. Next to it, two icon buttons choose point-select or box-select; `C` toggles point-select and `V` toggles box-select. In box-select, hovering an element does not draw the point-select dashed outline, and entering or leaving a screen does not flash the phone outline. The comment stores the box and the elements it hit. The Flow view stays point-select only. Locate on a box comment centres that region and briefly draws the rectangle. Copy for AI and Copy this comment include the canvas URL on screen, and a box comment prints region coordinates as integers.
 

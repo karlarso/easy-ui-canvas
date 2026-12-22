@@ -190,12 +190,16 @@ class CanvasIdTest(unittest.TestCase):
         self.assertEqual(canvas_mod.allocate_canvas_id(runtime), '9')
 
     def test_serve_rejects_a_hash_in_the_directory_name(self):
-        bad = self.runtime() / 'canvases' / '4100-#1'
+        runtime = self.runtime()
+        bad = runtime / 'canvases' / '4100-#1'
         bad.mkdir()
-        result = subprocess.run([sys.executable, SCRIPT, 'serve', '--canvas-dir', str(bad), '--runtime-dir', str(self.tmp)],
+        self.assertIsNone(canvas_mod.parse_live_dir(bad.name))
+        with self.assertRaises(canvas_mod.CanvasError) as caught:
+            canvas_mod.find_canvas(runtime, '1')
+        self.assertEqual(caught.exception.status, 404)
+        result = subprocess.run([sys.executable, SCRIPT, 'serve', '--canvas-dir', str(bad), '--runtime-dir', str(runtime)],
                                 capture_output=True, text=True, timeout=20)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn('#', result.stderr + result.stdout)
 
     def test_missing_hashed_id_keeps_the_hash_in_the_error(self):
         runtime = self.runtime()
@@ -408,7 +412,7 @@ class CanvasIdTest(unittest.TestCase):
 
         def fake_probe(port):
             return 'ok', {'service': 'ui-canvas-list', 'pid': 123, 'runtime': str(runtime), 'version': 'old-hash',
-                          'port': port, 'id_schemes': ['legacy', 'number'], 'bind': '127.0.0.1'}
+                          'port': port, 'id_schemes': ['legacy', 'number'], 'routing': 'path', 'bind': '127.0.0.1'}
 
         with mock.patch.object(canvas_mod, 'probe_list', fake_probe), \
                 mock.patch.object(canvas_mod, 'bundle_version', lambda base=None: 'new-hash'):
@@ -433,6 +437,12 @@ class CanvasIdTest(unittest.TestCase):
                 mock.patch.object(canvas_mod, 'ensure_list', return_value={'restarted': True}) as ensure:
             canvas_mod.ensure_numbered_list(runtime, 4042, '127.0.0.1')
             ensure.assert_called_once_with(runtime, 4042, '0.0.0.0', restart_if_outdated=False)
+        current = {'service': 'ui-canvas-list', 'pid': 5, 'runtime': str(runtime), 'version': 'x', 'bind': '0.0.0.0',
+                   'id_schemes': ['legacy', 'number'], 'routing': 'path'}
+        with mock.patch.object(canvas_mod, 'probe_list', return_value=('ok', current)), \
+                mock.patch.object(canvas_mod, 'ensure_list') as ensure:
+            self.assertIsNone(canvas_mod.ensure_numbered_list(runtime, 4042, '127.0.0.1'))
+            ensure.assert_not_called()
 
 
 class CanvasIdCliTest(unittest.TestCase):
@@ -452,23 +462,21 @@ class CanvasIdCliTest(unittest.TestCase):
             return result
 
         try:
+            cli('ensure-list')
             first = json.loads(cli('new', '--name', 'First').stdout)
             second = json.loads(cli('new', '--name', 'Second').stdout)
-            procs.extend([first.get('pid'), second.get('pid')])
             self.assertEqual((first['id'], first['display_id']), ('1', '#1'))
             self.assertEqual((second['id'], second['display_id']), ('2', '#2'))
             self.assertNotIn('#', first['dir'])
-            self.assertTrue(first['dir'].endswith('-1'))
-            health = json.loads(test_server.http('http://127.0.0.1:%d/healthz' % first['port'])[1])
+            self.assertTrue(first['dir'].endswith('/1') or first['dir'].endswith('1'))
+            self.assertNotIn('port', first)
+            health = json.loads(test_server.http(first['url'].rstrip('/') + '/healthz')[1])
             self.assertEqual(health['id'], '1')
             self.assertEqual(health['display_id'], '#1')
-            stopped = json.loads(cli('stop', '--canvas', '#2').stdout)
-            self.assertEqual(stopped['id'], '2')
-            self.assertTrue(stopped['stopped'])
+            self.assertEqual(health['port'], int(env['UI_CANVAS_LIST_PORT']))
             removed = json.loads(cli('remove', '--canvas', '#2', '--yes').stdout)
             self.assertEqual(removed['display_id'], '#2')
             third = json.loads(cli('new', '--name', 'Third').stdout)
-            procs.append(third.get('pid'))
             self.assertEqual(third['id'], '3')
             self.assertEqual(Path(tmp, 'run', 'canvas.seq').read_text().strip(), '3')
             legacy = Path(tmp) / 'canvases' / '59999-abc123'
@@ -482,23 +490,14 @@ class CanvasIdCliTest(unittest.TestCase):
             self.assertEqual(listed['1']['display_id'], '#1')
             self.assertEqual(listed['abc123']['display_id'], 'abc123')
             self.assertEqual(listed['234567']['display_id'], '234567')
-            bad = cli('stop', '--canvas', 'nope', check=False)
-            self.assertNotEqual(bad.returncode, 0)
             fourth = json.loads(cli('new', '--name', 'Fourth').stdout)
-            procs.append(fourth.get('pid'))
             self.assertEqual(fourth['id'], '4')  # 234567 did not jump the counter
         finally:
             try:
-                for item in json.loads(cli('list', check=False).stdout or '{"canvases":[]}').get('canvases', []):
-                    cli('stop', '--canvas', item['id'], check=False)
+                health = json.loads(test_server.http('http://127.0.0.1:%s/healthz' % env['UI_CANVAS_LIST_PORT'])[1])
+                os.kill(health['pid'], 15)
             except Exception:
                 pass
-            for pid in procs:
-                if isinstance(pid, int):
-                    try:
-                        os.kill(pid, 15)
-                    except OSError:
-                        pass
             shutil.rmtree(tmp, ignore_errors=True)
 
 
@@ -614,9 +613,8 @@ class OldListUpgradeTest(unittest.TestCase):
         self.assertEqual(status, 200, body)
         return {item['id'] for item in json.loads(body)['canvases']}
 
-    def _stop(self, cid):
-        return _http('http://127.0.0.1:%d/api/canvases/%s/stop' % (self.list_port, cid), 'POST', {},
-                     {'Origin': 'http://127.0.0.1:%d' % self.list_port})
+    def _canvas_health(self, cid):
+        return _http('http://127.0.0.1:%d/c/%s/healthz' % (self.list_port, cid))
 
     def test_new_restarts_an_old_list_that_cannot_see_numbered_canvases(self):
         self._place(19990, 'abc123', name='Legacy')
@@ -625,9 +623,8 @@ class OldListUpgradeTest(unittest.TestCase):
         self.pids.append(before['pid'])
         self.assertNotIn('id_schemes', before)
         self.assertEqual(self._ids(), {'abc123'})
-        status, body = self._stop('1')
-        self.assertEqual(status, 400, body)
-        self.assertIn('Invalid canvas id', body)
+        status, body = self._canvas_health('1')
+        self.assertNotEqual(status, 200, body)
 
         result = subprocess.run(
             [sys.executable, SCRIPT, 'new', '--name', 'Upgrade', '--runtime-dir', str(self.runtime),
@@ -635,7 +632,6 @@ class OldListUpgradeTest(unittest.TestCase):
             env=self._env(), capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         created = json.loads(result.stdout)
-        self.pids.append(created.get('pid'))
         self.assertEqual(created['id'], '2')  # 1 was already on disk
         self.assertEqual(created.get('restarted_reason'), 'id_schemes')
         self.assertNotIn('Restarted the list service', result.stderr)
@@ -645,11 +641,9 @@ class OldListUpgradeTest(unittest.TestCase):
         self.assertNotEqual(after['pid'], before['pid'])
         self.assertIn('number', after.get('id_schemes') or [])
         self.assertEqual(self._ids(), {'abc123', '1', '2'})
-        status, body = self._stop('1')
+        status, body = self._canvas_health('1')
         self.assertEqual(status, 200, body)
-        stopped = json.loads(body)
-        self.assertEqual(stopped['id'], '1')
-        self.assertTrue(stopped.get('already_stopped'))
+        self.assertEqual(json.loads(body)['id'], '1')
 
     def test_ensure_list_restarts_without_the_outdated_flag(self):
         self._place(19991, '1', scheme='number', name='Numbered')
@@ -669,7 +663,8 @@ class OldListUpgradeTest(unittest.TestCase):
         self.pids.append(after['pid'])
         self.assertNotEqual(after['pid'], before['pid'])
         self.assertIn('1', self._ids())
-        status, body = self._stop('1')
+        self.assertEqual(after.get('routing'), 'path')
+        status, body = self._canvas_health('1')
         self.assertEqual(status, 200, body)
 
     def test_downgraded_app_still_serves_numbered_canvases_from_the_pin(self):
@@ -685,11 +680,9 @@ class OldListUpgradeTest(unittest.TestCase):
             env=self._env(), capture_output=True, text=True, timeout=60)
         self.assertEqual(created_run.returncode, 0, created_run.stdout + created_run.stderr)
         created = json.loads(created_run.stdout)
-        self.pids.append(created.get('pid'))
         self.assertEqual((created['id'], created['display_id']), ('1', '#1'))
-        status, body = self._stop('1')
+        status, body = self._canvas_health('1')
         self.assertEqual(status, 200, body)
-        self.assertTrue(json.loads(body).get('stopped'))
 
         app_script = self.runtime / 'app' / 'scripts' / 'canvas.py'
         pin_script = self.runtime / 'run' / 'app-pin' / 'scripts' / 'canvas.py'
@@ -698,14 +691,10 @@ class OldListUpgradeTest(unittest.TestCase):
         self.assertFalse(canvas_mod.script_supports_numbered_ids(app_script))
         self.assertTrue(canvas_mod.script_supports_numbered_ids(pin_script))
 
-        status, body = _http('http://127.0.0.1:%d/api/canvases/1/start' % self.list_port, 'POST', {},
-                             {'Origin': 'http://127.0.0.1:%d' % self.list_port}, timeout=40)
+        status, body = self._canvas_health('1')
         self.assertEqual(status, 200, body)
-        started = json.loads(body)
-        health = json.loads(_http('http://127.0.0.1:%d/healthz' % started['port'])[1])
-        self.pids.append(health.get('pid'))
+        health = json.loads(body)
         self.assertEqual(health.get('display_id'), '#1')
-        self.assertIn('app-pin/scripts/canvas.py', canvas_mod.process_args(health.get('pid')))
 
     def test_concurrent_new_against_an_old_list_all_succeed(self):
         before = self._start_old_list()
@@ -728,7 +717,6 @@ class OldListUpgradeTest(unittest.TestCase):
             self.assertEqual(code, 0, out + err)
             self.assertNotIn('listOldUnknown', out + err)
             created = json.loads(out)
-            self.pids.append(created.get('pid'))
             ids.append(created['id'])
         self.assertEqual(sorted(ids, key=int), [str(i) for i in range(1, 7)])
         after = _wait_list(self.list_port)

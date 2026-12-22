@@ -10,6 +10,8 @@ run python3 tests/test_agent_guide.py
 run python3 tests/test_canvas_id.py
 run python3 tests/test_archive.py
 run python3 tests/test_server.py
+run python3 tests/test_path_routing.py
+run python3 tests/test_lock.py
 run python3 tests/test_rename.py
 run python3 tests/test_snapshots_api.py
 run python3 tests/test_board_comments.py

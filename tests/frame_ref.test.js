@@ -59,6 +59,11 @@ t('never contains a file path or a server endpoint',()=>{
  const text=frameRefText({origin:'http://192.168.69.214:4846',canvasId:'xdbtqx',rev:'r61',frame:{...frame,path:'frames/goal-select.html'}},zh);
  assert(!/frames\/|\.html|\/api\/|\/Users\/|ui-canvas-runtime/.test(text),text);
 });
+t('a canvas path prefix is kept on the canvas line and the link',()=>{
+ const text=frameRefText({origin:'http://h:1',canvasId:'12',rev:'',frame:{id:'home',title:'Home'},path:'/c/12/'},en);
+ assert.strictEqual(text.split('\n')[1],'Canvas: http://h:1/c/12/ (canvas id: #12)');
+ assert.strictEqual(text.split('\n')[3],'Link: http://h:1/c/12/#view=flow&frame=home');
+});
 t('latest snapshot: first usable entry of the newest-first list, else empty',()=>{
  assert.strictEqual(latestSnapshotRev([{rev:'r62',valid:true},{rev:'r61',valid:true}]),'r62');
  assert.strictEqual(latestSnapshotRev([{rev:'r9',valid:false},{rev:'r8',valid:true}]),'r8');

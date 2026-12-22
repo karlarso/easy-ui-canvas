@@ -38,22 +38,22 @@ t('kept ids exist and do not overlap the dropped ids', () => {
 // Arguments of fetch( that are allowed to exist. A new call must be added here on purpose.
 const FETCHES = [
   "fetch(flowFrameUrl(rev,meta.get(id).path),{cache:'no-store'})",
-  "fetch('/api/project')",
-  "fetch('/api/snapshots',{cache:'no-store'})",
-  "fetch(exportRequestPath(row))",
-  "fetch('/healthz',{cache:'no-store'})",
-  "fetch('/api/comments/'+encodeURIComponent(c.id),{method:deleting?'DELETE':'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({project_id:project.id,revision,...changes})})",
-  "fetch('/api/comments/batch',{method:deleting?'DELETE':'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({project_id:project.id,revision,ids,status:$('bulk-status').value})})",
-  "fetch('/api/comments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})",
-  "fetch('/api/comments?revision='+encodeURIComponent(rev))",
-  "fetch('/api/comments?revision='+encodeURIComponent(revision))",
-  "fetch(rev?'/api/snapshots/'+encodeURIComponent(rev)+'/design':'/api/design',{cache:'no-store'})",
-  "fetch('/api/rename',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})})",
-  "fetch('/api/project',{cache:'no-store'})",
+  "fetch(canvasApi('/api/project'))",
+  "fetch(canvasApi('/api/snapshots'),{cache:'no-store'})",
+  "fetch(canvasApi(exportRequestPath(row)))",
+  "fetch(canvasApi('/healthz'),{cache:'no-store'})",
+  "fetch(canvasApi('/api/comments/'+encodeURIComponent(c.id)),{method:deleting?'DELETE':'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({project_id:project.id,revision,...changes})})",
+  "fetch(canvasApi('/api/comments/batch'),{method:deleting?'DELETE':'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({project_id:project.id,revision,ids,status:$('bulk-status').value})})",
+  "fetch(canvasApi('/api/comments'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})",
+  "fetch(canvasApi('/api/comments?revision='+encodeURIComponent(rev)))",
+  "fetch(canvasApi('/api/comments?revision='+encodeURIComponent(revision)))",
+  "fetch(canvasApi(rev?'/api/snapshots/'+encodeURIComponent(rev)+'/design':'/api/design'),{cache:'no-store'})",
+  "fetch(canvasApi('/api/rename'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})})",
+  "fetch(canvasApi('/api/project'),{cache:'no-store'})",
   "fetch(base+'/project',{cache:'no-store'})",
   "fetch(base+'/comments',{cache:'no-store'})",
-  "fetch('/api/preview-hosts',{cache:'no-store'})",
-  "fetch(url||('/project/'+path),{cache:'no-store'})"
+  "fetch(canvasApi('/api/preview-hosts'),{cache:'no-store'})",
+  "fetch(url||canvasApi('/project/'+path),{cache:'no-store'})"
 ];
 
 t('every fetch() is already classified', () => {

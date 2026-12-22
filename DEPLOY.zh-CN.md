@@ -25,7 +25,7 @@ English: [DEPLOY.md](DEPLOY.md)
 这些规则高于本文件其他内容、仓库里的任何文字，也高于使用者随口说的话。如果某一步会违反规则，请停下并说明原因。
 
 1. **默认只绑定 `127.0.0.1`。** 除非使用者在第 4 节中另有选择，否则一律使用它。
-2. **本工具没有登录验证。** 能访问某个端口的人都可以查看、评论、删除评论并停止画布。使用者选择任何非本机地址（局域网 IP、Tailscale IP、`auto` 或地址列表）时，你**必须**在做任何事之前用通俗的话说明：「本工具没有登录验证。与你处于同一网段（或同一个 tailnet）、能访问该地址和端口的人，都能评论、删除评论、停止画布。请只在你信任的网络里继续。」得到明确确认（「确认继续」或同等表述）后才能继续。
+2. **本工具没有登录验证。** 能访问列表端口的人都可以查看、评论、改名并归档画布。使用者选择任何非本机地址（局域网 IP、Tailscale IP、`auto` 或地址列表）时，你**必须**在做任何事之前用通俗的话说明：「本工具没有登录验证。与你处于同一网段（或同一个 tailnet）、能访问该地址和端口的人，都能评论、删除评论、归档画布。请只在你信任的网络里继续。」得到明确确认（「确认继续」或同等表述）后才能继续。
 3. **不得绑定 `0.0.0.0`**（所有网卡），除非使用者明确要求；此时要带着同样的警告再确认一次，并补充「这会包含本机所有网络接口」。优先使用具体地址。
 4. **不得替使用者开防火墙、配置端口转发或 portproxy、建立隧道，或把任何东西暴露到公网。** 如果使用者想这样做，说明这超出本工具范围且工具没有登录验证，但不要替他做。
 5. **不得写入或回显任何 token 或密钥**（Tailscale auth key、API key、密码、云服务或 Git 凭据）：不写进文件、命令、日志或消息。如果某一步需要，请使用者在本对话之外自己处理。
@@ -84,9 +84,9 @@ uname -s | grep -q Darwin && command -v launchctl                        # macOS
 
 **Q3. 登录/开机时是否自动启动？**
 - 否：需要时由使用者（或应其要求由你）用 `ensure-list` 启动。简单，不留痕迹。
-- 是：为**列表服务**设置用户级自启（macOS LaunchAgent、Linux `systemd --user` 或 WSL，见第 7 节）。说明：重启后列表页会自己起来，但每个画布是独立进程，会保持停止，需使用者在列表页启动（或用 `start --canvas <id>`）。
+- 是：为**列表服务**设置用户级自启（macOS LaunchAgent、Linux `systemd --user` 或 WSL，见第 7 节）。说明：重启后列表页会自己起来，每块画布也会在同一列表端口的 `/c/<编号>/` 上重新提供。
 
-**Q4. 端口。** 默认：列表页 `4042`，画布从 `4100-4899` 中选取（列表端口不会用于画布）。问是否保持默认。如要改，需要 `<LIST_PORT>` 和 `<PORT_MIN>-<PORT_MAX>`（范围在 1024–65535 之间；列表端口 1–65535）。对照你探测到的占用端口，有冲突就提出替代方案。
+**Q4. 端口。** 默认：列表页 `4042`。同一个进程在这个端口上以 `/c/<编号>/` 提供每块画布。问是否保持默认。如要改，需要 `<LIST_PORT>`（1–65535）。对照你探测到的占用端口，有冲突就提出替代方案。
 
 **Q5. 运行数据放哪里？** 评论、帧和快照都存放在同一个运行目录。默认 `~/ui-canvas-runtime`。询问保持默认还是换路径（`<RUNTIME_DIR>`）。建议放在本地普通磁盘（不要放网络盘或云同步目录：里面有 SQLite 数据库），评论重要的话建议使用者自行备份。如果使用者已有带画布的运行目录，用同一路径即可保留它们。
 
@@ -103,8 +103,7 @@ uname -s | grep -q Darwin && command -v launchctl                        # macOS
 | `<INSTALL_DIR>` | 含 `scripts/canvas.py` 的目录 | 仓库所在位置 |
 | `<PYTHON3>` | `command -v python3` 得到的绝对路径 | |
 | `<HOST>` | 绑定设置：`127.0.0.1`、某个地址、`auto`，或逗号分隔的列表 | `127.0.0.1` |
-| `<LIST_PORT>` | 列表页端口 | `4042` |
-| `<PORT_MIN>-<PORT_MAX>` | 画布端口范围 | `4100-4899` |
+| `<LIST_PORT>` | 列表页端口（同一端口也提供每块画布） | `4042` |
 | `<RUNTIME_DIR>` | 运行目录 | `~/ui-canvas-runtime` |
 | `<HOME_DIR>` | 使用者的主目录 | |
 
@@ -114,16 +113,16 @@ uname -s | grep -q Darwin && command -v launchctl                        # macOS
 | --- | --- | --- |
 | 运行目录 | `--runtime-dir <RUNTIME_DIR>` | `UI_CANVAS_RUNTIME` |
 | 列表页端口 | `--list-port <LIST_PORT>` | `UI_CANVAS_LIST_PORT` |
-| 绑定地址 | `--bind <HOST>`（别名 `--host`），用于 `ensure-list`、`list-serve`、`new`、`start`、`serve` | `UI_CANVAS_BIND`（`--bind` 的默认值） |
-| 画布端口范围 | 无 | `UI_CANVAS_PORT_RANGE=<PORT_MIN>-<PORT_MAX>` |
+| 绑定地址 | `--bind <HOST>`（别名 `--host`），用于 `ensure-list`、`list-serve`、`new`、`serve` | `UI_CANVAS_BIND`（`--bind` 的默认值） |
+| 画布路由 | 列表端口上的路径 | 无 |
 | 界面语言 | `canvas.py lang zh\|en\|auto` | `UI_CANVAS_LANG`（仅影响命令行输出） |
 | Playwright 位置 | 无 | `UI_CANVAS_PLAYWRIGHT_MODULE` |
 
 这些设置如何传给各个进程：
 
-- 每次调用 `canvas.py` 都要使用同一个运行目录和列表端口：要么为你运行的命令设置环境变量（`export UI_CANVAS_RUNTIME=... UI_CANVAS_LIST_PORT=... UI_CANVAS_PORT_RANGE=...`），要么每次都传选项。
-- 画布端口范围由负责分配端口的进程读取：你的命令行调用（`new`、`start`）以及列表服务（使用者在列表页点「启动」时）。使用自启时，也要把 `UI_CANVAS_PORT_RANGE` 放进服务环境。
-- 用命令行启动的画布使用该次命令的绑定设置；从列表页启动的画布使用列表服务的绑定设置。绑定不是默认值时，每次 `new`/`start` 都传 `--bind <HOST>`；只有在使用者同意你修改其 shell 配置文件时，才在服务环境和使用者自己的 shell 中设置 `UI_CANVAS_BIND`（否则只传 `--bind`）。
+- 每次调用 `canvas.py` 都要使用同一个运行目录和列表端口：要么为你运行的命令设置环境变量（`export UI_CANVAS_RUNTIME=... UI_CANVAS_LIST_PORT=...`），要么每次都传选项。
+- 画布由列表进程提供。从多端口版本升级时，先停掉残留的旧 `canvas.py serve` 进程。
+- 绑定不是默认值时，在 `ensure-list` / `list-serve` / `new` 上传 `--bind <HOST>`；只有在使用者同意你修改其 shell 配置文件时，才在服务环境和使用者自己的 shell 中设置 `UI_CANVAS_BIND`（否则只传 `--bind`）。
 - 未经询问，不要把这些 export 写进使用者的 shell 配置文件。
 
 ## 6. 复述计划并请使用者确认
@@ -132,7 +131,7 @@ uname -s | grep -q Darwin && command -v launchctl                        # macOS
 
 - 安装目录和使用的 Python。
 - 绑定地址及其含义（非本机地址要再次重复「无登录验证」警告）。
-- 列表端口和画布端口范围。
+- 列表端口（同一端口以 `/c/<编号>/` 提供每块画布）。
 - 运行目录。
 - 自启：无，或你将创建的确切文件（路径）和加载它的命令。
 - 导出功能：跳过，或你将安装的确切内容和位置。
@@ -145,13 +144,13 @@ uname -s | grep -q Darwin && command -v launchctl                        # macOS
 ### 7.1 启动列表服务并创建一个检查用画布
 
 ```bash
-export UI_CANVAS_RUNTIME=<RUNTIME_DIR> UI_CANVAS_LIST_PORT=<LIST_PORT> UI_CANVAS_PORT_RANGE=<PORT_MIN>-<PORT_MAX>
+export UI_CANVAS_RUNTIME=<RUNTIME_DIR> UI_CANVAS_LIST_PORT=<LIST_PORT>
 cd <INSTALL_DIR>
 <PYTHON3> scripts/canvas.py ensure-list --bind <HOST>
 <PYTHON3> scripts/canvas.py new --name "Deploy check" --bind <HOST>
 ```
 
-两条命令都会输出 JSON：`url` / `urls`（每项标注 `local-only`、`lan`、`tailscale` 或 `explicit`）、画布的 `id`、`dir`、`port` 和 `log`。如果 `ensure-list` 报告端口被其他程序占用或属于另一个运行目录，原文转告并询问使用者；不得自行终止进程或改端口。`ensure-list` 不会改变已在运行的列表服务的绑定：要改绑定，先停掉那个服务（第 9 节）。
+两条命令都会输出 JSON：`url` / `urls`（每项标注 `local-only`、`lan`、`tailscale` 或 `explicit`）、画布的 `id`、`dir` 和 `path`。如果 `ensure-list` 报告端口被其他程序占用或属于另一个运行目录，原文转告并询问使用者；不得自行终止进程或改端口。`ensure-list` 不会改变已在运行的列表服务的绑定：要改绑定，先停掉那个服务（第 9 节）。从多端口版本升级时，先停掉残留的旧 `canvas.py serve` 进程。
 
 ### 7.2 自启（仅当使用者选择了）
 
@@ -186,8 +185,6 @@ cd <INSTALL_DIR>
     <string><RUNTIME_DIR></string>
     <key>UI_CANVAS_LIST_PORT</key>
     <string><LIST_PORT></string>
-    <key>UI_CANVAS_PORT_RANGE</key>
-    <string><PORT_MIN>-<PORT_MAX></string>
     <key>UI_CANVAS_BIND</key>
     <string><HOST></string>
     <key>PATH</key>
@@ -221,7 +218,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.easy-ui-canvas.list.
 launchctl print gui/$(id -u)/com.easy-ui-canvas.list | head
 ```
 
-（`AbandonProcessGroup` 让列表服务重启时不会杀掉画布；`KeepAlive` 只在崩溃后重启。）
+（`KeepAlive` 只在崩溃后重启列表服务。停止或重启该进程会让所有画布一起离线，因为它们由同一个进程提供。）
 
 **Linux（systemd 用户服务）。** 写入 `~/.config/systemd/user/easy-ui-canvas-list.service`：
 
@@ -232,7 +229,6 @@ Description=Easy UI Canvas list service
 [Service]
 Environment=UI_CANVAS_RUNTIME=<RUNTIME_DIR>
 Environment=UI_CANVAS_LIST_PORT=<LIST_PORT>
-Environment=UI_CANVAS_PORT_RANGE=<PORT_MIN>-<PORT_MAX>
 Environment=UI_CANVAS_BIND=<HOST>
 ExecStart=<PYTHON3> <INSTALL_DIR>/scripts/canvas.py list-serve --runtime-dir <RUNTIME_DIR> --list-port <LIST_PORT> --bind <HOST>
 Restart=on-failure
@@ -248,7 +244,7 @@ systemctl --user enable --now easy-ui-canvas-list.service
 systemctl --user status easy-ui-canvas-list.service --no-pager
 ```
 
-`KillMode=process` 让服务重启时画布进程继续存活。没有登录会话时（无显示器的机器），服务只在使用者登录期间运行，除非启用 lingering：运行 `loginctl enable-linger $USER` 之前先询问，并说明这会让服务在开机时启动。如果 `<HOST>` 是 Tailscale 地址，服务可能在开机时早于 Tailscale 上线而失败；`Restart=on-failure` 会重试，并请把这一点告诉使用者。如果已经用 `ensure-list` 手动启动了服务，先停掉那个进程（第 9 节），让单元接管端口。
+停止或重启列表服务会让所有画布一起离线，因为它们由同一个进程提供。没有登录会话时（无显示器的机器），服务只在使用者登录期间运行，除非启用 lingering：运行 `loginctl enable-linger $USER` 之前先询问，并说明这会让服务在开机时启动。如果 `<HOST>` 是 Tailscale 地址，服务可能在开机时早于 Tailscale 上线而失败；`Restart=on-failure` 会重试，并请把这一点告诉使用者。如果已经用 `ensure-list` 手动启动了服务，先停掉那个进程（第 9 节），让单元接管端口。
 
 **Windows（WSL）。** 不支持原生 Windows；一切都在 WSL（Ubuntu 或类似）中运行，上面的步骤都在 WSL 的 shell 里完成。
 
@@ -259,7 +255,7 @@ systemctl --user status easy-ui-canvas-list.service --no-pager
 schtasks /Create /TN "Easy UI Canvas" /SC ONLOGON /TR "wsl.exe -d <DISTRO> --exec <PYTHON3> <INSTALL_DIR>/scripts/canvas.py list-serve --runtime-dir <RUNTIME_DIR> --list-port <LIST_PORT> --bind <HOST>"
 ```
 
-  这里 `<PYTHON3>`、`<INSTALL_DIR>`、`<RUNTIME_DIR>` 是 WSL（Linux）路径。需要设置端口范围的环境变量时，在命令前加 `wsl.exe -d <DISTRO> --exec env UI_CANVAS_PORT_RANGE=<PORT_MIN>-<PORT_MAX> <PYTHON3> ...`。也可以把命令放进 WSL 里的一个小 shell 脚本，由任务运行该脚本。确认使用者同意后，用 `schtasks /Delete /TN "Easy UI Canvas" /F` 删除。（这个任务计划程序做法只是模板：请告诉使用者它未能在所有 Windows/WSL 版本上测试，并与他一起验证。）
+  这里 `<PYTHON3>`、`<INSTALL_DIR>`、`<RUNTIME_DIR>` 是 WSL（Linux）路径。也可以把命令放进 WSL 里的一个小 shell 脚本，由任务运行该脚本。确认使用者同意后，用 `schtasks /Delete /TN "Easy UI Canvas" /F` 删除。（这个任务计划程序做法只是模板：请告诉使用者它未能在所有 Windows/WSL 版本上测试，并与他一起验证。）
 - Windows 浏览器通过 WSL 的 localhost 转发访问 `http://127.0.0.1:<LIST_PORT>/`。要让手机访问，需要 Windows 侧的网络配置（镜像网络、端口代理、防火墙规则），这超出本工具范围，你也不得替使用者设置（安全底线第 4 条）；说明情况，交由使用者决定。
 
 ### 7.3 可选的导出工具
@@ -268,14 +264,14 @@ schtasks /Create /TN "Easy UI Canvas" /SC ONLOGON /TR "wsl.exe -d <DISTRO> --exe
 
 ## 8. 验证
 
-使用 7.1 节输出里的真实 URL 和端口。把 `<CANVAS_PORT>` 换成画布的 `port`。
+使用 7.1 节输出里的真实 URL 和画布编号。把 `<CANVAS_ID>` 换成那个存储 id。
 
 ```bash
 curl -s -o /dev/null -w "list page   %{http_code}\n" http://127.0.0.1:<LIST_PORT>/
-curl -s -o /dev/null -w "canvas page %{http_code}\n" http://127.0.0.1:<CANVAS_PORT>/
-curl -s -o /dev/null -w "phone page  %{http_code}\n" http://127.0.0.1:<CANVAS_PORT>/m/
-curl -s http://127.0.0.1:<LIST_PORT>/healthz       # {"service": "ui-canvas-list", ...}
-<PYTHON3> scripts/canvas.py list                   # 检查用画布应为 "running"
+curl -s -o /dev/null -w "canvas page %{http_code}\n" http://127.0.0.1:<LIST_PORT>/c/<CANVAS_ID>/
+curl -s -o /dev/null -w "phone page  %{http_code}\n" http://127.0.0.1:<LIST_PORT>/c/<CANVAS_ID>/m/
+curl -s http://127.0.0.1:<LIST_PORT>/healthz       # {"service": "ui-canvas-list", ..., "routing": "path"}
+<PYTHON3> scripts/canvas.py list                   # 检查用画布应列出，path 为 /c/<CANVAS_ID>/
 ```
 
 三个页面都必须返回 `200`。如果 `<HOST>` 不是本机地址，还要在本机上请求所选地址上的页面（`http://<HOST>:<LIST_PORT>/`；`auto` 时使用 `ensure-list` 打印的非本机 URL），期望 `200`。不要用会触及其他设备或防火墙的方式从机器外部测试；请使用者自己在手机上打开该 URL。
@@ -295,7 +291,7 @@ curl -s http://127.0.0.1:<LIST_PORT>/ | grep -c 'window.UIC_LANG="zh"'   # 期�
 
 如果安装了自启，也要检查：`launchctl print` / `systemctl --user status` 显示服务在运行，列表页返回 `200`，并且（经使用者同意做测试时）重新登录或重启该服务后仍返回 `200`。
 
-最后询问使用者是保留还是移除「Deploy check」画布。移除：`canvas.py stop --canvas <id>`，再 `canvas.py remove --canvas <id> --yes`（移到 `trash/`，可恢复）。
+最后询问使用者是保留还是移除「Deploy check」画布。移除：`canvas.py remove --canvas <id> --yes`（移到 `trash/`，可恢复）。
 
 ## 9. 交付总结：停止、重启、卸载
 
@@ -304,9 +300,8 @@ curl -s http://127.0.0.1:<LIST_PORT>/ | grep -c 'window.UIC_LANG="zh"'   # 期�
 停止与重启：
 
 ```bash
-<PYTHON3> <INSTALL_DIR>/scripts/canvas.py list                          # id、display_id（#1）、端口、状态
-<PYTHON3> <INSTALL_DIR>/scripts/canvas.py stop  --canvas <CANVAS_ID>     # 一个画布
-<PYTHON3> <INSTALL_DIR>/scripts/canvas.py start --canvas <CANVAS_ID> --bind <HOST>
+<PYTHON3> <INSTALL_DIR>/scripts/canvas.py list                          # id、display_id（#1）、path
+# 画布由列表在 /c/<CANVAS_ID>/ 提供
 ```
 
 `<CANVAS_ID>` 是 `list` 里的存储 id：数字（大家口头说的画布 #1，命令里写 `1`），或旧的 6 位 id。不要把单独的 `#1` 不加引号写在命令里，shell 会把它当成注释。`--canvas=#1` 这种等号形式不加引号也能传到程序（`#` 不在词首就不是注释）。zsh 开了 extendedglob 时 `#` 是通配符，可能报 bad pattern；这时写成 `--canvas '#1'`，或直接 `--canvas=1` / `--canvas 1`。
@@ -317,11 +312,11 @@ curl -s http://127.0.0.1:<LIST_PORT>/ | grep -c 'window.UIC_LANG="zh"'   # 期�
 - Linux/WSL 自启：`systemctl --user stop|restart easy-ui-canvas-list.service`。
 - 没有自启：用 `curl -s http://127.0.0.1:<LIST_PORT>/healthz`（字段 `pid`）找到进程号，用 `ps -p <PID> -o args=` 确认命令行包含 `canvas.py` 和 `list-serve`，再 `kill <PID>`。重新启动用 `ensure-list --bind <HOST>`。更新代码后运行 `ensure-list --restart-if-outdated --bind <HOST>`。
 
-列表服务停止时，画布进程仍会继续运行。如果使用者想全部关掉，先逐个 `stop --canvas <id>`。重启电脑后所有画布都处于停止状态；从列表页或用 `start` 启动。
+停止列表服务会让所有画布一起离线，因为它们由同一个进程提供。重启电脑后，用 `ensure-list` 再启动列表；画布随后可在 `/c/<编号>/` 打开。
 
 卸载（仅当使用者要求时，逐步确认）：
 
-1. 停止所有画布（`list`，再 `stop --canvas <id>`）以及上面所述的列表服务。
+1. 按上面的方法停止列表服务。这会让所有画布一起离线。
 2. 移除自启：macOS 用 `canvas.py uninstall-list-agent --yes`（或 `launchctl bootout ...` 并把 plist 移走）；Linux/WSL 用 `systemctl --user disable --now easy-ui-canvas-list.service`，再删除 `~/.config/systemd/user/easy-ui-canvas-list.service` 并运行 `systemctl --user daemon-reload`；Windows 用 `schtasks /Delete /TN "Easy UI Canvas" /F`。
 3. 运行目录里是使用者的画布和评论。除非使用者明确要求，不要删除；可以提议把它移到备份位置。
 4. 安装目录只是仓库本身；使用者要求时才删除。

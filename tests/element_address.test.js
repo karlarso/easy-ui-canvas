@@ -60,6 +60,7 @@ t('a newline in the label stays on that line; the target is copied exactly; no f
  assert.strictEqual(text.split('\n')[4],'Element: line one line two');
  assert(!/frames\/|\.html|\/api\//.test(text),text);
  assert.strictEqual(elementAddressText({...screen,target:' home--b '},en).split('\n')[5],'Element ID:  home--b ');
+ assert.strictEqual(elementAddressText({...screen,path:'/c/12/'},en).split('\n')[1],'Canvas: http://192.168.1.20:4846/c/12/ (canvas id: #12)');
 });
 t('the add-comment box wires the button to this text and the revision on screen',()=>{
  const editor=html.slice(html.indexOf('<dialog id="editor">'), html.indexOf('</dialog>', html.indexOf('<dialog id="editor">')));

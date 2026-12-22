@@ -510,7 +510,7 @@ class BoardCommentsTest(unittest.TestCase):
 
     def test_open_tab_requests_the_revision_it_loaded(self):
         source = (SKILL / 'assets' / 'canvas.js').read_text(encoding='utf-8')
-        self.assertIn("fetch('/api/comments?revision='+encodeURIComponent(revision))", source)
+        self.assertIn("fetch(canvasApi('/api/comments?revision='+encodeURIComponent(revision)))", source)
 
     def region_body(self, **extra):
         BoardCommentsTest.n += 1

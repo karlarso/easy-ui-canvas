@@ -85,8 +85,9 @@ class RenameTest(unittest.TestCase):
         self.assertEqual(result['name'], 'New name')
         self.assertEqual(result['id'], '1')
         self.assertEqual(result['display_id'], '#1')
-        self.assertEqual(result['port'], 4100)
+        self.assertNotIn('port', result)
         self.assertEqual(result['dir'], '4100-1')
+        self.assertEqual(result['path'], '/c/1/')
         self.assertEqual(result['project_id'], 'project-1')
         self.assertEqual(result['revision'], 'r7')
         self.assertEqual(self.names(entry), ('New name', 'New name'))
@@ -186,8 +187,9 @@ class RenameTest(unittest.TestCase):
     def test_legacy_id_and_directory_stay(self):
         entry = self.make_canvas(cid='abc123', port=4200, scheme=None, name='Legacy')
         result = canvas_mod.rename_canvas(self.tmp, 'abc123', 'Legacy renamed')
-        self.assertEqual((result['id'], result['display_id'], result['port'], result['dir']),
-                         ('abc123', 'abc123', 4200, '4200-abc123'))
+        self.assertEqual((result['id'], result['display_id'], result['dir']),
+                         ('abc123', 'abc123', '4200-abc123'))
+        self.assertNotIn('port', result)
         self.assertEqual(self.names(entry), ('Legacy renamed', 'Legacy renamed'))
         self.assertEqual(entry.name, '4200-abc123')
 
@@ -201,7 +203,7 @@ class RenameTest(unittest.TestCase):
         body = json.loads(ok.stdout)
         self.assertEqual(body['name'], 'From cli')
         self.assertEqual(body['dir'], '4100-1')
-        self.assertEqual(body['port'], 4100)
+        self.assertNotIn('port', body)
         self.assertEqual(body['id'], '1')
         self.assertEqual(body['revision'], 'r7')
         self.assertEqual(self.names(entry), ('From cli', 'From cli'))
@@ -214,7 +216,8 @@ class RenameTest(unittest.TestCase):
         row = listed['canvases'][0]
         self.assertEqual(row['name'], 'From cli')
         self.assertEqual(row['dir'], '4100-1')
-        self.assertEqual(row['port'], 4100)
+        self.assertEqual(row['path'], '/c/1/')
+        self.assertNotIn('port', row)
         self.assertEqual(row['id'], '1')
 
 
