@@ -132,7 +132,7 @@ class ServerTest(unittest.TestCase):
     def test_host_header_guard(self):
         for url in (self.list_url, self.canvas_url):
             self.assertEqual(http(url + '/healthz', headers={'Host': 'evil.example'})[0], 403)
-            self.assertEqual(http(url + '/healthz', headers={'Host': 'localhost:%s' % url.rsplit(':', 1)[1]})[0], 200)
+            self.assertEqual(http(url + '/healthz', headers={'Host': 'localhost:%s' % self.list_port})[0], 200)
             self.assertEqual(http(url + '/healthz')[0], 200)
 
     def test_cross_origin_write_rejected(self):

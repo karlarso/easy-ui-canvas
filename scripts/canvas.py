@@ -2987,6 +2987,9 @@ class CanvasHTTPServer(ThreadingHTTPServer):
     The stdlib server is AF_INET, so `::` and other IPv6 binds would fail before
     any request. IPv4 addresses, including 0.0.0.0, stay on AF_INET.
     """
+    # A canvas page opens CSS, JS, project, comments, design and several frames together.
+    # The stdlib default backlog of 5 resets the extra connections.
+    request_queue_size = 128
     def __init__(self, server_address, RequestHandlerClass, bind_and_activate=True):
         host = server_address[0] if server_address else ''
         if isinstance(host, str) and ':' in host:

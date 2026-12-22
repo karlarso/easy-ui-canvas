@@ -13,6 +13,7 @@ import shutil
 import sys
 import unittest
 from pathlib import Path
+from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_server  # noqa: E402
@@ -551,7 +552,7 @@ class FrameRef(test_server.ServerTest):
     def test_history_copy_picks_a_bound_address(self):
         self.cli('lang', 'en')
         page = self.open()
-        port = int(self.url.rsplit(':', 1)[-1])
+        port = urlparse(self.url).port
         mode = {'name': 'many'}
 
         def fulfill(route):
@@ -580,8 +581,8 @@ class FrameRef(test_server.ServerTest):
             self.assertIn('version r1', page.inner_text('#hist-link-sub'))
             urls = page.locator('#hist-link-list button').evaluate_all('els => els.map(el => el.dataset.url)')
             origin = self.url + '/?rev=r1'
-            lan = 'http://192.168.1.20:%d/?rev=r1' % port
-            tail = 'http://100.64.8.8:%d/?rev=r1' % port
+            lan = 'http://192.168.1.20:%d/c/%s/?rev=r1' % (port, self.cid)
+            tail = 'http://100.64.8.8:%d/c/%s/?rev=r1' % (port, self.cid)
             self.assertEqual(urls[0], origin)
             self.assertEqual(urls.count(origin), 1)
             self.assertIn(lan, urls)
@@ -637,7 +638,7 @@ class FrameRef(test_server.ServerTest):
             page.wait_for_selector('#history-menu .hm-row .hm-copy')
             page.locator('#history-menu .hm-row', has_text='r1').locator('.hm-copy').click()
             page.wait_for_selector('#hist-link-dialog[open] #hist-link-list[data-ready="1"] button')
-            flow_tail = 'http://100.64.8.8:%d/?rev=r1#view=flow&frame=f02&rev=r1' % port
+            flow_tail = 'http://100.64.8.8:%d/c/%s/?rev=r1#view=flow&frame=f02&rev=r1' % (port, self.cid)
             page.locator('#hist-link-list button[data-url="%s"]' % flow_tail).click()
             self.assertEqual(self.copied(page, 2), flow_tail)
             page.keyboard.press('Escape')

@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Single-port path routing: /c/<id>/, legacy directories, restore, lock/archive, fillFrame rewrite.
 Run: python3 tests/test_path_routing.py"""
+import concurrent.futures
 import http.client
 import json
 import os
@@ -92,6 +93,19 @@ class PathRoutingTest(unittest.TestCase):
         self.assertEqual(request(self.base + '/tool/canvas.js')[0], 200)
         self.assertEqual(request(self.base + '/c/%s/m/' % cid)[0], 200)
         self.assertEqual(request(self.base + '/c/%s/m/' % cid, 'POST', {})[0], 405)
+        paths = [
+            '/c/%s/project/frames/home.html' % cid,
+            '/c/%s/project/frames/detail.html' % cid,
+            '/c/%s/project/frames/settings.html' % cid,
+            '/c/%s/api/comments?revision=v1' % cid,
+            '/c/%s/api/project' % cid,
+            '/c/%s/api/snapshots' % cid,
+            '/tool/canvas.js',
+            '/c/%s/healthz' % cid,
+        ]
+        with concurrent.futures.ThreadPoolExecutor(16) as pool:
+            results = list(pool.map(lambda path: request(self.base + path)[0], paths * 3))
+        self.assertEqual(results, [200] * len(results))
 
     def test_archived_canvas_is_404(self):
         created = json.loads(self.cli('new', '--name', 'Soon archived'))
