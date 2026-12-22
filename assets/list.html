@@ -19,7 +19,7 @@ table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e5e7
 /* Short columns stay one line wide. Name takes whatever is left and truncates. */
 #table col.c-id{width:84px}
 #table col.c-created{width:176px}
-#table col.c-actions{width:224px}
+#table col.c-actions{width:300px}
 th,td{text-align:left;padding:10px 14px;border-bottom:1px solid #eef0f3;vertical-align:top;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #table td.empty{white-space:normal;overflow:visible;text-overflow:clip}
 @container (max-width:800px){
@@ -56,7 +56,7 @@ td.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-si
 .lock{display:inline-flex;flex:0 0 auto;color:#6b7280}
 .lock svg{display:block}
 .row-actions{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;min-width:0}
-.row-actions .mlink,.row-actions .more-btn{margin-right:0;flex:0 0 auto}
+.row-actions .mlink,.row-actions .rlink,.row-actions .more-btn{margin-right:0;flex:0 0 auto}
 .actions .menu{width:max-content;max-width:100%;min-width:10em;margin-top:8px}
 .actions .menu .item{margin-right:0}
 /* Wide screens lift this menu out of the row. Narrow screens keep it in the card. */
@@ -96,13 +96,14 @@ footer p{margin:0}
 .card .badge{flex:0 0 auto;margin-top:2px}
 .card .meta{margin:6px 0 0;color:#6b7280;font-size:13px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card .sub{margin-top:2px}
-.card-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;row-gap:10px;align-items:stretch;margin-top:12px}
-.card-actions .primary{grid-column:1;grid-row:1;display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:0;padding:10px 14px;border-radius:10px;font:inherit;font-size:15px;font-weight:600;border:1px solid #2563eb;background:#2563eb;color:#fff;text-decoration:none;text-align:center;cursor:pointer;touch-action:manipulation;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-actions{display:flex;flex-wrap:wrap;column-gap:10px;row-gap:10px;align-items:stretch;margin-top:12px}
+.card-actions .primary{flex:1 1 8em;display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:0;padding:10px 14px;border-radius:10px;font:inherit;font-size:15px;font-weight:600;border:1px solid #2563eb;background:#2563eb;color:#fff;text-decoration:none;text-align:center;cursor:pointer;touch-action:manipulation;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card-actions .primary:hover:not(:disabled):not(.off){background:#1d4ed8}
 .card-actions .primary:disabled,.card-actions .primary.off{opacity:.45;cursor:not-allowed}
-.card-actions .more-btn{grid-column:2;grid-row:1;min-height:44px;min-width:44px;padding:10px 16px;font:inherit;font-size:15px;border:1px solid #d1d5db;border-radius:10px;background:#fff;color:#1f2430;cursor:pointer;touch-action:manipulation;white-space:nowrap}
-.card-actions .more-btn:hover,.card-actions .more-btn[aria-expanded="true"]{background:#f3f4f6}
-.menu{grid-column:1 / -1;grid-row:2;display:flex;flex-direction:column;gap:2px;background:#f8fafc;border:1px solid #e5e7eb;border-radius:10px;padding:6px}
+.card-actions .rlink,.card-actions .more-btn{flex:0 0 auto;min-height:44px;min-width:44px;padding:10px 14px;font:inherit;font-size:15px;border:1px solid #d1d5db;border-radius:10px;background:#fff;color:#1f2430;cursor:pointer;touch-action:manipulation;white-space:nowrap}
+.card-actions .rlink:hover:not(:disabled),.card-actions .more-btn:hover,.card-actions .more-btn[aria-expanded="true"]{background:#f3f4f6}
+.card-actions .rlink:disabled{opacity:.45;cursor:not-allowed}
+.menu{flex:1 1 100%;display:flex;flex-direction:column;gap:2px;background:#f8fafc;border:1px solid #e5e7eb;border-radius:10px;padding:6px}
 .menu[hidden]{display:none}
 .menu .item{min-height:44px;display:flex;align-items:center;width:100%;padding:8px 12px;border:0;border-radius:8px;background:transparent;font:inherit;font-size:15px;color:#1f2430;text-align:left;text-decoration:none;cursor:pointer;touch-action:manipulation}
 .menu a.item:hover,.menu button.item:hover:not(:disabled){background:#fff}
@@ -110,7 +111,7 @@ footer p{margin:0}
 .menu .sep{height:1px;background:#e5e7eb;margin:8px 8px}
 .menu .danger{color:#b91c1c}
 .menu .danger:hover:not(:disabled){background:#fef2f2}
-.card-actions .primary:focus-visible,.card-actions .more-btn:focus-visible,.menu .item:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+.card-actions .primary:focus-visible,.card-actions .rlink:focus-visible,.card-actions .more-btn:focus-visible,.menu .item:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
 .cards .empty{background:#fff;border:1px solid #e5e7eb;border-radius:12px}
 /* One breakpoint: wide keeps the table, narrow replaces it with cards. */
 @media(max-width:700px){
@@ -201,6 +202,10 @@ function previewControl(c,cls){
   return pv;
 }
 function renameButton(c,cls,isBusy){return button(tr('l.rename'),cls,isBusy,tr('l.renameTitle'),function(){renameCanvas(c)})}
+function renameControl(c,cls,isBusy){
+  if(c.archived||c.metadata_missing)return null;
+  return renameButton(c,cls,isBusy);
+}
 function removeButton(c,cls,isBusy){
   return button(tr('l.remove'),cls,isBusy,tr('l.removeTitle'),function(){remove(c)});
 }
@@ -290,13 +295,10 @@ function fillMenu(menu,c,isBusy){
     menu.append(button(tr('l.restore'),'item',isBusy,tr('l.restoreTitle'),function(){restore(c)}));
     return;
   }
-  if(!c.metadata_missing)menu.append(renameButton(c,'item',isBusy));
   if(c.locked&&!c.metadata_missing)menu.append(button(tr('l.unlock'),'item',isBusy,tr('l.unlockTitle'),function(){unlock(c)}));
   else if(!c.metadata_missing)menu.append(button(tr('l.lock'),'item',isBusy,tr('l.lockTitle'),function(){lock(c)}));
-  var open=el('a','item',tr('l.open'));open.href=canvasUrl(c);open.target='_blank';open.rel='noopener';open.title=tr('l.openTitle');
-  menu.append(open);
   if(!c.locked){
-    menu.append(el('div','sep'));
+    if(menu.childNodes.length)menu.append(el('div','sep'));
     menu.append(removeButton(c,'item danger',isBusy));
   }
 }
@@ -332,6 +334,8 @@ function renderRow(c){
   if(createdText)created.title=createdText;
   row.append(created);
   var act=el('td','actions'),isBusy=!!busy[busyKey(c)],bar=el('div','row-actions');
+  var rename=renameControl(c,'rlink',isBusy);
+  if(rename)bar.append(rename);
   bar.append(previewControl(c,'mlink'));
   var menu=el('div','menu');
   menu.id='row-menu-'+(c.trash||c.id);menu.hidden=true;menu.setAttribute('role','group');menu.setAttribute('aria-label',tr('l.actionsFor',{name:c.name}));
@@ -355,6 +359,8 @@ function renderCard(c){
   var notes=nameNotes(c);
   if(notes.length)card.append(subLine(notes.join(' · ')));
   var isBusy=!!busy[busyKey(c)],actions=el('div','card-actions');
+  var rename=renameControl(c,'rlink',isBusy);
+  if(rename)actions.append(rename);
   actions.append(previewControl(c,'primary'));
   var menu=el('div','menu');
   menu.id='menu-'+(c.trash||c.id);menu.hidden=true;menu.setAttribute('role','group');menu.setAttribute('aria-label',tr('l.actionsFor',{name:c.name}));
