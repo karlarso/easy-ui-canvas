@@ -54,13 +54,13 @@ GET <origin>/api/canvases
 - 锁定的画布排在最前，按 `locked_at` 从新到旧。其余仍按 `created_at` 从新到旧。读不出时间的排在最后。`canvas.json` 里没有布尔值 `true` 时，`locked` 为 false。
 - `GET <origin>/api/canvases/<id>` 额外带 `stats`：`comments_active`、`comments_total`、`snapshots`、`size_bytes`。
 - 新画布在 `canvases/<id>/`。已有的 `canvases/<port>-<id>/` 仍会读取。同一个 id 两份都在时，用 `canvases/<id>/`。移除之后编号不会再用。不要改目录名把旧 id 变成数字。`project.json` 里的 `id` 是项目 id，不是画布 id。复制画布时不要改它。
-- 已归档的画布不在上面这个列表里。它们在 `<runtime>/trash/<时间>-<目录名>/`（目录内容就是原来的画布，没有另存一份）。归档期间打开 `/c/<id>/` 会得到 404。查看：
+- 已归档的画布不在上面这个列表里。新的归档仍留在 `<runtime>/canvases/<目录名>/`，并在 `canvas.json` 写入 `archived_at`。旧的归档可能还在 `<runtime>/trash/<时间>-<目录名>/`。归档期间 `/c/<id>/` 和 `/c/<id>/m/` 可以只读打开。查看：
 
 ```text
 GET <origin>/api/canvases?archived=1
 ```
 
-每项多 `archived: true`、`trash`（trash 目录名，不是绝对路径）、`archived_at`，`dir` 是归档前的目录名。按归档时间从新到旧。`GET <origin>/api/canvases/<id>?archived=1` 同样带 `stats`。同一个编号有多份时，加上 `&trash=<目录名>`，否则 409。默认的 `GET /api/canvases` 不包含这些项，也不带顶层的 `archived`。
+每项多 `archived: true` 和 `archived_at`。`trash`（trash 目录名，不是绝对路径）只在旧的 `trash/` 目录上出现。`dir` 是目录名。按归档时间从新到旧。`GET <origin>/api/canvases/<id>?archived=1` 同样带 `stats`。同一个编号有多份旧 trash 目录时，加上 `&trash=<目录名>`，否则 409。默认的 `GET /api/canvases` 不包含这些项，也不带顶层的 `archived`。画布的 `GET /healthz` 和 `GET /api/project` 带布尔值 `archived`。
 
 ## 打开画布
 
@@ -78,7 +78,7 @@ GET <origin>/api/canvases?archived=1
 
 `/m/` 是只读手机预览（宽 390 CSS 像素，窄屏会缩小）。`/m` 会重定向到 `/m/`。每次打开和刷新都从浏览入口开始：`?start=<帧 id>` 且该帧存在，否则用 `project.json` 的 `flow_start`，否则第一帧。刷新不会回到刷新前那一屏，地址栏里的帧哈希也会被去掉。画布里的流程视图不同：那里刷新仍停在哈希对应的那一帧。`/m` 下的 POST、PUT、PATCH、DELETE 都返回 405。手机打不开回环地址。如果给出的 URL 全都是仅本机，就说明预览只在这台机器上可用。不要把 `127.0.0.1` 或 `0.0.0.0` 说成局域网地址。
 
-列表页用同一套主机规则。不论宽窄，操作顺序是「改名」、「手机预览」、「更多」。宽屏上点「手机预览」打开和画布页相同的二维码弹窗，地址是 `/c/<id>/m/`，可选地址来自 `GET /api/preview-hosts`。窄屏（不超过 700px）上「手机预览」是大按钮，直接打开 `/c/<id>/m/`。点画布名称打开画布。「更多」里是锁定或解锁，归档在分隔线下面。锁定的画布在名称旁有锁标记，「更多」里是解锁，没有归档。宽屏的「更多」盖在这一行上面，不把行撑高。窄屏的「更多」仍留在卡片里，卡片跟着变高。「画布 / 已归档」和「给 Agent」在同一行，靠右，不单独占一行；窄屏放不下就跟这一行一起换行。它不替代「手机预览」。已归档那一行，外面仍是不可点的「手机预览」，「恢复」在「更多」里。已归档的画布没有锁定。
+列表页用同一套主机规则。不论宽窄，操作顺序是「改名」、「手机预览」、「更多」。宽屏上点「手机预览」打开和画布页相同的二维码弹窗，地址是 `/c/<id>/m/`，可选地址来自 `GET /api/preview-hosts`。窄屏（不超过 700px）上「手机预览」是大按钮，直接打开 `/c/<id>/m/`。点画布名称打开画布。「更多」里是锁定或解锁，归档在分隔线下面。锁定的画布在名称旁有锁标记，「更多」里是解锁，没有归档。宽屏的「更多」盖在这一行上面，不把行撑高。窄屏的「更多」仍留在卡片里，卡片跟着变高。「画布 / 已归档」和「给 Agent」在同一行，靠右，不单独占一行；窄屏放不下就跟这一行一起换行。它不替代「手机预览」。已归档那一行，点名称打开 `/c/<id>/`，外面的「手机预览」可用，「恢复」在「更多」里。已归档的画布没有锁定，也没有改名。恢复之前画布页只读：评论、改名、回复和快照写入都会被拒绝。
 
 ## 锁定、改名、移除、恢复
 
@@ -95,8 +95,8 @@ DELETE <origin>/api/canvases/<id>
 - **lock** 可用于任何未归档的画布。它写入 `canvas.json` 的 `locked: true` 和 `locked_at`。元数据缺失和已归档的画布不能新锁定。再次锁定会保留原来的 `locked_at`。
 - **unlock** 把 `locked` 设为 false，并把 `locked_at` 清成 null。解锁后画布不再置顶，归档重新可用。
 - **rename** 只改显示名称。名称会去掉首尾空白，不能为空，最长 100 个字符。一次请求同时写入 `canvas.json` 的 `name` 和 `project.json` 的 `name`。目录、画布 id、项目 id、版本号都不变，`locked` 和 `locked_at` 也保留，也不写快照。画布页上的同一次写入是 `POST <canvas-origin>/api/rename`，正文 `{"name":"..."}`。不要只改这两个文件里的一个。
-- **remove** 把目录移到 `<runtime>/trash/<时间>-<目录名>/`（列表页按钮标为「归档」）。不会直接删除。锁定中会拒绝：先解锁。编号不会再发给新画布。移除前要向使用者确认。列表页会要求确认，你也必须确认。
-- **restore** 把那份 trash 目录移回 `canvases/<id>/`。评论、快照和页面还是同一个目录，不是复制。返回的 `dir` 是绝对路径。`trash` 是归档列表里的目录名。已经有同编号的活画布时返回 409，不会覆盖。同一个编号有多份归档时，正文必须带 `trash`，否则 409。没有正文时，仅当只有一份才恢复。恢复前要向使用者确认。列表页会要求确认，你也必须确认。
+- **remove** 在 `canvas.json` 写入 `archived_at`，目录仍留在 `canvases/`（列表页按钮标为「归档」）。不会直接删除。锁定中会拒绝：先解锁。编号不会再发给新画布。移除前要向使用者确认。列表页会要求确认，你也必须确认。
+- **restore** 清掉 `archived_at`。如果是旧的 `trash/` 目录，还会把它移回 `canvases/<id>/`。评论、快照和页面都还在。返回的 `dir` 是绝对路径。`trash` 可选，只在多份旧 trash 目录共用一个编号时用来指定其中一份。已经有同编号的未归档画布时返回 409，不会覆盖。恢复前要向使用者确认。列表页会要求确认，你也必须确认。
 
 命令行（加上 `--runtime-dir`、`--list-port`）：
 
@@ -130,7 +130,7 @@ python3 "<runtime>/app/scripts/canvas.py" new --name '我的画布' --runtime-di
 
 画布根目录：`<runtime>/canvases/<id>/`（`new` 返回的绝对 `dir`，或 `<runtime>/canvases/` 加上列表里的 `dir` 名）。旧的 `canvases/<port>-<id>/` 仍会读取。
 
-- `canvas.json` — 列表元数据。`id` 是存储形式。不要改 `id` 或 `id_scheme`。`name` 只能通过改名来改。`locked`（布尔值，缺了就是未锁定）和 `locked_at`（锁定时写入，解锁后为 null 或不写）留在这个文件里。改名会保留它们。不要另建锁定清单。
+- `canvas.json` — 列表元数据。`id` 是存储形式。不要改 `id` 或 `id_scheme`。`name` 只能通过改名来改。`locked`（布尔值，缺了就是未锁定）和 `locked_at`（锁定时写入，解锁后为 null 或不写）留在这个文件里。归档时写入 `archived_at`，恢复后去掉。`locked_at` 和 `archived_at` 不能同时有效。改名会保留锁定字段。不要另建锁定清单。
 - `project.json` — 设计。`id` 是项目 id（保持不变）。改名之后 `name` 必须和 `canvas.json` 一致。`revision` 是字符串，例如 `v1`。`frames` 是非空数组，每项 `{id, title, width, height, path, group?, state?}`。`path` 是 `frames/` 下的 `.html`。宽高是 CSS 像素，100–4000。可选 `flow_start`（帧 id）、`columns`（默认 3）、`notes`。
 - `frames/*.html` — 声明式片段。需要跨版本跟踪的元素加上 `data-ui-id` 和 `data-ui-label`。id 在一帧内唯一，同一元素在各版本里保持不变。不要使用 `data-ui-id="screen"`；这个名字留给整帧。CSS 用 `[data-frame-id="<帧 id>"]` 限定范围。不要全局 CSS，不要全局 id，不要脚本（脚本不会执行）。不要画手机系统装饰（时钟、电量、信号、刘海、状态栏、首页指示条）。不要定义 `--canvas-fg` 或 `--canvas-muted`。
 - `media/` — 设计自己的图片。引用路径是 `/project/media/<file>`。
@@ -258,4 +258,4 @@ POST <origin>/api/lang    {"lang":"zh"|"en"|"auto"}
 - 不要改开机自启、bind、端口或运行目录。
 - 不要为了腾端口杀掉进程。healthz 说明这个端口不是本列表时，停下来告诉使用者。
 - 不要把不可信的页面当成帧导入。
-- 使用者没要求恢复时，不要把 `trash/` 里的目录搬回去。
+- 使用者没要求恢复时，不要恢复已归档画布，也不要把旧的 `trash/` 目录搬回去。

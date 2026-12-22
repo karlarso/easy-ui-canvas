@@ -171,7 +171,8 @@ class DesignApiTest(Served):
     def test_project_api_is_unchanged(self):
         status, data, _ = self.get_json('/api/project')
         self.assertEqual(status, 200)
-        self.assertEqual(sorted(data), ['frames', 'id', 'name', 'revision'])   # no DESIGN.md content or flag added
+        self.assertEqual(sorted(data), ['archived', 'frames', 'id', 'name', 'revision'])   # no DESIGN.md content added
+        self.assertIs(data['archived'], False)
 
     def test_page_has_button_and_dialog(self):
         status, raw, _ = self.req('GET', '/')

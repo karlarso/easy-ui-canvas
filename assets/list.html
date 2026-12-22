@@ -193,10 +193,10 @@ footer{padding:0 14px 20px}
 <div id="cards" class="cards" data-i18n-aria-label="l.tableLabel" aria-label="Canvases"><div class="empty" data-i18n="c.loading">Loading…</div></div>
 </main>
 <footer>
-<p class="footer-full" data-i18n="l.footer">Archiving only moves the canvas directory into trash/ inside the runtime directory. This page can show those canvases and restore them; content and history stay. This page has no authentication: use it on trusted networks only.</p>
+<p class="footer-full" data-i18n="l.footer">Archiving writes archived_at in the canvas canvas.json and leaves the directory in canvases/. This page can open, preview and restore those canvases; content and history stay. Legacy trash/ directories can still be viewed and restored. This page has no authentication: use it on trusted networks only.</p>
 <details class="footer-about">
 <summary data-i18n="l.aboutSecurity">About security</summary>
-<p data-i18n="l.footer">Archiving only moves the canvas directory into trash/ inside the runtime directory. This page can show those canvases and restore them; content and history stay. This page has no authentication: use it on trusted networks only.</p>
+<p data-i18n="l.footer">Archiving writes archived_at in the canvas canvas.json and leaves the directory in canvases/. This page can open, preview and restore those canvases; content and history stay. Legacy trash/ directories can still be viewed and restored. This page has no authentication: use it on trusted networks only.</p>
 </details>
 </footer>
 <dialog id="phone-preview-dialog" aria-labelledby="pp-title"><div class="panel-top"><h2 data-i18n="h.mobile_preview" id="pp-title">Mobile preview</h2><button data-i18n-aria-label="h.close" id="pp-close" type="button" aria-label="Close">×</button></div><p data-i18n="h.scan_with_a_phone_to_open" id="pp-sub" class="pp-sub">Scan with a phone to open the read-only mobile preview page.</p><div id="pp-addr-label" class="pp-addr" hidden><label id="pp-addr-name" for="pp-addr" data-i18n="h.pp_address">Address</label><button type="button" id="pp-addr" aria-haspopup="listbox" aria-expanded="false" aria-controls="pp-addr-menu" aria-labelledby="pp-addr-name"><span id="pp-addr-value"></span><span class="pp-addr-caret" aria-hidden="true">▾</span></button><div id="pp-addr-menu" role="listbox" aria-labelledby="pp-addr-name" popover="manual"></div></div><div data-i18n-aria-label="h.mobile_preview_qr_code" id="pp-qr" role="img" aria-label="Mobile preview QR code"></div><input data-i18n-aria-label="h.preview_link" id="pp-url" type="text" readonly spellcheck="false" aria-label="Preview link"><p data-i18n="h.a_phone_cannot_reach_a_localhost" id="pp-hint" class="pp-hint" hidden>A phone cannot reach a localhost address. Restart the canvas with --host 0.0.0.0 (trusted networks only) and open it through your LAN address</p><p id="pp-status" class="pp-hint" hidden></p><div class="editor-actions"><button data-i18n="h.copy_preview_link" id="pp-copy" type="button" class="primary">Copy preview link</button></div></dialog>
@@ -235,11 +235,9 @@ function openListPreview(c){
   listPreview.open({hostsUrl:'/api/preview-hosts',page:{origin:location.origin,base:base},subtitle:tr('h.scan_with_a_phone_to_open')});
 }
 function previewControl(c,cls){
-  var pv;
-  if(!c.archived){
-    pv=el('a',cls,tr('h.mobile_preview'));pv.href=canvasUrl(c)+'m/';pv.target='_blank';pv.rel='noopener';pv.title=tr('l.mobileTitle');
-    pv.addEventListener('click',function(e){if(listIsNarrow())return;e.preventDefault();openListPreview(c)});
-  }else{pv=el('span',cls+' off',tr('h.mobile_preview'));pv.setAttribute('aria-disabled','true');pv.title=tr('l.mobileOff')}
+  var pv=el('a',cls,tr('h.mobile_preview'));
+  pv.href=canvasUrl(c)+'m/';pv.target='_blank';pv.rel='noopener';pv.title=tr('l.mobileTitle');
+  pv.addEventListener('click',function(e){if(listIsNarrow())return;e.preventDefault();openListPreview(c)});
   return pv;
 }
 function renameButton(c,cls,isBusy){return button(tr('l.rename'),cls,isBusy,tr('l.renameTitle'),function(){renameCanvas(c)})}
@@ -365,9 +363,7 @@ function renderRow(c){
   if(label)idCell.title=label;
   row.append(idCell);
   var nameTd=el('td','name');
-  if(!c.archived){
-    var a=el('a','',c.name);a.href=canvasUrl(c);a.target='_blank';a.rel='noopener';nameTd.append(nameLine(c,a));
-  }else nameTd.append(nameLine(c,el('span','plain',c.name)));
+  var a=el('a','',c.name);a.href=canvasUrl(c);a.target='_blank';a.rel='noopener';nameTd.append(nameLine(c,a));
   var sub=nameNotes(c);
   if(sub.length)nameTd.append(subLine(sub.join(' · ')));
   row.append(nameTd);
@@ -389,9 +385,7 @@ function renderRow(c){
 function renderCard(c){
   var card=el('article','card');card.dataset.id=c.id;if(c.trash)card.dataset.trash=c.trash;
   var top=el('div','card-top'),title=el('div','card-title');
-  if(!c.archived){
-    var link=el('a','',c.name);link.href=canvasUrl(c);link.target='_blank';link.rel='noopener';title.append(nameLine(c,link));
-  }else title.append(nameLine(c,el('span','plain',c.name)));
+  var link=el('a','',c.name);link.href=canvasUrl(c);link.target='_blank';link.rel='noopener';title.append(nameLine(c,link));
   top.append(title);
   card.append(top);
   var metaText=tr('l.cardMeta',{id:canvasLabel(c)}),meta=el('p','meta',metaText);
@@ -474,7 +468,7 @@ async function remove(c){
   var s=info.stats||{};
   var text=tr('l.confirm',{name:c.name,id:canvasLabel(c),active:s.comments_active||0,total:s.comments_total||0,snaps:s.snapshots||0,kb:Math.round((s.size_bytes||0)/1024)});
   if(!window.confirm(text))return;
-  await act(c,'DELETE',canvasPath(c),tr('l.removing'),function(r){return tr('l.removed',{name:c.name,trash:r.trash||'trash/'})});
+  await act(c,'DELETE',canvasPath(c),tr('l.removing'),function(r){return tr('l.removed',{name:c.name})});
 }
 async function restore(c){
   var text=tr('l.restorePrompt',{name:c.name,id:canvasLabel(c)});

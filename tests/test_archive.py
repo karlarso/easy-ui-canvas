@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Archived canvases are the directories remove moved into trash/.
+"""Archived canvases stay in canvases/<id>/ with canvas.json archived_at.
 
 They stay out of the live list. list --archived and GET /api/canvases?archived=1
-show them. restore moves that same directory back under canvases/ (frames, snapshot
-and project bytes unchanged). A taken port is replaced. A sibling canvas is left
-as it was. Run: python3 tests/test_archive.py
+show in-place archives and legacy trash/ directories. restore clears archived_at
+(and moves a legacy trash directory back). /c/<id>/ serves archived canvases
+read-only. Run: python3 tests/test_archive.py
 """
 import http.client
 import json
@@ -28,6 +28,8 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import canvas as canvas_mod  # noqa: E402
 
 canvas_mod.ListHandler.log_message = lambda self, *args: None
+DICT = json.loads((ROOT / 'assets' / 'i18n.json').read_text(encoding='utf-8'))
+EN = DICT['en']
 
 LIVE_KEYS = {
     'id', 'display_id', 'name', 'dir', 'path',
@@ -44,10 +46,11 @@ def free_port():
     return port
 
 
-def tree_bytes(root):
+def tree_bytes(root, skip_canvas_json=False):
     """Regular files that must survive archive and restore. Logs are not part of the design."""
     found = {}
-    for rel in ('project.json', 'canvas.json'):
+    names = ('project.json',) if skip_canvas_json else ('project.json', 'canvas.json')
+    for rel in names:
         path = root / rel
         if path.is_file() and not path.is_symlink():
             found[rel] = path.read_bytes()
@@ -68,7 +71,13 @@ class ArchiveRestoreTest(unittest.TestCase):
         canvas_mod.ensure_runtime(self.tmp)
 
     def publish(self, cid, port, name='Kept', scheme='number', created_at='2026-03-01T00:00:00+00:00', marker='frame-body'):
-        entry = self.tmp / 'canvases' / ('%s-%s' % (port, cid))
+        entry = self.tmp / 'canvases' / ('%s-%s' % (port, cid) if port else cid)
+        if (self.tmp / 'canvases' / cid).exists() and port:
+            entry = self.tmp / 'canvases' / ('%s-%s' % (port, cid))
+        elif not port:
+            entry = self.tmp / 'canvases' / cid
+        else:
+            entry = self.tmp / 'canvases' / ('%s-%s' % (port, cid))
         entry.mkdir(parents=True)
         meta = {'schema': 1, 'id': cid, 'name': name, 'created_at': created_at}
         if scheme:
@@ -91,6 +100,9 @@ class ArchiveRestoreTest(unittest.TestCase):
         (entry / 'runtime' / 'feedback.sqlite3').write_bytes(b'comments-stay')
         return entry
 
+    def meta(self, entry):
+        return json.loads((entry / 'canvas.json').read_text(encoding='utf-8'))
+
     def test_archive_hides_from_live_list_and_restore_keeps_bytes(self):
         runtime = self.tmp
         kept_port = free_port()
@@ -99,17 +111,18 @@ class ArchiveRestoreTest(unittest.TestCase):
         kept_before = tree_bytes(kept)
         kept_inode = (kept / 'frames' / 'home.html').stat().st_ino
         archived = self.publish('2', old_port, name='Old', marker='old-frame')
-        before = tree_bytes(archived)
+        before = tree_bytes(archived, skip_canvas_json=True)
         inode = (archived / 'frames' / 'home.html').stat().st_ino
         snap_inode = (archived / 'snapshots' / 'v1' / 'project.json').stat().st_ino
 
         removed = canvas_mod.remove_canvas(runtime, '#2')
         self.assertTrue(removed['removed'])
-        self.assertFalse(archived.exists())
-        trash = Path(removed['trash'])
-        self.assertTrue(trash.is_dir())
-        self.assertEqual(tree_bytes(trash), before)
-        self.assertEqual((trash / 'frames' / 'home.html').stat().st_ino, inode)
+        self.assertTrue(archived.exists())
+        self.assertTrue(self.meta(archived).get('archived_at'))
+        self.assertNotIn('locked_at', self.meta(archived) or {})
+        self.assertEqual(tree_bytes(archived, skip_canvas_json=True), before)
+        self.assertEqual((archived / 'frames' / 'home.html').stat().st_ino, inode)
+        self.assertFalse((runtime / 'trash').exists() and any((runtime / 'trash').iterdir()))
 
         live = canvas_mod.scan_canvases(runtime)
         self.assertEqual([item['id'] for item in live], ['1'])
@@ -124,18 +137,17 @@ class ArchiveRestoreTest(unittest.TestCase):
         self.assertEqual(listed[0]['display_id'], '#2')
         self.assertNotIn('port', listed[0])
         self.assertEqual(listed[0]['dir'], '%d-2' % old_port)
-        self.assertEqual(listed[0]['trash'], trash.name)
+        self.assertNotIn('trash', listed[0])
         self.assertTrue(listed[0]['archived_at'])
 
         restored = canvas_mod.restore_canvas(runtime, '2')
         self.assertTrue(restored['restored'])
         self.assertNotIn('port', restored)
-        self.assertNotIn('port_changed', restored)
-        self.assertEqual(restored['trash'], trash.name)
+        self.assertNotIn('trash', restored)
         dest = Path(restored['dir'])
-        self.assertEqual(dest, runtime / 'canvases' / '2')
-        self.assertFalse(trash.exists())
-        self.assertEqual(tree_bytes(dest), before)
+        self.assertEqual(dest, archived)
+        self.assertNotIn('archived_at', self.meta(dest))
+        self.assertEqual(tree_bytes(dest, skip_canvas_json=True), before)
         self.assertEqual((dest / 'frames' / 'home.html').stat().st_ino, inode)
         self.assertEqual((dest / 'snapshots' / 'v1' / 'project.json').stat().st_ino, snap_inode)
         self.assertEqual((dest / 'runtime' / 'feedback.sqlite3').read_bytes(), b'comments-stay')
@@ -149,28 +161,53 @@ class ArchiveRestoreTest(unittest.TestCase):
         self.assertEqual(canvas_mod.scan_archived(runtime), [])
         self.assertEqual(tree_bytes(kept), kept_before)
 
-    def test_restore_returns_to_canvases_id(self):
+    def test_locked_cannot_archive_and_archived_cannot_lock(self):
+        runtime = self.tmp
+        entry = self.publish('8', free_port(), name='Held')
+        canvas_mod.set_canvas_lock(runtime, '8', True)
+        with self.assertRaises(canvas_mod.CanvasError) as locked:
+            canvas_mod.remove_canvas(runtime, '8')
+        self.assertEqual(locked.exception.status, 409)
+        self.assertTrue(entry.exists())
+        self.assertNotIn('archived_at', self.meta(entry))
+        canvas_mod.set_canvas_lock(runtime, '8', False)
+        canvas_mod.remove_canvas(runtime, '8')
+        with self.assertRaises(canvas_mod.CanvasError) as archived:
+            canvas_mod.set_canvas_lock(runtime, '8', True)
+        self.assertEqual(archived.exception.status, 409)
+        self.assertEqual(str(archived.exception), EN['s.lockArchived'])
+        with self.assertRaises(canvas_mod.CanvasError) as rename:
+            canvas_mod.rename_canvas(runtime, '8', 'Nope')
+        self.assertEqual(rename.exception.status, 409)
+
+    def test_legacy_trash_lists_and_restore_migrates(self):
         runtime = self.tmp
         port = free_port()
         entry = self.publish('4', port, name='Moved', marker='moved-frame')
         before = tree_bytes(entry)
-        removed = canvas_mod.remove_canvas(runtime, '4')
-        occupant = self.publish('7', port, name='Occupant', marker='occupant-frame')
+        trash = runtime / 'trash' / ('20260101-000000-' + entry.name)
+        trash.parent.mkdir(parents=True, exist_ok=True)
+        os.rename(entry, trash)
+        listed = canvas_mod.scan_archived(runtime)
+        self.assertEqual(listed[0]['id'], '4')
+        self.assertEqual(listed[0]['trash'], trash.name)
         restored = canvas_mod.restore_canvas(runtime, '#4')
         dest = Path(restored['dir'])
         self.assertEqual(dest.name, '4')
+        self.assertEqual(restored['trash'], trash.name)
+        self.assertFalse(trash.exists())
         self.assertEqual(tree_bytes(dest), before)
-        self.assertEqual(tree_bytes(occupant)['frames/home.html'], b'occupant-frame')
-        self.assertFalse(Path(removed['trash']).exists())
+        self.assertNotIn('archived_at', self.meta(dest))
         self.assertEqual(canvas_mod.scan_archived(runtime), [])
         live_ids = {item['id'] for item in canvas_mod.scan_canvases(runtime)}
-        self.assertEqual(live_ids, {'4', '7'})
+        self.assertEqual(live_ids, {'4'})
 
     def test_ambiguous_trash_and_live_id_are_refused(self):
         runtime = self.tmp
         entry = self.publish('5', free_port(), name='Twice')
-        removed = canvas_mod.remove_canvas(runtime, '5')
-        trash = Path(removed['trash'])
+        trash = runtime / 'trash' / ('20260101-000000-' + entry.name)
+        trash.parent.mkdir(parents=True, exist_ok=True)
+        os.rename(entry, trash)
         copy_name = '20270101-000000-' + entry.name
         shutil.copytree(trash, runtime / 'trash' / copy_name)
         listed = canvas_mod.scan_archived(runtime)
@@ -217,18 +254,20 @@ class ArchiveRestoreTest(unittest.TestCase):
         self.assertEqual(restored['id'], 'abc123')
         self.assertEqual(restored['display_id'], 'abc123')
         self.assertNotIn('port_changed', restored)
-        self.assertEqual(canvas_mod.find_canvas(runtime, 'abc123').name, 'abc123')
+        self.assertEqual(canvas_mod.find_canvas(runtime, 'abc123').name, '%d-abc123' % port)
 
-    def test_cli_list_and_restore(self):
+    def test_cli_list_restore_and_write_commands(self):
         runtime = self.tmp
         self.publish('3', free_port(), name='Cli', marker='cli-frame')
         env = dict(os.environ, UI_CANVAS_LANG='en', UI_CANVAS_RUNTIME=str(runtime))
 
-        def cli(*args):
+        def cli(*args, check=True):
             result = subprocess.run([sys.executable, SCRIPT, *args, '--runtime-dir', str(runtime)],
                                     env=env, capture_output=True, text=True, timeout=60)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            return json.loads(result.stdout)
+            if check:
+                self.assertEqual(result.returncode, 0, result.stderr)
+                return json.loads(result.stdout)
+            return result
 
         self.assertEqual(cli('remove', '--canvas', '3', '--yes')['removed'], True)
         live = cli('list')
@@ -241,9 +280,18 @@ class ArchiveRestoreTest(unittest.TestCase):
         self.assertTrue(archived['archived'])
         self.assertEqual(archived['canvases'][0]['id'], '3')
         self.assertEqual(archived['canvases'][0]['name'], 'Cli')
+        self.assertNotIn('trash', archived['canvases'][0])
+        for command in (
+            ['rename', '--canvas', '3', '--name', 'Nope'],
+            ['lock', '--canvas', '3'],
+            ['comments', '--canvas', '3'],
+            ['snapshot', '--canvas', '3'],
+        ):
+            refused = cli(*command, check=False)
+            self.assertNotEqual(refused.returncode, 0, command)
+            self.assertTrue('Restore' in refused.stderr or 'archived' in refused.stderr.lower(), refused.stderr)
         restored = cli('restore', '--canvas', '#3')
         self.assertTrue(restored['restored'])
-        self.assertNotIn('port_changed', restored)
         again = cli('list')
         self.assertEqual(again['canvases'][0]['id'], '3')
         self.assertEqual(again['canvases'][0]['path'], '/c/3/')
@@ -276,7 +324,12 @@ class ArchiveHttpTest(unittest.TestCase):
             conn.request(method, path, body=data, headers=sent)
             response = conn.getresponse()
             raw = response.read()
-            return response.status, json.loads(raw.decode('utf-8'))
+            payload = raw.decode('utf-8')
+            try:
+                parsed = json.loads(payload)
+            except ValueError:
+                parsed = payload
+            return response.status, parsed
         finally:
             conn.close()
 
@@ -320,31 +373,60 @@ class ArchiveHttpTest(unittest.TestCase):
         self.assertEqual([item['id'] for item in archived['canvases']], ['2'])
         item = archived['canvases'][0]
         self.assertTrue(item['archived'])
-        self.assertTrue(item['archived'])
         self.assertEqual(item['name'], 'Gone')
         self.assertEqual(item['dir'], '%d-2' % self.old_port)
+        self.assertNotIn('trash', item)
         self.assertNotIn('1', [row['id'] for row in archived['canvases']])
 
-        status, detail = self.request('GET', '/api/canvases/2?archived=1&trash=' + item['trash'])
+        status, detail = self.request('GET', '/api/canvases/2?archived=1')
         self.assertEqual(status, 200)
         self.assertEqual(detail['stats']['snapshots'], 1)
-        self.assertEqual(detail['trash'], item['trash'])
+        self.assertNotIn('trash', detail)
 
         status, missing = self.request('GET', '/api/canvases/2')
         self.assertEqual(status, 404)
 
-        status, denied = self.request('POST', '/api/canvases/2/restore', {'trash': item['trash']},
+        status, page = self.request('GET', '/c/2/')
+        self.assertEqual(status, 200)
+        status, mobile = self.request('GET', '/c/2/m/')
+        self.assertEqual(status, 200)
+        status, health = self.request('GET', '/c/2/healthz')
+        self.assertEqual(status, 200)
+        self.assertTrue(health['archived'])
+        status, project = self.request('GET', '/c/2/api/project')
+        self.assertEqual(status, 200)
+        self.assertTrue(project['archived'])
+        self.assertEqual(project['name'], 'Gone')
+
+        origin = {'Origin': 'http://127.0.0.1:%d' % self.ctx['port']}
+        writes = [
+            ('POST', '/c/2/api/comments', {'text': 'nope'}),
+            ('POST', '/c/2/api/rename', {'name': 'Nope'}),
+            ('PATCH', '/c/2/api/comments/x', {'text': 'nope'}),
+            ('PATCH', '/c/2/api/comments/batch', {'ids': ['x'], 'status': 'changed'}),
+            ('DELETE', '/c/2/api/comments/x', {'ids': ['x']}),
+            ('DELETE', '/c/2/api/comments/batch', {'ids': ['x']}),
+        ]
+        for method, path, body in writes:
+            status, denied = self.request(method, path, body, origin)
+            self.assertEqual(status, 405, path)
+            self.assertIn('read-only', denied.get('error', '').lower() + denied.get('error', ''))
+
+        status, lang = self.request('POST', '/c/2/api/lang', {'lang': 'en'}, origin)
+        self.assertEqual(status, 200, lang)
+
+        status, denied = self.request('POST', '/api/canvases/2/restore', {},
                                       {'Origin': 'http://evil.example'})
         self.assertEqual(status, 403)
         self.assertTrue(denied.get('error'))
 
-        status, restored = self.request('POST', '/api/canvases/2/restore', {'trash': item['trash']})
+        status, restored = self.request('POST', '/api/canvases/2/restore', {})
         self.assertEqual(status, 200, restored)
         self.assertTrue(restored['restored'])
         self.assertNotIn('port_changed', restored)
         self.assertNotIn('port', restored)
         dest = Path(restored['dir'])
-        self.assertEqual(dest.name, '2')
+        self.assertEqual(dest.name, '%d-2' % self.old_port)
         self.assertEqual((dest / 'frames' / 'home.html').read_bytes(), before)
         self.assertEqual((dest / 'snapshots' / 'v1' / 'project.json').read_text(encoding='utf-8'), '{"revision":"v1"}')
 
@@ -360,6 +442,33 @@ class ArchiveHttpTest(unittest.TestCase):
 
         status, archived = self.request('GET', '/api/canvases?archived=true')
         self.assertEqual(archived['canvases'], [])
+
+    def test_legacy_trash_is_served_read_only_and_lang_uses_runtime(self):
+        port = free_port()
+        entry = self.publish('9', port, 'LegacyTrash')
+        trash = self.tmp / 'trash' / ('20260202-030405-' + entry.name)
+        trash.parent.mkdir(parents=True, exist_ok=True)
+        os.rename(entry, trash)
+        self.ctx['cache'].invalidate()
+        status, page = self.request('GET', '/c/9/')
+        self.assertEqual(status, 200)
+        status, health = self.request('GET', '/c/9/healthz')
+        self.assertTrue(health['archived'])
+        status, project = self.request('GET', '/c/9/api/project')
+        self.assertTrue(project['archived'])
+        origin = {'Origin': 'http://127.0.0.1:%d' % self.ctx['port']}
+        status, denied = self.request('POST', '/c/9/api/comments', {'text': 'nope'}, origin)
+        self.assertEqual(status, 405)
+        status, lang = self.request('POST', '/c/9/api/lang', {'lang': 'zh'}, origin)
+        self.assertEqual(status, 200, lang)
+        stored = json.loads((self.tmp / 'config' / 'lang.json').read_text(encoding='utf-8'))
+        self.assertEqual(stored.get('lang'), 'zh')
+        status, listed = self.request('GET', '/api/canvases?archived=1')
+        self.assertEqual(listed['canvases'][0]['trash'], trash.name)
+        status, restored = self.request('POST', '/api/canvases/9/restore', {'trash': trash.name})
+        self.assertEqual(status, 200, restored)
+        self.assertFalse(trash.exists())
+        self.assertTrue((self.tmp / 'canvases' / '9').is_dir())
 
 
 if __name__ == '__main__':
