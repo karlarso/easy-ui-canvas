@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// usage: node qr_matrix.js <canvas.js> <inputs.json> <out.json>  -> loads the <qr-encoder> block verbatim and encodes every text
+// usage: node qr_matrix.js <preview.js> <inputs.json> <out.json>  -> loads the <qr-encoder> block verbatim and encodes every text
 const fs=require('fs'),vm=require('vm');
 const src=fs.readFileSync(process.argv[2],'utf8');
 const m=src.match(/\/\/ <qr-encoder>[\s\S]*?\/\/ <\/qr-encoder>/);if(!m)throw new Error('no qr-encoder block');

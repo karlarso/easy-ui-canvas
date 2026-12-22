@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DICT = json.loads((ROOT / 'assets' / 'i18n.json').read_text(encoding='utf-8'))
 CJK = re.compile(r'[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]')
 PLACEHOLDER = re.compile(r'\{(\w+)\}')
-SOURCES = ['assets/canvas.js', 'assets/canvas.html', 'assets/list.html', 'assets/agent.html', 'assets/mobile.html', 'assets/i18n.js',
+SOURCES = ['assets/canvas.js', 'assets/preview.js', 'assets/canvas.html', 'assets/list.html', 'assets/agent.html', 'assets/mobile.html', 'assets/i18n.js',
            'scripts/canvas.py', 'scripts/export_ui.py']
 
 

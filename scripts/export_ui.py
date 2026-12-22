@@ -54,6 +54,7 @@ def canvas_shell_html(bundle, project, pages, design, lang):
     bundle = Path(bundle)
     html = (bundle / 'assets' / 'canvas.html').read_text(encoding='utf-8')
     html = html.replace('href="/tool/canvas.css"', 'href="assets/canvas.css"', 1)
+    html = html.replace('src="/tool/preview.js"', 'src="assets/preview.js"', 1)
     html = html.replace('src="/tool/canvas.js"', 'src="assets/canvas.js"', 1)
     canvas_js = (bundle / 'assets' / 'canvas.js').read_text(encoding='utf-8')
     dictionary = json.loads((bundle / 'assets' / 'i18n.json').read_text(encoding='utf-8'))
@@ -155,7 +156,7 @@ def build_export(root, bundle, tr=None, lang='en'):
         for name in ('frames', 'pages', 'assets', 'previews'):
             (stage / name).mkdir()
         (stage / 'project.json').write_bytes(config_bytes)
-        for asset in ('canvas.css', 'canvas.js', 'i18n.js'):
+        for asset in ('canvas.css', 'canvas.js', 'i18n.js', 'preview.js'):
             (stage / 'assets' / asset).write_bytes((bundle / 'assets' / asset).read_bytes())
         media = root / 'media'
         if media.is_dir():

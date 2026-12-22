@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Cross-check the inline JS QR encoder with independent decoders (zxing-cpp and OpenCV). usage: qr_verify.py [canvas.js] [outdir]  (default: ../assets/canvas.js and a temp dir)
+"""Cross-check the inline JS QR encoder with independent decoders (zxing-cpp and OpenCV). usage: qr_verify.py [preview.js] [outdir]  (default: ../assets/preview.js and a temp dir)
 Optional dependencies (not needed by the app): numpy, opencv-python, zxing-cpp, Pillow. Skips with exit 0 when they are missing."""
 import json, subprocess, sys, random, os, tempfile
 try:
@@ -9,7 +9,7 @@ try:
 except ImportError as error:
     print('SKIP: optional QR decoders missing (%s)' % error); sys.exit(0)
 HERE = os.path.dirname(os.path.abspath(__file__))
-js = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..', 'assets', 'canvas.js')
+js = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, '..', 'assets', 'preview.js')
 out = sys.argv[2] if len(sys.argv) > 2 else tempfile.mkdtemp(prefix='uic-qr-'); os.makedirs(out, exist_ok=True)
 random.seed(7)
 urls = [

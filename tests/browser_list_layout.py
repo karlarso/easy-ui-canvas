@@ -215,7 +215,7 @@ class ListLayoutBrowser(ServerTest):
         stopped = page.locator('.card', has_text='Paused')
         stopped.locator('.more-btn').click()
         with page.expect_event('dialog') as dialog_info:
-            stopped.locator('.menu button.danger').click()
+            stopped.locator('.menu button.danger').click(no_wait_after=True)
         dialog = dialog_info.value
         self.assertIn('Paused', dialog.message)
         dialog.dismiss()
@@ -233,6 +233,30 @@ class ListLayoutBrowser(ServerTest):
           return inside && views.height >= 44 && summary.top - entry.bottom < 28;
         }'''), 'the switch should stay in the For agents row at 320px')
         self.assertGreaterEqual(page.locator('.card .primary').first.bounding_box()['height'], 44)
+        self.assertEqual(page.errors, [])
+
+    def test_desktop_mobile_preview_opens_the_qr_dialog(self):
+        page = self.open_list(1100, 800)
+        row = page.locator('#rows tr', has_text='Smoke')
+        row.locator('a.mlink', has_text='Mobile preview').click()
+        page.wait_for_selector('#phone-preview-dialog[open] #pp-url')
+        self.assertIn('/c/%s/m/' % self.canvas_id, page.locator('#pp-url').input_value())
+        self.assertEqual(page.locator('#pp-qr svg').count(), 1)
+        self.assertTrue(page.url.rstrip('/').endswith(self.list_url.rstrip('/')) or page.url.startswith(self.list_url))
+        self.assertEqual(page.locator('#phone-preview-dialog').get_by_text('Copy preview link', exact=True).count(), 1)
+        page.locator('#pp-close').click()
+        page.wait_for_function('() => !document.getElementById("phone-preview-dialog").open')
+        self.assertEqual(page.errors, [])
+
+    def test_narrow_mobile_preview_opens_the_phone_page(self):
+        page = self.open_list(390, 844)
+        card = page.locator('.card', has_text='Smoke')
+        with page.expect_popup() as popup_info:
+            card.locator('a.primary', has_text='Mobile preview').click()
+        preview = popup_info.value
+        preview.wait_for_load_state('domcontentloaded')
+        self.assertIn('/c/%s/m/' % self.canvas_id, preview.url)
+        self.assertFalse(page.locator('#phone-preview-dialog').evaluate('node => node.open'))
         self.assertEqual(page.errors, [])
 
     def test_mobile_preview_stays_available_without_start_or_stop(self):
@@ -362,7 +386,7 @@ class ListLayoutBrowser(ServerTest):
         row = page.locator('#rows tr', has_text='Paused')
         row.locator('.more-btn').click()
         page.once('dialog', lambda dialog: dialog.accept())
-        self.menu_for(page, row).locator('button.danger').click()
+        self.menu_for(page, row).locator('button.danger').click(no_wait_after=True)
         page.wait_for_function('''(id) => ![...document.querySelectorAll('#rows tr[data-id]')].some(node => node.dataset.id === id)''', arg=paused_id)
         self.assertEqual(page.locator('#view-active').get_attribute('aria-pressed'), 'true')
         page.locator('#view-archived').click()

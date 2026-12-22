@@ -113,6 +113,35 @@ footer p{margin:0}
 .menu .danger:hover:not(:disabled){background:#fef2f2}
 .card-actions .primary:focus-visible,.card-actions .rlink:focus-visible,.card-actions .more-btn:focus-visible,.menu .item:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
 .cards .empty{background:#fff;border:1px solid #e5e7eb;border-radius:12px}
+dialog{border:1px solid #e5e7eb;background:#fff;color:#1f2430;border-radius:16px;padding:20px}
+dialog::backdrop{background:#16233066}
+.panel-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.panel-top h2{font-size:18px;margin:0}
+.panel-top button{border:0;font-size:24px;padding:0 6px;background:transparent;cursor:pointer}
+.editor-actions{display:flex;gap:8px;justify-content:center;margin-top:18px}
+.editor-actions button{font:inherit;font-size:13px;min-height:38px;padding:6px 12px;border:1px solid #2563eb;border-radius:8px;background:#2563eb;color:#fff;cursor:pointer}
+#phone-preview-dialog{width:min(320px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;text-align:center}
+#phone-preview-dialog .pp-sub{font-size:12px;line-height:19px;color:#6b7280;margin:10px 0 0}
+#pp-addr-label{display:block;margin:12px 0 0;text-align:left;font-size:12px;line-height:17px;color:#6b7280}
+#pp-addr-label[hidden]{display:none}
+#pp-addr-name{display:block}
+#pp-addr{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:40px;margin-top:4px;padding:7px 10px;font-size:13px;line-height:18px;font-weight:400;text-align:left;color:#1f2430;background:#fff;border:1px solid #d1d5db;border-radius:8px}
+#pp-addr-value{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pp-addr-caret{flex:none;color:#6b7280;font-size:10px;line-height:1}
+#pp-addr-menu{position:fixed;z-index:40;box-sizing:border-box;margin:0;inset:auto;padding:4px;border:1px solid #d1d5db;border-radius:10px;background:#fff;color:#1f2430;box-shadow:0 4px 14px #0f1b2418;overflow:auto}
+#pp-addr-menu:popover-open{display:block}
+#pp-addr-menu[hidden]{display:none}
+#pp-qr{width:232px;height:232px;margin:14px auto 10px;background:#fff;border-radius:8px;line-height:0}
+#pp-qr svg{width:100%;height:100%;display:block}
+#pp-qr .pp-qr-fail{display:block;line-height:19px;font-size:12px;color:#6b7280;padding:90px 16px 0}
+#pp-url{width:100%;font-size:11px;padding:6px 8px;border:1px solid #d1d5db;border-radius:8px;background:#f3f4f6;color:#1f2430;text-align:center}
+#phone-preview-dialog .pp-hint{font-size:11px;line-height:17px;color:#6b7280;margin:8px 0 0}
+#pp-addr-menu .pp-opt{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;width:100%;margin:0;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:#1f2430;font-size:13px;line-height:18px;font-weight:400;text-align:left}
+#pp-addr-menu .pp-opt:hover,#pp-addr-menu .pp-opt:focus-visible{background:#f3f4f6}
+#pp-addr-menu .pp-opt[aria-selected="true"]{background:#f3f4f6;font-weight:600}
+#pp-addr-menu .pp-opt-text{min-width:0;overflow-wrap:break-word}
+#pp-addr-menu .pp-opt-mark{flex:none;width:1em;color:#2563eb;font-weight:600}
+#pp-addr-menu .pp-opt[aria-selected="true"] .pp-opt-mark::before{content:"✓"}
 /* One breakpoint: wide keeps the table, narrow replaces it with cards. */
 @media(max-width:700px){
 #table{display:none}
@@ -170,6 +199,8 @@ footer{padding:0 14px 20px}
 <p data-i18n="l.footer">Archiving only moves the canvas directory into trash/ inside the runtime directory. This page can show those canvases and restore them; content and history stay. This page has no authentication: use it on trusted networks only.</p>
 </details>
 </footer>
+<dialog id="phone-preview-dialog" aria-labelledby="pp-title"><div class="panel-top"><h2 data-i18n="h.mobile_preview" id="pp-title">Mobile preview</h2><button data-i18n-aria-label="h.close" id="pp-close" type="button" aria-label="Close">×</button></div><p data-i18n="h.scan_with_a_phone_to_open" id="pp-sub" class="pp-sub">Scan with a phone to open the read-only mobile preview page.</p><div id="pp-addr-label" class="pp-addr" hidden><label id="pp-addr-name" for="pp-addr" data-i18n="h.pp_address">Address</label><button type="button" id="pp-addr" aria-haspopup="listbox" aria-expanded="false" aria-controls="pp-addr-menu" aria-labelledby="pp-addr-name"><span id="pp-addr-value"></span><span class="pp-addr-caret" aria-hidden="true">▾</span></button><div id="pp-addr-menu" role="listbox" aria-labelledby="pp-addr-name" popover="manual"></div></div><div data-i18n-aria-label="h.mobile_preview_qr_code" id="pp-qr" role="img" aria-label="Mobile preview QR code"></div><input data-i18n-aria-label="h.preview_link" id="pp-url" type="text" readonly spellcheck="false" aria-label="Preview link"><p data-i18n="h.a_phone_cannot_reach_a_localhost" id="pp-hint" class="pp-hint" hidden>A phone cannot reach a localhost address. Restart the canvas with --host 0.0.0.0 (trusted networks only) and open it through your LAN address</p><p id="pp-status" class="pp-hint" hidden></p><div class="editor-actions"><button data-i18n="h.copy_preview_link" id="pp-copy" type="button" class="primary">Copy preview link</button></div></dialog>
+<script src="/tool/preview.js"></script>
 <script>
 (function(){
 'use strict';
@@ -195,10 +226,20 @@ async function api(method,path,body){
 function button(label,cls,disabled,title,handler){
   var b=el('button',cls,label);b.type='button';b.disabled=!!disabled;if(title)b.title=title;b.addEventListener('click',handler);return b;
 }
+var listPreview=null;
+function listIsNarrow(){return window.matchMedia('(max-width:700px)').matches}
+function previewDialogOpen(){var dialog=document.getElementById('phone-preview-dialog');return !!(dialog&&dialog.open)}
+function openListPreview(c){
+  if(!listPreview)listPreview=bindPhonePreviewDialog();
+  var base=canvasUrl(c).replace(/\/+$/,'');
+  listPreview.open({hostsUrl:'/api/preview-hosts',page:{origin:location.origin,base:base},subtitle:tr('h.scan_with_a_phone_to_open')});
+}
 function previewControl(c,cls){
   var pv;
-  if(!c.archived){pv=el('a',cls,tr('h.mobile_preview'));pv.href=canvasUrl(c)+'m/';pv.target='_blank';pv.rel='noopener';pv.title=tr('l.mobileTitle')}
-  else{pv=el('span',cls+' off',tr('h.mobile_preview'));pv.setAttribute('aria-disabled','true');pv.title=tr('l.mobileOff')}
+  if(!c.archived){
+    pv=el('a',cls,tr('h.mobile_preview'));pv.href=canvasUrl(c)+'m/';pv.target='_blank';pv.rel='noopener';pv.title=tr('l.mobileTitle');
+    pv.addEventListener('click',function(e){if(listIsNarrow())return;e.preventDefault();openListPreview(c)});
+  }else{pv=el('span',cls+' off',tr('h.mobile_preview'));pv.setAttribute('aria-disabled','true');pv.title=tr('l.mobileOff')}
   return pv;
 }
 function renameButton(c,cls,isBusy){return button(tr('l.rename'),cls,isBusy,tr('l.renameTitle'),function(){renameCanvas(c)})}
@@ -533,7 +574,7 @@ customSave.addEventListener('click',async function(){
     customSay(customBox.value?tr('l.agentCustomSaved'):tr('l.agentCustomCleared'),true);
   }catch(e){customSay(e.message,false);customMeter()}
 });
-refresh();timer=setInterval(function(){if(!menuVisible())refresh()},5000);
+refresh();timer=setInterval(function(){if(!menuVisible()&&!previewDialogOpen())refresh()},5000);
 })();
 </script>
 </body>

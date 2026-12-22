@@ -2671,7 +2671,7 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
             return self.send_page(BUNDLE / 'assets/canvas.html')
         if path.startswith('/tool/'):
             name = path.removeprefix('/tool/')
-            if name not in ('canvas.js', 'canvas.css', 'i18n.js'):
+            if name not in ('canvas.js', 'canvas.css', 'i18n.js', 'preview.js'):
                 return self.send_error(404)
             return self.send_file(BUNDLE / 'assets' / name)
         try:
@@ -3343,9 +3343,11 @@ class ListHandler(Handler):
                 return self.lang_get()
             if path == '/api/agent-custom':
                 return self.agent_custom_get()
+            if path == '/api/preview-hosts':
+                return self.reply(200, preview_hosts_payload(self._list_ctx.get('listeners') or [], self._list_ctx.get('port')))
             if path.startswith('/tool/'):
                 name = path.removeprefix('/tool/')
-                if name not in ('canvas.js', 'canvas.css', 'i18n.js'):
+                if name not in ('canvas.js', 'canvas.css', 'i18n.js', 'preview.js'):
                     return self.send_error(404)
                 return self.send_file(BUNDLE / 'assets' / name)
             if path == '/api/canvases':

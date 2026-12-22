@@ -82,6 +82,7 @@ class PathRoutingTest(unittest.TestCase):
         status, page, _ = request(self.base + '/c/%s/' % cid)
         self.assertEqual(status, 200)
         self.assertIn('/tool/canvas.js', page)
+        self.assertIn('/tool/preview.js', page)
         status, canvas_health, _ = request(self.base + '/c/%s/healthz' % cid)
         self.assertEqual(status, 200)
         payload = json.loads(canvas_health)
@@ -91,6 +92,10 @@ class PathRoutingTest(unittest.TestCase):
         self.assertEqual(payload['list_port'], self.port)
         self.assertEqual(request(self.base + '/c/%s/api/project' % cid)[0], 200)
         self.assertEqual(request(self.base + '/tool/canvas.js')[0], 200)
+        self.assertEqual(request(self.base + '/tool/preview.js')[0], 200)
+        status, hosts, _ = request(self.base + '/api/preview-hosts')
+        self.assertEqual(status, 200)
+        self.assertIn('addresses', json.loads(hosts))
         self.assertEqual(request(self.base + '/c/%s/m/' % cid)[0], 200)
         self.assertEqual(request(self.base + '/c/%s/m/' % cid, 'POST', {})[0], 405)
         paths = [
