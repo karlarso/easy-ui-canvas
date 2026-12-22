@@ -18,15 +18,12 @@ main{padding:12px 28px 40px;container-type:inline-size}
 table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;table-layout:fixed}
 /* Short columns stay one line wide. Name takes whatever is left and truncates. */
 #table col.c-id{width:84px}
-#table col.c-port{width:72px}
-#table col.c-status{width:132px}
 #table col.c-created{width:176px}
-#table col.c-actions{width:224px}
+#table col.c-actions{width:300px}
 th,td{text-align:left;padding:10px 14px;border-bottom:1px solid #eef0f3;vertical-align:top;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #table td.empty{white-space:normal;overflow:visible;text-overflow:clip}
 @container (max-width:800px){
 #table col.c-id{width:68px}
-#table col.c-status{width:108px}
 #table col.c-created{width:112px}
 }
 th{font-size:12px;color:#6b7280;background:#fafbfc;font-weight:600}
@@ -59,14 +56,14 @@ td.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-si
 .lock{display:inline-flex;flex:0 0 auto;color:#6b7280}
 .lock svg{display:block}
 .row-actions{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;min-width:0}
-.row-actions .mlink,.row-actions .more-btn{margin-right:0;flex:0 0 auto}
+.row-actions .mlink,.row-actions .rlink,.row-actions .more-btn{margin-right:0;flex:0 0 auto}
 .actions .menu{width:max-content;max-width:100%;min-width:10em;margin-top:8px}
 .actions .menu .item{margin-right:0}
 /* Wide screens lift this menu out of the row. Narrow screens keep it in the card. */
 .menu-float{position:fixed;z-index:30;margin:0;width:max-content;min-width:10em;max-width:min(18em,calc(100vw - 16px));background:#fff;box-shadow:0 8px 24px rgba(15,23,42,.14)}
 .menu-float a.item:hover,.menu-float button.item:hover:not(:disabled){background:#f3f4f6}
 .empty{padding:28px;text-align:center;color:#6b7280}
-#msg{margin:10px 0 0;min-height:20px;font-size:13px;color:#b91c1c}
+#msg{margin:10px 0 0;min-height:20px;font-size:13px;color:#b91c1c;overflow-wrap:break-word}
 .agent-entry{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:10px 0 0;font-size:13px;color:#6b7280}
 .agent-entry a.for-agents{display:inline-flex;align-items:center;min-height:32px;padding:4px 12px;border:1px solid #2563eb;border-radius:8px;background:#fff;color:#2563eb;font-weight:600;text-decoration:none}
 .agent-entry a.for-agents:hover{background:#eff6ff}
@@ -99,13 +96,14 @@ footer p{margin:0}
 .card .badge{flex:0 0 auto;margin-top:2px}
 .card .meta{margin:6px 0 0;color:#6b7280;font-size:13px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card .sub{margin-top:2px}
-.card-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;row-gap:10px;align-items:stretch;margin-top:12px}
-.card-actions .primary{grid-column:1;grid-row:1;display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:0;padding:10px 14px;border-radius:10px;font:inherit;font-size:15px;font-weight:600;border:1px solid #2563eb;background:#2563eb;color:#fff;text-decoration:none;text-align:center;cursor:pointer;touch-action:manipulation;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-actions{display:flex;flex-wrap:wrap;column-gap:10px;row-gap:10px;align-items:stretch;margin-top:12px}
+.card-actions .primary{flex:1 1 8em;display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:0;padding:10px 14px;border-radius:10px;font:inherit;font-size:15px;font-weight:600;border:1px solid #2563eb;background:#2563eb;color:#fff;text-decoration:none;text-align:center;cursor:pointer;touch-action:manipulation;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card-actions .primary:hover:not(:disabled):not(.off){background:#1d4ed8}
 .card-actions .primary:disabled,.card-actions .primary.off{opacity:.45;cursor:not-allowed}
-.card-actions .more-btn{grid-column:2;grid-row:1;min-height:44px;min-width:44px;padding:10px 16px;font:inherit;font-size:15px;border:1px solid #d1d5db;border-radius:10px;background:#fff;color:#1f2430;cursor:pointer;touch-action:manipulation;white-space:nowrap}
-.card-actions .more-btn:hover,.card-actions .more-btn[aria-expanded="true"]{background:#f3f4f6}
-.menu{grid-column:1 / -1;grid-row:2;display:flex;flex-direction:column;gap:2px;background:#f8fafc;border:1px solid #e5e7eb;border-radius:10px;padding:6px}
+.card-actions .rlink,.card-actions .more-btn{flex:0 0 auto;min-height:44px;min-width:44px;padding:10px 14px;font:inherit;font-size:15px;border:1px solid #d1d5db;border-radius:10px;background:#fff;color:#1f2430;cursor:pointer;touch-action:manipulation;white-space:nowrap}
+.card-actions .rlink:hover:not(:disabled),.card-actions .more-btn:hover,.card-actions .more-btn[aria-expanded="true"]{background:#f3f4f6}
+.card-actions .rlink:disabled{opacity:.45;cursor:not-allowed}
+.menu{flex:1 1 100%;display:flex;flex-direction:column;gap:2px;background:#f8fafc;border:1px solid #e5e7eb;border-radius:10px;padding:6px}
 .menu[hidden]{display:none}
 .menu .item{min-height:44px;display:flex;align-items:center;width:100%;padding:8px 12px;border:0;border-radius:8px;background:transparent;font:inherit;font-size:15px;color:#1f2430;text-align:left;text-decoration:none;cursor:pointer;touch-action:manipulation}
 .menu a.item:hover,.menu button.item:hover:not(:disabled){background:#fff}
@@ -113,8 +111,37 @@ footer p{margin:0}
 .menu .sep{height:1px;background:#e5e7eb;margin:8px 8px}
 .menu .danger{color:#b91c1c}
 .menu .danger:hover:not(:disabled){background:#fef2f2}
-.card-actions .primary:focus-visible,.card-actions .more-btn:focus-visible,.menu .item:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+.card-actions .primary:focus-visible,.card-actions .rlink:focus-visible,.card-actions .more-btn:focus-visible,.menu .item:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
 .cards .empty{background:#fff;border:1px solid #e5e7eb;border-radius:12px}
+dialog{border:1px solid #e5e7eb;background:#fff;color:#1f2430;border-radius:16px;padding:20px}
+dialog::backdrop{background:#16233066}
+.panel-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.panel-top h2{font-size:18px;margin:0}
+.panel-top button{border:0;font-size:24px;padding:0 6px;background:transparent;cursor:pointer}
+.editor-actions{display:flex;gap:8px;justify-content:center;margin-top:18px}
+.editor-actions button{font:inherit;font-size:13px;min-height:38px;padding:6px 12px;border:1px solid #2563eb;border-radius:8px;background:#2563eb;color:#fff;cursor:pointer}
+#phone-preview-dialog{width:min(320px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;text-align:center}
+#phone-preview-dialog .pp-sub{font-size:12px;line-height:19px;color:#6b7280;margin:10px 0 0}
+#pp-addr-label{display:block;margin:12px 0 0;text-align:left;font-size:12px;line-height:17px;color:#6b7280}
+#pp-addr-label[hidden]{display:none}
+#pp-addr-name{display:block}
+#pp-addr{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:40px;margin-top:4px;padding:7px 10px;font-size:13px;line-height:18px;font-weight:400;text-align:left;color:#1f2430;background:#fff;border:1px solid #d1d5db;border-radius:8px}
+#pp-addr-value{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pp-addr-caret{flex:none;color:#6b7280;font-size:10px;line-height:1}
+#pp-addr-menu{position:fixed;z-index:40;box-sizing:border-box;margin:0;inset:auto;padding:4px;border:1px solid #d1d5db;border-radius:10px;background:#fff;color:#1f2430;box-shadow:0 4px 14px #0f1b2418;overflow:auto}
+#pp-addr-menu:popover-open{display:block}
+#pp-addr-menu[hidden]{display:none}
+#pp-qr{width:232px;height:232px;margin:14px auto 10px;background:#fff;border-radius:8px;line-height:0}
+#pp-qr svg{width:100%;height:100%;display:block}
+#pp-qr .pp-qr-fail{display:block;line-height:19px;font-size:12px;color:#6b7280;padding:90px 16px 0}
+#pp-url{width:100%;font-size:11px;padding:6px 8px;border:1px solid #d1d5db;border-radius:8px;background:#f3f4f6;color:#1f2430;text-align:center}
+#phone-preview-dialog .pp-hint{font-size:11px;line-height:17px;color:#6b7280;margin:8px 0 0}
+#pp-addr-menu .pp-opt{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;width:100%;margin:0;padding:8px 10px;border:0;border-radius:8px;background:transparent;color:#1f2430;font-size:13px;line-height:18px;font-weight:400;text-align:left}
+#pp-addr-menu .pp-opt:hover,#pp-addr-menu .pp-opt:focus-visible{background:#f3f4f6}
+#pp-addr-menu .pp-opt[aria-selected="true"]{background:#f3f4f6;font-weight:600}
+#pp-addr-menu .pp-opt-text{min-width:0;overflow-wrap:break-word}
+#pp-addr-menu .pp-opt-mark{flex:none;width:1em;color:#2563eb;font-weight:600}
+#pp-addr-menu .pp-opt[aria-selected="true"] .pp-opt-mark::before{content:"✓"}
 /* One breakpoint: wide keeps the table, narrow replaces it with cards. */
 @media(max-width:700px){
 #table{display:none}
@@ -159,9 +186,9 @@ footer{padding:0 14px 20px}
 </header>
 <main>
 <table data-i18n-aria-label="l.tableLabel" id="table" aria-label="Canvases">
-<colgroup><col class="c-id"><col class="c-name"><col class="c-port"><col class="c-status"><col class="c-created"><col class="c-actions"></colgroup>
-<thead><tr><th data-i18n="l.colId">ID</th><th data-i18n="l.colName">Name</th><th data-i18n="l.colPort">Port</th><th data-i18n="l.colStatus">Status</th><th data-i18n="l.colCreated">Created</th><th data-i18n="l.colActions">Actions</th></tr></thead>
-<tbody id="rows"><tr><td data-i18n="c.loading" colspan="6" class="empty">Loading…</td></tr></tbody>
+<colgroup><col class="c-id"><col class="c-name"><col class="c-created"><col class="c-actions"></colgroup>
+<thead><tr><th data-i18n="l.colId">ID</th><th data-i18n="l.colName">Name</th><th data-i18n="l.colCreated">Created</th><th data-i18n="l.colActions">Actions</th></tr></thead>
+<tbody id="rows"><tr><td data-i18n="c.loading" colspan="4" class="empty">Loading…</td></tr></tbody>
 </table>
 <div id="cards" class="cards" data-i18n-aria-label="l.tableLabel" aria-label="Canvases"><div class="empty" data-i18n="c.loading">Loading…</div></div>
 </main>
@@ -172,14 +199,16 @@ footer{padding:0 14px 20px}
 <p data-i18n="l.footer">Archiving only moves the canvas directory into trash/ inside the runtime directory. This page can show those canvases and restore them; content and history stay. This page has no authentication: use it on trusted networks only.</p>
 </details>
 </footer>
+<dialog id="phone-preview-dialog" aria-labelledby="pp-title"><div class="panel-top"><h2 data-i18n="h.mobile_preview" id="pp-title">Mobile preview</h2><button data-i18n-aria-label="h.close" id="pp-close" type="button" aria-label="Close">×</button></div><p data-i18n="h.scan_with_a_phone_to_open" id="pp-sub" class="pp-sub">Scan with a phone to open the read-only mobile preview page.</p><div id="pp-addr-label" class="pp-addr" hidden><label id="pp-addr-name" for="pp-addr" data-i18n="h.pp_address">Address</label><button type="button" id="pp-addr" aria-haspopup="listbox" aria-expanded="false" aria-controls="pp-addr-menu" aria-labelledby="pp-addr-name"><span id="pp-addr-value"></span><span class="pp-addr-caret" aria-hidden="true">▾</span></button><div id="pp-addr-menu" role="listbox" aria-labelledby="pp-addr-name" popover="manual"></div></div><div data-i18n-aria-label="h.mobile_preview_qr_code" id="pp-qr" role="img" aria-label="Mobile preview QR code"></div><input data-i18n-aria-label="h.preview_link" id="pp-url" type="text" readonly spellcheck="false" aria-label="Preview link"><p data-i18n="h.a_phone_cannot_reach_a_localhost" id="pp-hint" class="pp-hint" hidden>A phone cannot reach a localhost address. Restart the canvas with --host 0.0.0.0 (trusted networks only) and open it through your LAN address</p><p id="pp-status" class="pp-hint" hidden></p><div class="editor-actions"><button data-i18n="h.copy_preview_link" id="pp-copy" type="button" class="primary">Copy preview link</button></div></dialog>
+<script src="/tool/preview.js"></script>
 <script>
 (function(){
 'use strict';
 var rowsEl=document.getElementById('rows'),cardsEl=document.getElementById('cards'),summaryEl=document.getElementById('summary'),msgEl=document.getElementById('msg');
-var busy={},timer=null,view='active',refreshGen=0,STATUS={running:tr('l.st.running'),stopped:tr('l.st.stopped'),unresponsive:tr('l.st.unresponsive'),archived:tr('l.st.archived')};
+var busy={},timer=null,view='active',refreshGen=0;
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
 function say(text,ok){msgEl.textContent=text||'';msgEl.className=ok?'ok':''}
-function canvasUrl(c){return location.protocol+'//'+location.hostname+':'+c.port+'/'}
+function canvasUrl(c){return (c.path||('/c/'+encodeURIComponent(c.id)+'/'))}
 // Fallback when the server omits display_id. Keep in sync with frameRefCanvasLabel in canvas.js
 // (this page does not load that file): server display_id wins; otherwise '#' + digits unless the id is exactly 6 digits.
 function canvasLabel(c){if(c.display_id)return c.display_id;var id=String(c.id||'');return /^[1-9]\d*$/.test(id)&&id.length!==6?'#'+id:id}
@@ -197,16 +226,29 @@ async function api(method,path,body){
 function button(label,cls,disabled,title,handler){
   var b=el('button',cls,label);b.type='button';b.disabled=!!disabled;if(title)b.title=title;b.addEventListener('click',handler);return b;
 }
+var listPreview=null;
+function listIsNarrow(){return window.matchMedia('(max-width:700px)').matches}
+function previewDialogOpen(){var dialog=document.getElementById('phone-preview-dialog');return !!(dialog&&dialog.open)}
+function openListPreview(c){
+  if(!listPreview)listPreview=bindPhonePreviewDialog();
+  var base=canvasUrl(c).replace(/\/+$/,'');
+  listPreview.open({hostsUrl:'/api/preview-hosts',page:{origin:location.origin,base:base},subtitle:tr('h.scan_with_a_phone_to_open')});
+}
 function previewControl(c,cls){
   var pv;
-  if(c.status==='running'){pv=el('a',cls,tr('h.mobile_preview'));pv.href=canvasUrl(c)+'m/';pv.target='_blank';pv.rel='noopener';pv.title=tr('l.mobileTitle')}
-  else{pv=el('span',cls+' off',tr('h.mobile_preview'));pv.setAttribute('aria-disabled','true');pv.title=tr('l.mobileOff')}
+  if(!c.archived){
+    pv=el('a',cls,tr('h.mobile_preview'));pv.href=canvasUrl(c)+'m/';pv.target='_blank';pv.rel='noopener';pv.title=tr('l.mobileTitle');
+    pv.addEventListener('click',function(e){if(listIsNarrow())return;e.preventDefault();openListPreview(c)});
+  }else{pv=el('span',cls+' off',tr('h.mobile_preview'));pv.setAttribute('aria-disabled','true');pv.title=tr('l.mobileOff')}
   return pv;
 }
-function stopButton(c,cls,isBusy){return button(tr('l.stop'),cls,isBusy,tr('l.stopTitle'),function(){stop(c)})}
 function renameButton(c,cls,isBusy){return button(tr('l.rename'),cls,isBusy,tr('l.renameTitle'),function(){renameCanvas(c)})}
+function renameControl(c,cls,isBusy){
+  if(c.archived||c.metadata_missing)return null;
+  return renameButton(c,cls,isBusy);
+}
 function removeButton(c,cls,isBusy){
-  return button(tr('l.remove'),cls,isBusy||c.status==='running',c.status==='running'?tr('l.removeRunning'):tr('l.removeTitle'),function(){remove(c)});
+  return button(tr('l.remove'),cls,isBusy,tr('l.removeTitle'),function(){remove(c)});
 }
 var floatMenu=null,floatBtn=null;
 function menuNodes(){
@@ -294,17 +336,10 @@ function fillMenu(menu,c,isBusy){
     menu.append(button(tr('l.restore'),'item',isBusy,tr('l.restoreTitle'),function(){restore(c)}));
     return;
   }
-  if(!c.metadata_missing)menu.append(renameButton(c,'item',isBusy));
   if(c.locked&&!c.metadata_missing)menu.append(button(tr('l.unlock'),'item',isBusy,tr('l.unlockTitle'),function(){unlock(c)}));
-  else if(c.status==='running'&&!c.metadata_missing)menu.append(button(tr('l.lock'),'item',isBusy,tr('l.lockTitle'),function(){lock(c)}));
-  if(c.status==='running'){
-    var open=el('a','item',tr('l.open'));open.href=canvasUrl(c);open.target='_blank';open.rel='noopener';open.title=tr('l.openTitle');
-    menu.append(open);
-  }
-  if(c.status==='stopped'&&!c.metadata_missing)menu.append(button(tr('l.start'),'item',isBusy,tr('l.startTitle'),function(){start(c)}));
-  if(!c.locked&&(c.status==='running'||(c.status==='unresponsive'&&!c.metadata_missing)))menu.append(stopButton(c,'item',isBusy));
+  else if(!c.metadata_missing)menu.append(button(tr('l.lock'),'item',isBusy,tr('l.lockTitle'),function(){lock(c)}));
   if(!c.locked){
-    menu.append(el('div','sep'));
+    if(menu.childNodes.length)menu.append(el('div','sep'));
     menu.append(removeButton(c,'item danger',isBusy));
   }
 }
@@ -316,7 +351,7 @@ function moreControl(c,menu){
 function nameNotes(c){
   var sub=[];
   if(c.archived&&c.archived_at)sub.push(tr('l.archivedWhen',{time:when(c.archived_at)}));
-  if(c.status_note)sub.push(c.status_note);if(c.project_path)sub.push(c.project_path);
+  if(c.metadata_missing)sub.push(tr('s.metaMissing'));if(c.project_path)sub.push(c.project_path);
   return sub;
 }
 function subLine(text){
@@ -330,18 +365,18 @@ function renderRow(c){
   if(label)idCell.title=label;
   row.append(idCell);
   var nameTd=el('td','name');
-  if(!c.archived&&c.status==='running'){
+  if(!c.archived){
     var a=el('a','',c.name);a.href=canvasUrl(c);a.target='_blank';a.rel='noopener';nameTd.append(nameLine(c,a));
   }else nameTd.append(nameLine(c,el('span','plain',c.name)));
   var sub=nameNotes(c);
   if(sub.length)nameTd.append(subLine(sub.join(' · ')));
   row.append(nameTd);
-  row.append(el('td','mono',String(c.port)));
-  var st=el('td');st.append(el('span','badge '+c.status,STATUS[c.status]||c.status));row.append(st);
   var createdText=when(c.created_at),created=el('td','sub',createdText);
   if(createdText)created.title=createdText;
   row.append(created);
   var act=el('td','actions'),isBusy=!!busy[busyKey(c)],bar=el('div','row-actions');
+  var rename=renameControl(c,'rlink',isBusy);
+  if(rename)bar.append(rename);
   bar.append(previewControl(c,'mlink'));
   var menu=el('div','menu');
   menu.id='row-menu-'+(c.trash||c.id);menu.hidden=true;menu.setAttribute('role','group');menu.setAttribute('aria-label',tr('l.actionsFor',{name:c.name}));
@@ -354,18 +389,19 @@ function renderRow(c){
 function renderCard(c){
   var card=el('article','card');card.dataset.id=c.id;if(c.trash)card.dataset.trash=c.trash;
   var top=el('div','card-top'),title=el('div','card-title');
-  if(!c.archived&&c.status==='running'){
+  if(!c.archived){
     var link=el('a','',c.name);link.href=canvasUrl(c);link.target='_blank';link.rel='noopener';title.append(nameLine(c,link));
   }else title.append(nameLine(c,el('span','plain',c.name)));
   top.append(title);
-  top.append(el('span','badge '+c.status,STATUS[c.status]||c.status));
   card.append(top);
-  var metaText=tr('l.cardMeta',{id:canvasLabel(c),port:String(c.port)}),meta=el('p','meta',metaText);
+  var metaText=tr('l.cardMeta',{id:canvasLabel(c)}),meta=el('p','meta',metaText);
   if(metaText)meta.title=metaText;
   card.append(meta);
   var notes=nameNotes(c);
   if(notes.length)card.append(subLine(notes.join(' · ')));
   var isBusy=!!busy[busyKey(c)],actions=el('div','card-actions');
+  var rename=renameControl(c,'rlink',isBusy);
+  if(rename)actions.append(rename);
   actions.append(previewControl(c,'primary'));
   var menu=el('div','menu');
   menu.id='menu-'+(c.trash||c.id);menu.hidden=true;menu.setAttribute('role','group');menu.setAttribute('aria-label',tr('l.actionsFor',{name:c.name}));
@@ -388,7 +424,7 @@ function render(list){
   summaryEl.textContent=summaryText(list);
   if(!list.length){
     var empty=emptyText();
-    var row=el('tr'),td=el('td','empty',empty);td.colSpan=6;row.append(td);rowsEl.append(row);
+    var row=el('tr'),td=el('td','empty',empty);td.colSpan=4;row.append(td);rowsEl.append(row);
     cardsEl.append(el('div','empty',empty));
     return;
   }
@@ -430,22 +466,18 @@ async function renameCanvas(c){
   }catch(e){say(e.message,false)}
   finally{busy[c.id]=false;await refresh()}
 }
-async function start(c){
-  await act(c,'POST',canvasPath(c)+'/start',tr('l.starting'),function(r){return tr('l.started',{name:c.name,port:r.port})});
-}
-async function stop(c){await act(c,'POST',canvasPath(c)+'/stop',tr('l.stopping'),function(){return tr('l.stopped',{name:c.name})})}
 async function lock(c){await act(c,'POST',canvasPath(c)+'/lock',tr('l.locking'),function(){return tr('l.locked',{name:c.name})})}
 async function unlock(c){await act(c,'POST',canvasPath(c)+'/unlock',tr('l.unlocking'),function(){return tr('l.unlocked',{name:c.name})})}
 async function remove(c){
   var info;
   try{info=await api('GET',canvasPath(c))}catch(e){say(e.message,false);return}
   var s=info.stats||{};
-  var text=tr('l.confirm',{name:c.name,id:canvasLabel(c),port:c.port,active:s.comments_active||0,total:s.comments_total||0,snaps:s.snapshots||0,kb:Math.round((s.size_bytes||0)/1024)});
+  var text=tr('l.confirm',{name:c.name,id:canvasLabel(c),active:s.comments_active||0,total:s.comments_total||0,snaps:s.snapshots||0,kb:Math.round((s.size_bytes||0)/1024)});
   if(!window.confirm(text))return;
   await act(c,'DELETE',canvasPath(c),tr('l.removing'),function(r){return tr('l.removed',{name:c.name,trash:r.trash||'trash/'})});
 }
 async function restore(c){
-  var text=tr('l.restorePrompt',{name:c.name,id:canvasLabel(c),port:c.port});
+  var text=tr('l.restorePrompt',{name:c.name,id:canvasLabel(c)});
   if(!window.confirm(text))return;
   var key=busyKey(c);
   if(busy[key])return;
@@ -453,7 +485,7 @@ async function restore(c){
   try{
     var payload=c.trash?{trash:c.trash}:{};
     var r=await api('POST',canvasPath(c)+'/restore',payload);
-    say(r&&r.port_changed?tr('l.restoredPort',{name:c.name,port:r.port}):tr('l.restored',{name:c.name}),true);
+    say(tr('l.restored',{name:c.name}),true);
     view='active';setViewPressed();
   }catch(e){say(e.message,false)}
   finally{busy[key]=false;await refresh()}
@@ -542,7 +574,7 @@ customSave.addEventListener('click',async function(){
     customSay(customBox.value?tr('l.agentCustomSaved'):tr('l.agentCustomCleared'),true);
   }catch(e){customSay(e.message,false);customMeter()}
 });
-refresh();timer=setInterval(function(){if(!menuVisible())refresh()},5000);
+refresh();timer=setInterval(function(){if(!menuVisible()&&!previewDialogOpen())refresh()},5000);
 })();
 </script>
 </body>

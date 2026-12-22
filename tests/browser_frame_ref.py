@@ -13,6 +13,7 @@ import shutil
 import sys
 import unittest
 from pathlib import Path
+from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_server  # noqa: E402
@@ -45,7 +46,7 @@ def shown_canvas_id(cid):
 
 def setup_canvas(cli, tmp, name, frames, revs):
     created = json.loads(cli('new', '--name', name))
-    cdir = next((Path(tmp) / 'canvases').glob('%d-*' % created['port']))
+    cdir = Path(tmp) / 'canvases' / created['id']
     project = json.loads((cdir / 'project.json').read_text())
     project['frames'] = frames
     project.pop('groupColumns', None)
@@ -71,9 +72,9 @@ class FrameRef(test_server.ServerTest):
                   {'id': 'f02', 'title': '02 Next', 'width': 390, 'height': 700, 'path': 'frames/f02.html'},
                   {'id': 'f03', 'title': '03 A very long frame title that needs more than one line in the title bar', 'width': 390, 'height': 700, 'path': 'frames/f02.html'}]
         created, cls.cdir = setup_canvas(cls.cli, cls.tmp, 'Frame ref', frames, ['r1', 'r2', 'r3'])  # snapshots r1, r2; live r3
-        cls.cid, cls.url = created['id'], 'http://127.0.0.1:%d' % created['port']
+        cls.cid, cls.url = created['id'], created['url'].rstrip('/')
         bare, _ = setup_canvas(cls.cli, cls.tmp, 'No snapshots', frames, ['r1'])
-        cls.bare_id, cls.bare_url = bare['id'], 'http://127.0.0.1:%d' % bare['port']
+        cls.bare_id, cls.bare_url = bare['id'], bare['url'].rstrip('/')
         cls.pw = sync_playwright().start()
         cls.addClassCleanup(cls.pw.stop)
         launch = {'args': ['--no-sandbox']}
@@ -96,7 +97,7 @@ class FrameRef(test_server.ServerTest):
         self.addCleanup(context.close)
         page.goto(url or self.url)
         page.wait_for_selector('#board>.frame .frame-ref', state='attached')
-        page.wait_for_function("fetch('/api/snapshots').then(()=>true)")
+        page.wait_for_function("fetch((location.pathname.match(/^\\/c\\/[^/]+/)||[''])[0]+'/api/snapshots').then(()=>true)")
         page.wait_for_timeout(400)  # /healthz and /api/snapshots answered
         return page
 
@@ -333,7 +334,7 @@ class FrameRef(test_server.ServerTest):
             self.assertTrue(page.locator('#annotate').is_disabled())
             self.assertEqual(page.evaluate('location.href'), self.url + '/?rev=r1')
             self.assertTrue(page.evaluate("performance.getEntriesByType('resource').some(e=>e.name.includes('/api/snapshots/r1/project'))"))
-            live = page.evaluate("fetch('/api/project').then(r=>r.json()).then(p=>p.revision)")
+            live = page.evaluate("fetch((location.pathname.match(/^\\/c\\/[^/]+/)||[''])[0]+'/api/project').then(r=>r.json()).then(p=>p.revision)")
             self.assertEqual(live, 'r3')  # the page is showing r1, not the live revision
             page.click('#history-copy')
             page.wait_for_function("document.getElementById('history-copy').textContent==='Copied'")
@@ -551,7 +552,7 @@ class FrameRef(test_server.ServerTest):
     def test_history_copy_picks_a_bound_address(self):
         self.cli('lang', 'en')
         page = self.open()
-        port = int(self.url.rsplit(':', 1)[-1])
+        port = urlparse(self.url).port
         mode = {'name': 'many'}
 
         def fulfill(route):
@@ -580,8 +581,8 @@ class FrameRef(test_server.ServerTest):
             self.assertIn('version r1', page.inner_text('#hist-link-sub'))
             urls = page.locator('#hist-link-list button').evaluate_all('els => els.map(el => el.dataset.url)')
             origin = self.url + '/?rev=r1'
-            lan = 'http://192.168.1.20:%d/?rev=r1' % port
-            tail = 'http://100.64.8.8:%d/?rev=r1' % port
+            lan = 'http://192.168.1.20:%d/c/%s/?rev=r1' % (port, self.cid)
+            tail = 'http://100.64.8.8:%d/c/%s/?rev=r1' % (port, self.cid)
             self.assertEqual(urls[0], origin)
             self.assertEqual(urls.count(origin), 1)
             self.assertIn(lan, urls)
@@ -637,7 +638,7 @@ class FrameRef(test_server.ServerTest):
             page.wait_for_selector('#history-menu .hm-row .hm-copy')
             page.locator('#history-menu .hm-row', has_text='r1').locator('.hm-copy').click()
             page.wait_for_selector('#hist-link-dialog[open] #hist-link-list[data-ready="1"] button')
-            flow_tail = 'http://100.64.8.8:%d/?rev=r1#view=flow&frame=f02&rev=r1' % port
+            flow_tail = 'http://100.64.8.8:%d/c/%s/?rev=r1#view=flow&frame=f02&rev=r1' % (port, self.cid)
             page.locator('#hist-link-list button[data-url="%s"]' % flow_tail).click()
             self.assertEqual(self.copied(page, 2), flow_tail)
             page.keyboard.press('Escape')
@@ -669,7 +670,7 @@ class FrameRef(test_server.ServerTest):
             self.cli('lang', 'zh')
             page.reload()
             page.wait_for_selector('#board>.frame .frame-ref', state='attached')
-            page.wait_for_function("fetch('/api/snapshots').then(()=>true)")
+            page.wait_for_function("fetch((location.pathname.match(/^\\/c\\/[^/]+/)||[''])[0]+'/api/snapshots').then(()=>true)")
             page.wait_for_timeout(400)
             mode['name'] = 'many'
             page.click('#history')

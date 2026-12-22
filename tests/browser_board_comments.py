@@ -43,7 +43,7 @@ class BoardComments(test_server.ServerTest):
     @classmethod
     def make(cls, name, notes=True):
         created = json.loads(cls.cli('new', '--name', name))
-        cdir = next((Path(cls.tmp) / 'canvases').glob('%d-*' % created['port']))
+        cdir = Path(cls.tmp) / 'canvases' / created['id']
         project = json.loads((cdir / 'project.json').read_text())
         project['frames'] = [
             {'id': 'f01', 'title': 'Screen 1', 'width': 390, 'height': 700, 'path': 'frames/f01.html', 'state': 'Draft'},
@@ -60,7 +60,7 @@ class BoardComments(test_server.ServerTest):
             (cdir / 'frames' / 'note-intro.html').write_text(NOTE_INTRO)
             (cdir / 'frames' / 'note-below.html').write_text(NOTE_BELOW)
         (cdir / 'project.json').write_text(json.dumps(project, indent=2))
-        return 'http://127.0.0.1:%d' % created['port'], cdir, created['id'], project
+        return created['url'].rstrip('/'), cdir, created['id'], project
 
     @classmethod
     def make_grouped(cls, name, groups=GROUPS):

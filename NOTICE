@@ -7,7 +7,7 @@ Licensed under the Apache License, Version 2.0; see the LICENSE file.
 Third-party software
 --------------------
 
-The <qr-encoder> section of assets/canvas.js is adapted from the QR Code
+The <qr-encoder> section of assets/preview.js is adapted from the QR Code
 generator library by Project Nayuki
 (https://www.nayuki.io/page/qr-code-generator-library), which is licensed under
 the MIT License. That section remains subject to the following notice:

@@ -79,25 +79,20 @@ class ServerTest(unittest.TestCase):
         cls.addClassCleanup(cls._shutdown)  # runs even when setUpClass fails half way
         base = free_block()
         cls.list_port = base
-        cls.env = dict(os.environ, UI_CANVAS_RUNTIME=cls.tmp, UI_CANVAS_LIST_PORT=str(base),
-                       UI_CANVAS_PORT_RANGE='%d-%d' % (base + 1, base + 9))
+        cls.env = dict(os.environ, UI_CANVAS_RUNTIME=cls.tmp, UI_CANVAS_LIST_PORT=str(base))
         for key in ('UI_CANVAS_BIND', 'UI_CANVAS_LANG'):
             cls.env.pop(key, None)
         cls.env['LC_ALL'] = cls.env['LANG'] = 'C'
         cls.cli('ensure-list')
         created = json.loads(cls.cli('new', '--name', 'Smoke'))
-        cls.canvas_id, cls.canvas_port = created['id'], created['port']
+        cls.canvas_id = created['id']
         cls.created = created
         cls.list_url = 'http://127.0.0.1:%d' % cls.list_port
-        cls.canvas_url = 'http://127.0.0.1:%d' % cls.canvas_port
+        cls.canvas_url = cls.list_url + '/c/' + cls.canvas_id
+        cls.canvas_port = cls.list_port
 
     @classmethod
     def _shutdown(cls):
-        try:
-            for item in json.loads(cls.cli('list'))['canvases']:
-                cls.cli('stop', '--canvas', item['id'], check=False)
-        except Exception:
-            pass
         try:
             health = json.loads(http('http://127.0.0.1:%d/healthz' % cls.list_port)[1])
             os.kill(health['pid'], 15)
@@ -126,7 +121,7 @@ class ServerTest(unittest.TestCase):
         ip = lan_ip()
         if not ip:
             self.skipTest('no non-loopback address on this machine')
-        for port in (self.list_port, self.canvas_port):
+        for port in (self.list_port,):
             sock = socket.socket()
             sock.settimeout(2)
             try:
@@ -137,7 +132,7 @@ class ServerTest(unittest.TestCase):
     def test_host_header_guard(self):
         for url in (self.list_url, self.canvas_url):
             self.assertEqual(http(url + '/healthz', headers={'Host': 'evil.example'})[0], 403)
-            self.assertEqual(http(url + '/healthz', headers={'Host': 'localhost:%s' % url.rsplit(':', 1)[1]})[0], 200)
+            self.assertEqual(http(url + '/healthz', headers={'Host': 'localhost:%s' % self.list_port})[0], 200)
             self.assertEqual(http(url + '/healthz')[0], 200)
 
     def test_cross_origin_write_rejected(self):
@@ -200,7 +195,7 @@ class ServerTest(unittest.TestCase):
         self.assertRegex(self.canvas_id, r'^[1-9]\d*$')
         self.assertEqual(self.created['display_id'], '#' + self.canvas_id)
         self.assertNotIn('#', self.created['dir'])
-        self.assertTrue(self.created['dir'].endswith('-' + self.canvas_id))
+        self.assertTrue(self.created['dir'].endswith('/' + self.canvas_id) or self.created['dir'].endswith(self.canvas_id))
         status, text = http(self.canvas_url + '/healthz')
         self.assertEqual(status, 200)
         health = json.loads(text)
@@ -215,9 +210,9 @@ class ServerTest(unittest.TestCase):
 
     def test_rename_display_name(self):
         created = json.loads(self.cli('new', '--name', 'Before'))
-        cid, port = created['id'], created['port']
+        cid = created['id']
         cdir = Path(created['dir'])
-        url = 'http://127.0.0.1:%d' % port
+        url = self.list_url + '/c/' + cid
         try:
             status, text = http(url + '/api/project')
             self.assertEqual(status, 200)
@@ -239,7 +234,6 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(body['name'], 'Alpha')
             self.assertEqual(body['id'], cid)
             self.assertEqual(body['display_id'], '#' + cid)
-            self.assertEqual(body['port'], port)
             self.assertEqual(body['dir'], cdir.name)
             self.assertEqual(body['project_id'], project['id'])
             self.assertEqual(body['revision'], project['revision'])
@@ -260,11 +254,11 @@ class ServerTest(unittest.TestCase):
             health = json.loads(text)
             self.assertEqual(health['name'], 'Alpha')
             self.assertEqual(health['id'], cid)
-            self.assertEqual(health['port'], port)
+            self.assertEqual(health['port'], self.list_port)
             status, text = http(self.list_url + '/api/canvases')
             listed = {item['id']: item for item in json.loads(text)['canvases']}
             self.assertEqual(listed[cid]['name'], 'Alpha')
-            self.assertEqual(listed[cid]['port'], port)
+            self.assertEqual(listed[cid]['path'], '/c/%s/' % cid)
             self.assertEqual(listed[cid]['dir'], cdir.name)
             for bad in ('   ', 'x' * 101):
                 status, text = http(self.list_url + '/api/canvases/%s/rename' % cid, 'POST', {'name': bad},
@@ -275,7 +269,6 @@ class ServerTest(unittest.TestCase):
             status, text = http(url + '/api/rename', 'POST', {'name': '  Beta  '}, {'Origin': url})
             self.assertEqual(status, 200, text)
             self.assertEqual(json.loads(text)['name'], 'Beta')
-            self.assertEqual(json.loads(text)['port'], port)
             self.assertEqual(json.loads(text)['dir'], cdir.name)
             self.assertEqual(json.loads(text)['revision'], project['revision'])
             self.assertEqual(json.loads((cdir / 'canvas.json').read_text(encoding='utf-8'))['name'], 'Beta')
@@ -290,9 +283,8 @@ class ServerTest(unittest.TestCase):
             status, text = http(url + '/api/snapshots/%s/project' % project['revision'])
             self.assertEqual(status, 200, text)
             self.assertEqual(json.loads(text)['name'], 'Before')
-            self.assertEqual(cdir.name, '%d-%s' % (port, cid))
+            self.assertEqual(cdir.name, cid)
         finally:
-            self.cli('stop', '--canvas', cid, check=False)
             self.cli('remove', '--canvas', cid, '--yes', check=False)
 
     def test_agent_guide_on_the_list(self):

@@ -42,7 +42,8 @@
   async function recheck() {
     if (window.UIC_EXPORT || document.hidden) return;
     try {
-      const res = await nativeFetch('/api/lang', { cache: 'no-store' });
+      const match = String(location.pathname || '').match(/^\/c\/([^/?#]+)/);
+      const res = await nativeFetch((match ? '/c/' + match[1] : '') + '/api/lang', { cache: 'no-store' });
       if (!res.ok) return;
       const now = await res.json();
       if (now.lang !== stored) {

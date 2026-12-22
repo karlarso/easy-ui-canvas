@@ -3,9 +3,10 @@
 """Easy UI Canvas: a local, multi-frame web canvas for UI exploration. Python standard library only (Python 3.9+).
 
 Fixed runtime directory (~/ui-canvas-runtime or $UI_CANVAS_RUNTIME):
-  canvases/<port>-<id>/   one canvas per directory (canvas.json + project data).
+  canvases/<id>/          one canvas per directory (canvas.json + project data).
                           New ids are 1, 2, 3, … (shown to people as #1, #2, #3). The '#' is display-only.
                           Older canvases keep their 6-character id.
+                          Existing canvases/<port>-<id>/ directories are still read.
   app/                    synced copy of this program, used by background processes
   run/ logs/ trash/ config/
   run/canvas.seq          last canvas number issued in this runtime (not reused after remove)
@@ -13,15 +14,15 @@ Fixed runtime directory (~/ui-canvas-runtime or $UI_CANVAS_RUNTIME):
                           if an older copy overwrites app/
   AGENT.custom.md         optional list-wide Markdown appended to /agent and /agent.md.
                           Outside app/, so ensure-list and an app upgrade do not remove it.
-A single list service (default port 4042) scans canvases/ and shows their status.
+A single list service (default port 4042) serves the list at / and every canvas at /c/<id>/.
 `remove` moves a canvas into trash/ (it is not deleted). A canvas with canvas.json
-`locked: true` cannot be stopped or removed until `unlock`. `list --archived` and the
-list page show those directories; `restore` moves one back into canvases/.
+`locked: true` cannot be archived until `unlock`. `list --archived` and the
+list page show those directories; `restore` moves one back into canvases/<id>/.
 The list and each canvas serve the same agent guide at /agent (HTML) and /agent.md
 (plain Markdown). A non-empty AGENT.custom.md in the runtime root is appended to both
 languages under "## Additional instructions". A canvas does not write that file.
-The list's /healthz advertises id_schemes. A list that does not is still the pre-numbering
-process: ensure-list (and new, before it allocates) restarts it once.
+The list's /healthz advertises id_schemes and routing "path". A list that lacks either
+is an older process: ensure-list (and new, before it allocates) restarts it once.
 Servers listen on 127.0.0.1 only unless --bind/--host or $UI_CANVAS_BIND says otherwise (there is no authentication).
 """
 import argparse
@@ -666,11 +667,12 @@ def uic_device_class(user_agent):
         return 'tablet'
     return 'desktop'
 
-def phone_canvas_redirect(user_agent, query):
+def phone_canvas_redirect(user_agent, query, base=''):
     """A phone opening the canvas shell goes to /m/ with the same query. A tablet or a desktop stays, whatever the window width."""
     if uic_device_class(user_agent) != 'phone':
         return None
-    return '/m/' + (('?' + query) if query else '')
+    prefix = base if isinstance(base, str) else ''
+    return prefix + '/m/' + (('?' + query) if query else '')
 
 def is_mobile_path(path):
     return path == '/m' or path.startswith('/m/')
@@ -1022,7 +1024,6 @@ BUNDLE = Path(__file__).resolve().parent.parent
 STATES = ('pending', 'changed', 'discussion')
 SERVE_MARKER = 'ui-canvas-serve'
 DEFAULT_LIST_PORT = 4042
-DEFAULT_PORT_RANGE = (4100, 4899)
 # New canvases are numbered 1, 2, 3, … like GitHub pull requests. The stored id is the decimal
 # text ("1"), never "#1": '#' is a URL fragment and a shell comment, so it stays out of directory
 # names, canvas.json, healthz.id and API paths. People see display_id ("#1") instead.
@@ -1034,10 +1035,14 @@ CANVAS_ID_RE = re.compile(r'^(?:[1-9]\d*|[a-z0-9]{6})$')
 # A hand-made name such as canvases/2024-10 matches this pattern (port 2024, id 10) but is not a
 # canvas. scan_canvases and the counter ignore it unless canvas.json or project.json is present.
 DIR_RE = re.compile(r'^(\d{2,5})-([1-9]\d*|[a-z0-9]{6})$')
+PLAIN_DIR_RE = re.compile(r'^([1-9]\d*|[a-z0-9]{6})$')
 # Display name shared by canvas.json and project.json. `new` and `rename` use the same limit.
 NAME_MAX = 100
 TRASH_CANVAS_RE = re.compile(r'^\d{8}-\d{6}-(\d{2,5})-([1-9]\d*|[a-z0-9]{6})(?:-\d+)?$')
+TRASH_PLAIN_RE = re.compile(r'^\d{8}-\d{6}-([1-9]\d*|[a-z0-9]{6})(?:-\d+)?$')
 TMP_CANVAS_RE = re.compile(r'^\.tmp-([1-9]\d*|[a-z0-9]{6})$')
+CANVAS_ROUTE_RE = re.compile(r'^/c/([^/]+)(/.*)?$')
+ROUTING_MARKER = 'ui-canvas-routing:path'
 SEQ_FILE = 'canvas.seq'
 SEQ_LOCK = 'canvas.seq.lock'
 # Capability advertised by list /healthz. The marker is a source literal so a downgraded
@@ -1085,15 +1090,6 @@ def list_port_value(value=None):
     if not 1 <= port <= 65535:
         raise CanvasError(tr('s.listPortBad'))
     return port
-
-def port_range_value():
-    raw = os.environ.get('UI_CANVAS_PORT_RANGE')
-    if not raw:
-        return DEFAULT_PORT_RANGE
-    match = re.match(r'^\s*(\d+)\s*-\s*(\d+)\s*$', raw)
-    if not match or not 1024 <= int(match.group(1)) <= int(match.group(2)) <= 65535:
-        raise CanvasError(tr('s.portRangeFmt'))
-    return int(match.group(1)), int(match.group(2))
 
 def canvases_dir(runtime):
     return runtime / 'canvases'
@@ -1237,6 +1233,36 @@ def _is_canvas_dir(entry):
     except OSError:
         return True
 
+def parse_live_dir(name):
+    """(cid, legacy) for canvases/<id>/ or canvases/<port>-<id>/, else None."""
+    if not isinstance(name, str):
+        return None
+    if PLAIN_DIR_RE.fullmatch(name):
+        return name, False
+    match = DIR_RE.fullmatch(name)
+    if match:
+        return match.group(2), True
+    return None
+
+def parse_trash_name(name):
+    """(cid, live_dir_name) for trash/<ts>-<id>/ or trash/<ts>-<port>-<id>/, else None.
+
+    Legacy names are tried first: `<ts>-4123-1` is port 4123 canvas 1, not canvas 4123
+    with a collision suffix.
+    """
+    if not isinstance(name, str):
+        return None
+    match = TRASH_CANVAS_RE.fullmatch(name)
+    if match:
+        return match.group(2), '%s-%s' % (match.group(1), match.group(2))
+    match = TRASH_PLAIN_RE.fullmatch(name)
+    if match:
+        return match.group(1), match.group(1)
+    return None
+
+def canvas_url_path(cid):
+    return '/c/%s/' % cid
+
 def iter_issued_ids(runtime, strict=False):
     """(stored id, directory) for live canvases, half-created temps and trashed canvases.
 
@@ -1252,10 +1278,10 @@ def iter_issued_ids(runtime, strict=False):
             raise
         entries = []
     for entry in entries:
-        match = DIR_RE.match(entry.name)
-        if match:
+        parsed = parse_live_dir(entry.name)
+        if parsed:
             if _is_canvas_dir(entry):
-                yield match.group(2), entry
+                yield parsed[0], entry
             continue
         match = TMP_CANVAS_RE.match(entry.name)
         if match:
@@ -1268,9 +1294,9 @@ def iter_issued_ids(runtime, strict=False):
             raise
         trashed = []
     for entry in trashed:
-        match = TRASH_CANVAS_RE.match(entry.name)
-        if match:
-            yield match.group(2), entry
+        parsed = parse_trash_name(entry.name)
+        if parsed:
+            yield parsed[0], entry
 
 def allocate_canvas_id(runtime):
     """Next canvas number for this runtime. Monotonic: remove never hands a number out again.
@@ -1506,9 +1532,10 @@ def app_script(runtime):
 # ---------------------------------------------------------------------------
 # Network helpers
 # ---------------------------------------------------------------------------
-def url_for(address, port):
+def url_for(address, port, path='/'):
     host = '[' + address + ']' if ':' in address else address
-    return f'http://{host}:{port}/'
+    suffix = path if isinstance(path, str) and path.startswith('/') else '/'
+    return f'http://{host}:{port}{suffix}'
 
 def advertised_for(bind):
     """[(address, kind)] a service started with this bind setting can be reached on (loopback is always bound)."""
@@ -1525,9 +1552,9 @@ def advertised_for(bind):
         items.append(('127.0.0.1', 'local-only'))
     return items
 
-def advertised_urls(port, bind=None):
+def advertised_urls(port, bind=None, path='/'):
     """Concrete URLs for a service bound with `bind` (default: loopback only)."""
-    return [{'url': url_for(value, port), 'access': kind, 'bind': value} for value, kind in advertised_for(bind)]
+    return [{'url': url_for(value, port, path), 'access': kind, 'bind': value} for value, kind in advertised_for(bind)]
 
 TAILSCALE_V6 = ipaddress.ip_network('fd7a:115c:a1e0::/48')
 
@@ -1748,19 +1775,6 @@ def probe_json(port, path='/healthz', timeout=1.5, host='127.0.0.1'):
     finally:
         conn.close()
 
-def classify_canvas(port, cid):
-    """running / stopped / unresponsive (+ reason)."""
-    state, data = probe_json(port)
-    if state == 'refused':
-        return 'stopped', None
-    if state == 'bad':
-        return 'unresponsive', data
-    if data.get('service') != 'ui-canvas':
-        return 'unresponsive', tr('s.portOther')
-    if data.get('id') != cid:
-        return 'unresponsive', tr('s.idMismatch')
-    return 'running', None
-
 def bind_targets(bind):
     """Addresses a canvas with this --bind would listen on (loopback always included)."""
     if bind == 'auto':
@@ -1797,32 +1811,6 @@ def port_free(port, addresses):
         return False
     finally:
         probe.close()
-
-def dir_ports(runtime):
-    """Ports reserved by canvas directory names (stopped canvases keep theirs)."""
-    ports = set()
-    root = canvases_dir(runtime)
-    if root.is_dir():
-        for entry in root.iterdir():
-            match = DIR_RE.match(entry.name)
-            if match and _is_canvas_dir(entry):
-                ports.add(int(match.group(1)))
-    return ports
-
-def pick_free_port(runtime, bind, exclude=()):
-    low, high = port_range_value()
-    taken = dir_ports(runtime) | set(exclude) | {list_port_value()}
-    addresses = bind_targets(bind)
-    span = high - low + 1
-    start = random.randrange(span)
-    for offset in range(span):
-        port = low + (start + offset) % span
-        if port in taken:
-            continue
-        if port_free(port, addresses):
-            return port
-    raise CanvasError(tr('s.noFreePort', low=low, high=high), 503)
-
 
 # ---------------------------------------------------------------------------
 # Processes
@@ -2039,9 +2027,11 @@ def find_canvas(runtime, cid):
     root = canvases_dir(runtime)
     if not root.is_dir():
         raise CanvasError(tr('s.noCanvas', id=label), 404)
+    plain = None
+    legacy = None
     for entry in root.iterdir():
-        match = DIR_RE.match(entry.name)
-        if not match or match.group(2) != cid or not _is_canvas_dir(entry):
+        parsed = parse_live_dir(entry.name)
+        if not parsed or parsed[0] != cid or not _is_canvas_dir(entry):
             continue
         if entry.is_symlink() or not entry.is_dir() or entry.parent.resolve() != root.resolve():
             raise CanvasError(tr('s.badCanvasDir', name=entry.name), 400)
@@ -2050,7 +2040,18 @@ def find_canvas(runtime, cid):
             scheme = meta.get('id_scheme') if isinstance(meta, dict) else None
             if scheme != 'number':
                 raise CanvasError(tr('s.idInvalid'), 400)
-        return entry
+        if parsed[1]:
+            legacy = entry
+        else:
+            plain = entry
+    if plain is not None and legacy is not None:
+        print('warning: canvases/%s and canvases/%s both exist for id %s; using canvases/%s' % (
+            cid, legacy.name, cid, cid), file=sys.stderr, flush=True)
+        return plain
+    if plain is not None:
+        return plain
+    if legacy is not None:
+        return legacy
     raise CanvasError(tr('s.noCanvas', id=label), 404)
 
 def lock_state(meta, cid):
@@ -2068,21 +2069,19 @@ def lock_state(meta, cid):
     return True, stamp
 
 def refuse_if_locked(cdir, cid, kind):
-    """Stop and archive both refuse while canvas.json says this canvas is locked."""
+    """Archive refuses while canvas.json says this canvas is locked."""
     if lock_state(read_canvas_json(cdir), cid)[0]:
-        if kind == 'stop':
-            raise CanvasError(tr('s.lockedStop'), 409)
         raise CanvasError(tr('s.lockedArchive'), 409)
 
 def canvas_record(entry):
     """Cheap description of one canvas dir (no network)."""
-    match = DIR_RE.match(entry.name)
-    port, cid = int(match.group(1)), match.group(2)
+    parsed = parse_live_dir(entry.name)
+    cid = parsed[0]
     meta = read_canvas_json(entry)
     scheme = meta.get('id_scheme') if isinstance(meta, dict) else None
-    record = {'id': cid, 'display_id': display_canvas_id(cid, scheme), 'port': port, 'dir': entry.name,
-              'path': str(entry), 'name': None, 'created_at': None, 'project_path': None, 'metadata_missing': False,
-              'locked': False, 'locked_at': None}
+    record = {'id': cid, 'display_id': display_canvas_id(cid, scheme), 'dir': entry.name,
+              'path': canvas_url_path(cid), 'fs_path': str(entry), 'name': None, 'created_at': None,
+              'project_path': None, 'metadata_missing': False, 'locked': False, 'locked_at': None}
     if meta is None or meta.get('id') != cid:
         record['metadata_missing'] = True
         record['name'] = tr('s.metaMissingName')
@@ -2095,30 +2094,44 @@ def canvas_record(entry):
 
 def scan_canvases(runtime):
     root = canvases_dir(runtime)
-    records = []
+    chosen = {}
     if root.is_dir():
         try:
             entries = sorted(root.iterdir(), key=lambda item: item.name)
         except OSError:
             entries = []
+        plains = {}
+        legacies = {}
         for entry in entries:
-            if not DIR_RE.match(entry.name):
+            parsed = parse_live_dir(entry.name)
+            if not parsed:
                 continue
             try:
                 if entry.is_symlink() or not entry.is_dir() or not _is_canvas_dir(entry):
                     continue
-                records.append(canvas_record(entry))
             except OSError:
                 continue  # renamed/removed while scanning
-    def check(record):
-        if record['metadata_missing']:
-            record['status'], record['status_note'] = 'unresponsive', tr('s.metaMissing')
-            return record
-        record['status'], record['status_note'] = classify_canvas(record['port'], record['id'])
-        return record
-    if records:
-        with ThreadPoolExecutor(max_workers=min(16, len(records))) as pool:
-            records = list(pool.map(check, records))
+            cid, legacy = parsed
+            if legacy:
+                if cid in legacies:
+                    continue
+                legacies[cid] = entry
+            else:
+                plains[cid] = entry
+        for cid, entry in plains.items():
+            if cid in legacies:
+                print('warning: canvases/%s and canvases/%s both exist for id %s; using canvases/%s' % (
+                    cid, legacies[cid].name, cid, cid), file=sys.stderr, flush=True)
+            chosen[cid] = entry
+        for cid, entry in legacies.items():
+            if cid not in chosen:
+                chosen[cid] = entry
+    records = []
+    for entry in chosen.values():
+        try:
+            records.append(canvas_record(entry))
+        except OSError:
+            continue
     records.sort(key=_canvas_sort_key)
     return records
 
@@ -2149,8 +2162,8 @@ def iter_trash_entries(runtime):
     except OSError:
         return
     for entry in entries:
-        match = TRASH_CANVAS_RE.fullmatch(entry.name)
-        if not match:
+        parsed = parse_trash_name(entry.name)
+        if not parsed:
             continue
         try:
             if entry.is_symlink() or not entry.is_dir() or not _is_canvas_dir(entry):
@@ -2159,23 +2172,22 @@ def iter_trash_entries(runtime):
                 continue
         except OSError:
             continue
-        yield entry, match
+        yield entry, parsed
 
 def archived_record(entry):
-    """One trashed canvas. No port probe: nothing is listening for it."""
-    match = TRASH_CANVAS_RE.fullmatch(entry.name)
-    port, cid = int(match.group(1)), match.group(2)
+    """One trashed canvas."""
+    parsed = parse_trash_name(entry.name)
+    cid, live_dir = parsed
     meta = read_canvas_json(entry)
     scheme = meta.get('id_scheme') if isinstance(meta, dict) else None
-    record = {'id': cid, 'display_id': display_canvas_id(cid, scheme), 'port': port,
-              'dir': '%d-%s' % (port, cid), 'path': str(entry), 'name': None, 'created_at': None,
-              'project_path': None, 'metadata_missing': False, 'status': 'archived', 'status_note': None,
+    record = {'id': cid, 'display_id': display_canvas_id(cid, scheme),
+              'dir': live_dir, 'path': canvas_url_path(cid), 'fs_path': str(entry), 'name': None, 'created_at': None,
+              'project_path': None, 'metadata_missing': False,
               'archived': True, 'trash': entry.name, 'archived_at': archived_timestamp(entry.name),
               'locked': False, 'locked_at': None}
     if meta is None or meta.get('id') != cid:
         record['metadata_missing'] = True
         record['name'] = tr('s.metaMissingName')
-        record['status_note'] = tr('s.metaMissing')
     else:
         record['name'] = str(meta.get('name') or display_canvas_id(cid, scheme))
         record['created_at'] = meta.get('created_at')
@@ -2301,14 +2313,6 @@ def canvas_stats(entry):
     stats['size_bytes'] = total
     return stats
 
-def rename_port(cdir, port):
-    match = DIR_RE.match(cdir.name)
-    target = cdir.with_name('%d-%s' % (port, match.group(2)))
-    if target.exists():
-        raise CanvasError(tr('s.targetExists', name=target.name), 409)
-    os.rename(str(cdir), str(target))
-    return target
-
 def _read_json_file(path):
     """Load a regular file as JSON. Symlinks are refused so a rename cannot write outside the canvas."""
     if path.is_symlink() or not path.is_file():
@@ -2324,10 +2328,10 @@ def rename_canvas_files(cdir, name):
     """
     name = normalize_display_name(name)
     cdir = Path(cdir)
-    match = DIR_RE.match(cdir.name)
-    if match is None or cdir.is_symlink() or not cdir.is_dir():
+    parsed = parse_live_dir(cdir.name)
+    if parsed is None or cdir.is_symlink() or not cdir.is_dir():
         raise CanvasError(tr('s.badCanvasDir', name=cdir.name), 400)
-    port, cid = int(match.group(1)), match.group(2)
+    cid = parsed[0]
     canvas_path = cdir / 'canvas.json'
     project_path = cdir / 'project.json'
     try:
@@ -2362,7 +2366,7 @@ def rename_canvas_files(cdir, name):
             pass
         raise CanvasError(tr('s.canvasJsonBad'), 500)
     return {'id': cid, 'display_id': display_canvas_id(cid, updated_meta.get('id_scheme')), 'name': name,
-            'port': port, 'dir': cdir.name, 'project_id': project_id, 'revision': revision}
+            'dir': cdir.name, 'path': canvas_url_path(cid), 'project_id': project_id, 'revision': revision}
 
 def rename_canvas(runtime, cid, name):
     """Rename one canvas by id. The directory name and port stay as they are."""
@@ -2388,52 +2392,15 @@ def keep_reaping(proc):
     """Long-lived callers (the list service) must wait() children or they linger as zombies."""
     threading.Thread(target=proc.wait, daemon=True).start()
 
-def wait_canvas_ready(proc, port, cid, timeout=20.0):
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        code = proc.poll()
-        if code is not None:
-            return 'exited', code
-        state, data = probe_json(port)
-        if state == 'ok' and data.get('service') == 'ui-canvas' and data.get('id') == cid and data.get('pid') == proc.pid:
-            return 'ok', 0
-        time.sleep(0.1)
-    try:
-        proc.terminate()
-    except OSError:
-        pass
-    return 'timeout', None
-
-def launch_canvas(runtime, cdir, bind, list_port, attempts=5):
-    """Start `serve` for cdir; on EADDRINUSE rename to another port and retry. Returns (cdir, pid)."""
-    tried = set()
-    for _ in range(attempts):
-        match = DIR_RE.match(cdir.name)
-        port, cid = int(match.group(1)), match.group(2)
-        tried.add(port)
-        command = [sys.executable, str(app_script(runtime)), 'serve', '--canvas-dir', str(cdir), '--bind', bind,
-                   '--list-port', str(list_port), '--runtime-dir', str(runtime)]
-        log = cdir / 'logs' / 'serve.log'
-        proc = spawn_detached(command, log, runtime)
-        state, code = wait_canvas_ready(proc, port, cid)
-        if state == 'ok':
-            keep_reaping(proc)
-            return cdir, proc.pid
-        if state == 'exited' and code == EXIT_PORT_IN_USE:
-            cdir = rename_port(cdir, pick_free_port(runtime, bind, exclude=tried))
-            continue
-        detail = tail_text(log)
-        raise CanvasError(tr('s.startFailed', state=state, code='' if code is None else tr('s.exitCode', code=code), detail=detail.strip()[-600:]), 500)
-    raise CanvasError(tr('s.portConflicts'), 503)
-
-def canvas_result(cdir, pid=None, bind=None, **extra):
-    match = DIR_RE.match(cdir.name)
-    port, cid = int(match.group(1)), match.group(2)
+def canvas_result(cdir, bind=None, list_port=None, **extra):
+    parsed = parse_live_dir(cdir.name)
+    cid = parsed[0]
     meta = read_canvas_json(cdir) or {}
-    urls = advertised_urls(port, bind)
+    port = list_port or list_port_value()
+    path = canvas_url_path(cid)
+    urls = advertised_urls(port, bind, path)
     result = {'id': cid, 'display_id': display_canvas_id(cid, meta.get('id_scheme')), 'name': meta.get('name'),
-              'port': port, 'dir': str(cdir), 'pid': pid, 'url': urls[0]['url'], 'urls': urls,
-              'log': str(cdir / 'logs' / 'serve.log')}
+              'dir': str(cdir), 'url': urls[0]['url'], 'urls': urls, 'path': path}
     if any(item['access'] != 'local-only' for item in urls):
         result['warning'] = tr('s.lanWarning')
     result.update(extra)
@@ -2467,12 +2434,11 @@ def new_canvas(runtime, name, project_path=None, source=None, created_by=None, b
     list_port = list_port or list_port_value()
     ensure_runtime(runtime)
     sync_app(runtime)
-    # Before a number is reserved: an old list still running on this port cannot see canvases/<port>-1.
-    upgraded = ensure_numbered_list(runtime, list_port, bind)
+    # Before a number is reserved: an old list still running on this port cannot see canvases/<id>/.
+    upgraded = ensure_path_list(runtime, list_port, bind)
     with create_lock(runtime):
         # The number is reserved (and synced) before the directory exists, so a crash cannot reuse it.
         cid = allocate_canvas_id(runtime)
-        port = pick_free_port(runtime, bind)
         tmp = canvases_dir(runtime) / ('.tmp-' + cid)
         tmp.mkdir()  # atomic reservation; hidden from scans until renamed
         try:
@@ -2485,87 +2451,26 @@ def new_canvas(runtime, name, project_path=None, source=None, created_by=None, b
         except Exception:
             shutil.rmtree(str(tmp), ignore_errors=True)
             raise
-        cdir = canvases_dir(runtime) / ('%d-%s' % (port, cid))
+        cdir = canvases_dir(runtime) / cid
+        if cdir.exists():
+            shutil.rmtree(str(tmp), ignore_errors=True)
+            raise CanvasError(tr('s.targetExists', name=cdir.name), 409)
         os.rename(str(tmp), str(cdir))
-        cdir, pid = launch_canvas(runtime, cdir, bind, list_port)
     extra = {}
     if isinstance(upgraded, dict) and upgraded.get('restarted_reason'):
         extra['restarted_reason'] = upgraded['restarted_reason']
         if upgraded.get('note'):
             extra['note'] = upgraded['note']
-    return canvas_result(cdir, pid, bind, created=True, **extra)
-
-def start_canvas(runtime, cid, bind=None, list_port=None):
-    bind = bind or default_bind()
-    list_port = list_port or list_port_value()
-    ensure_runtime(runtime)
-    sync_app(runtime)
-    already = False
-    with create_lock(runtime):
-        cdir = find_canvas(runtime, cid)
-        record = canvas_record(cdir)
-        cid = record['id']  # stored form, so '#1' and '1' classify against healthz the same way
-        state, note = classify_canvas(record['port'], cid)
-        if record['metadata_missing']:
-            raise CanvasError(tr('s.metaCannotStart'), 409)
-        if state == 'unresponsive':
-            raise CanvasError(tr('s.portNotCanvas', port=record['port'], note=note), 409)
-        if state == 'running':
-            already = True
-            health = probe_json(record['port'])[1]
-            pid = health.get('pid') if isinstance(health, dict) else None
-        else:
-            port = record['port']
-            if not port_free(port, bind_targets(bind)):
-                cdir = rename_port(cdir, pick_free_port(runtime, bind, exclude={port}))
-            cdir, pid = launch_canvas(runtime, cdir, bind, list_port)
-    # URLs may probe Tailscale (slow when it is down): build them outside the lock
-    if already:
-        return canvas_result(cdir, pid, bind, already_running=True)
-    return canvas_result(cdir, pid, bind, port_changed=(cdir.name != record['dir']))
-
-def serve_process_matches(pid, cdir_name):
-    args = process_args(pid)
-    return bool(args) and 'canvas.py' in args and re.search(r'(^|\s)serve(\s|$)', args) is not None and cdir_name in args
-
-def stop_canvas(runtime, cid):
-    """Stop one canvas. Locked canvases are refused until unlock, including when already stopped."""
-    find_canvas(runtime, cid)  # 404 before the lock, and without creating run/
-    with create_lock(runtime):
-        return _stop_canvas(runtime, cid)
-
-def _stop_canvas(runtime, cid):
-    cdir = find_canvas(runtime, cid)
-    match = DIR_RE.match(cdir.name)
-    port, cid = int(match.group(1)), match.group(2)
-    refuse_if_locked(cdir, cid, 'stop')
-    label = display_canvas_id(cid, (read_canvas_json(cdir) or {}).get('id_scheme'))
-    pid = listening_pid(port)
-    if pid is None:
-        state, _ = classify_canvas(port, cid)
-        if state == 'stopped':
-            return {'id': cid, 'display_id': label, 'port': port, 'stopped': False, 'already_stopped': True}
-        raise CanvasError(tr('s.noOwner', port=port), 409)
-    if not serve_process_matches(pid, cdir.name):
-        raise CanvasError(tr('s.notServe', port=port, pid=pid), 409)
-    if not terminate_pid(pid):
-        raise CanvasError(tr('s.stopFailed', pid=pid), 500)
-    return {'id': cid, 'display_id': label, 'port': port, 'pid': pid, 'stopped': True}
+    return canvas_result(cdir, bind, list_port, created=True, **extra)
 
 def remove_canvas(runtime, cid):
-    """Move the canvas directory into trash/<time>-<dirname>/ (never deletes). Not allowed while running."""
+    """Move the canvas directory into trash/<time>-<dirname>/ (never deletes). Locked canvases are refused."""
     ensure_runtime(runtime)
     with create_lock(runtime):
         cdir = find_canvas(runtime, cid)
-        match = DIR_RE.match(cdir.name)
-        port, cid = int(match.group(1)), match.group(2)
+        parsed = parse_live_dir(cdir.name)
+        cid = parsed[0]
         refuse_if_locked(cdir, cid, 'archive')
-        state, _ = classify_canvas(port, cid)
-        if state == 'running':
-            raise CanvasError(tr('s.removeRunning'), 409)
-        owner = listening_pid(port)
-        if owner is not None and serve_process_matches(owner, cdir.name):
-            raise CanvasError(tr('s.removeRunningPid', pid=owner), 409)
         stats = canvas_stats(cdir)
         trash = runtime / 'trash'
         trash.mkdir(parents=True, exist_ok=True)
@@ -2584,8 +2489,8 @@ def _id_in_trash(runtime, cid):
         stored = normalize_canvas_id(cid)
     except CanvasError:
         return False
-    for _entry, match in iter_trash_entries(runtime):
-        if match.group(2) == stored:
+    for _entry, parsed in iter_trash_entries(runtime):
+        if parsed[0] == stored:
             return True
     return False
 
@@ -2598,9 +2503,8 @@ def _lock_payload(cid, meta, locked, locked_at):
 def set_canvas_lock(runtime, cid, locked):
     """Write canvas.json locked and locked_at. Other fields stay as they are.
 
-    Lock is accepted only while the canvas is running. Locking again keeps the
-    existing locked_at. Unlock is allowed after the process has stopped or become
-    unresponsive, and clears locked_at. An archived canvas cannot be newly locked.
+    Any non-archived canvas can be locked. Locking again keeps the existing
+    locked_at. Unlock clears locked_at. An archived canvas cannot be newly locked.
     """
     ensure_runtime(runtime)
     with create_lock(runtime):
@@ -2608,19 +2512,14 @@ def set_canvas_lock(runtime, cid, locked):
             cdir = find_canvas(runtime, cid)
         except CanvasError as error:
             if locked and error.status == 404 and _id_in_trash(runtime, cid):
-                raise CanvasError(tr('s.lockNotRunning'), 409)
+                raise CanvasError(tr('s.lockArchived'), 409)
             raise
-        match = DIR_RE.match(cdir.name)
-        port, stored = int(match.group(1)), match.group(2)
+        parsed = parse_live_dir(cdir.name)
+        stored = parsed[0]
         meta = read_canvas_json(cdir)
         if not isinstance(meta, dict) or meta.get('id') != stored:
-            if locked:
-                raise CanvasError(tr('s.lockNotRunning'), 409)
             raise CanvasError(tr('s.lockMeta'), 409)
         if locked:
-            state, _note = classify_canvas(port, stored)
-            if state != 'running':
-                raise CanvasError(tr('s.lockNotRunning'), 409)
             current = meta.get('locked_at')
             if meta.get('locked') is True and isinstance(current, str) and current.strip():
                 return _lock_payload(stored, meta, True, current)
@@ -2648,11 +2547,11 @@ def find_archived(runtime, cid, trash_name=None):
     cid = normalize_canvas_id(cid)
     label = display_canvas_id(cid, 'number' if hashed else None)
     if trash_name is not None:
-        if not isinstance(trash_name, str) or TRASH_CANVAS_RE.fullmatch(trash_name) is None:
+        if not isinstance(trash_name, str) or parse_trash_name(trash_name) is None:
             raise CanvasError(tr('s.badTrash'), 400)
     matches = []
-    for entry, match in iter_trash_entries(runtime):
-        if match.group(2) != cid:
+    for entry, parsed in iter_trash_entries(runtime):
+        if parsed[0] != cid:
             continue
         if trash_name is not None and entry.name != trash_name:
             continue
@@ -2669,28 +2568,16 @@ def find_archived(runtime, cid, trash_name=None):
             raise CanvasError(tr('s.idInvalid'), 400)
     return entry
 
-def _port_available(port, bind):
-    """True when this port can be the directory port of a restored canvas."""
-    if not isinstance(port, int) or not 1 <= port <= 65535:
-        return False
-    try:
-        return port_free(port, bind_targets(bind))
-    except OSError:
-        return False
-
 def restore_canvas(runtime, cid, trash_name=None, bind=None):
-    """Move one trash directory back under canvases/. The directory is renamed, not copied.
+    """Move one trash directory back under canvases/<id>/. The directory is renamed, not copied.
 
-    Comments, snapshots and frames stay in that directory. The canvas is not started.
-    The original port is kept when it is free and no live canvas already has this id.
-    Otherwise the directory is given a free port. A live canvas with this id is left as it is.
+    Comments, snapshots and frames stay in that directory. A live canvas with this id is left as it is.
     """
-    bind = bind or default_bind()
     ensure_runtime(runtime)
     with create_lock(runtime):
         entry = find_archived(runtime, cid, trash_name)
-        match = TRASH_CANVAS_RE.fullmatch(entry.name)
-        port, cid = int(match.group(1)), match.group(2)
+        parsed = parse_trash_name(entry.name)
+        cid = parsed[0]
         try:
             live = find_canvas(runtime, cid)
         except CanvasError as error:
@@ -2702,12 +2589,7 @@ def restore_canvas(runtime, cid, trash_name=None, bind=None):
             raise CanvasError(tr('s.restoreExists', id=display_canvas_id(cid, meta.get('id_scheme'))), 409)
         root = canvases_dir(runtime)
         root.mkdir(parents=True, exist_ok=True)
-        dest = root / ('%d-%s' % (port, cid))
-        port_changed = False
-        if dest.exists() or port in dir_ports(runtime) or not _port_available(port, bind):
-            port = pick_free_port(runtime, bind, exclude={port})
-            dest = root / ('%d-%s' % (port, cid))
-            port_changed = True
+        dest = root / cid
         if dest.exists():
             raise CanvasError(tr('s.targetExists', name=dest.name), 409)
         os.rename(str(entry), str(dest))
@@ -2717,8 +2599,8 @@ def restore_canvas(runtime, cid, trash_name=None, bind=None):
         name = tr('s.metaMissingName')
     else:
         name = str(meta.get('name') or display_canvas_id(cid, scheme))
-    return {'id': cid, 'display_id': display_canvas_id(cid, scheme), 'name': name, 'port': port,
-            'dir': str(dest), 'trash': entry.name, 'restored': True, 'port_changed': port_changed}
+    return {'id': cid, 'display_id': display_canvas_id(cid, scheme), 'name': name,
+            'dir': str(dest), 'path': canvas_url_path(cid), 'trash': entry.name, 'restored': True}
 
 class Handler(RequestMixin, SimpleHTTPRequestHandler):
     def __init__(self, *args, root, ctx=None, **kwargs):
@@ -2740,6 +2622,9 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
         if getattr(self, 'path', '').startswith('/healthz'):
             return
         super().log_message(format, *args)
+    def canvas_base(self):
+        base = (self.ctx or {}).get('base')
+        return base if isinstance(base, str) else ''
     def healthz(self):
         ctx = self.ctx
         meta = read_canvas_json(self.root) or {}
@@ -2775,7 +2660,7 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
             return self.lang_get()
         if path == '/':
             # A phone goes straight to /m/ with the same query (rev, start). /m/ does not send them back.
-            target = phone_canvas_redirect(self.headers.get('User-Agent'), urlparse(self.path).query)
+            target = phone_canvas_redirect(self.headers.get('User-Agent'), urlparse(self.path).query, self.canvas_base())
             if target:
                 self.send_response(302)
                 self.send_header('Location', target)
@@ -2786,7 +2671,7 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
             return self.send_page(BUNDLE / 'assets/canvas.html')
         if path.startswith('/tool/'):
             name = path.removeprefix('/tool/')
-            if name not in ('canvas.js', 'canvas.css', 'i18n.js'):
+            if name not in ('canvas.js', 'canvas.css', 'i18n.js', 'preview.js'):
                 return self.send_error(404)
             return self.send_file(BUNDLE / 'assets' / name)
         try:
@@ -2845,7 +2730,7 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
         query = urlparse(self.path).query
         if path == '/m':
             self.send_response(301)
-            self.send_header('Location', '/m/' + ('?' + query if query else ''))
+            self.send_header('Location', self.canvas_base() + '/m/' + ('?' + query if query else ''))
             self.send_header('Content-Length', '0')
             self.end_headers()
             return
@@ -3030,7 +2915,7 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
             self.response(400, {'error': str(error)})
 
     def rename_post(self):
-        """POST /api/rename {"name"}: display name on this canvas. Ids, port, revision and snapshots stay."""
+        """POST /api/rename {"name"}: display name on this canvas. Ids, revision and snapshots stay."""
         if not same_origin(self):
             return self.response(403, {'error': tr('s.originMismatch')})
         try:
@@ -3102,6 +2987,9 @@ class CanvasHTTPServer(ThreadingHTTPServer):
     The stdlib server is AF_INET, so `::` and other IPv6 binds would fail before
     any request. IPv4 addresses, including 0.0.0.0, stay on AF_INET.
     """
+    # A canvas page opens CSS, JS, project, comments, design and several frames together.
+    # The stdlib default backlog of 5 resets the extra connections.
+    request_queue_size = 128
     def __init__(self, server_address, RequestHandlerClass, bind_and_activate=True):
         host = server_address[0] if server_address else ''
         if isinstance(host, str) and ':' in host:
@@ -3313,7 +3201,7 @@ class ScanCache:
             self.at = 0.0
 
 def public_record(record):
-    keep = ('id', 'display_id', 'name', 'port', 'status', 'status_note', 'dir', 'created_at', 'project_path', 'metadata_missing')
+    keep = ('id', 'display_id', 'name', 'dir', 'path', 'created_at', 'project_path', 'metadata_missing')
     shown = {key: record.get(key) for key in keep}
     shown['locked'] = record.get('locked') is True
     # Live rows stay the previous shape. Archived rows add the trash directory name.
@@ -3334,23 +3222,25 @@ def query_trash_name(handler):
         return None
     return raw if isinstance(raw, str) else None
 
-class ListHandler(RequestMixin, SimpleHTTPRequestHandler):
-    """Canvas list page + API. Reads canvases/ from disk on every (cached) request: no registry."""
+class ListHandler(Handler):
+    """List page, list API, and every canvas under /c/<id>/. One process, one port."""
     def __init__(self, *args, ctx, **kwargs):
-        self.ctx = ctx
-        super().__init__(*args, directory=str(BUNDLE / 'assets'), **kwargs)
+        self._list_ctx = ctx
+        self._canvas_bound = False
+        Handler.__init__(self, *args, root=Path('.'), ctx=ctx, **kwargs)
     def lang_runtime(self):
-        return self.ctx['runtime']
+        if self._canvas_bound:
+            return canvas_runtime_of(self.root)
+        return self._list_ctx['runtime']
     def lang_changed(self):
-        self.ctx['cache'].invalidate()
+        self._list_ctx['cache'].invalidate()
     def reply_json(self, status, value):
         return self.reply(status, value)
     def log_message(self, format, *args):
-        if getattr(self, 'path', '').startswith('/healthz'):
+        path = getattr(self, 'path', '')
+        if path.startswith('/healthz') or path.endswith('/healthz'):
             return
         super().log_message(format, *args)
-    def do_HEAD(self):
-        self.send_error(405)
     def reply(self, status, value):
         data = json.dumps(value, ensure_ascii=False).encode()
         self.send_body(status, data, 'application/json; charset=utf-8', ('Cache-Control', 'no-store'))
@@ -3358,11 +3248,11 @@ class ListHandler(RequestMixin, SimpleHTTPRequestHandler):
         target = BUNDLE / 'assets' / 'list.html'
         if not target.is_file():
             return self.send_error(404)
-        data = inject_i18n(target.read_text(encoding='utf-8'), self.ctx['runtime']).encode('utf-8')
+        data = inject_i18n(target.read_text(encoding='utf-8'), self._list_ctx['runtime']).encode('utf-8')
         self.send_body(200, data, 'text/html; charset=utf-8', ('Cache-Control', 'no-store'))
     def agent_custom_get(self):
         """GET /api/agent-custom: the list-wide note, or an empty string when there is nothing to append."""
-        status, text = read_agent_custom(self.ctx['runtime'])
+        status, text = read_agent_custom(self._list_ctx['runtime'])
         if status == 'toobig':
             return self.reply(413, {'error': tr('s.agentCustomTooBig')})
         return self.reply(200, {'markdown': agent_custom_visible(status, text)})
@@ -3371,26 +3261,78 @@ class ListHandler(RequestMixin, SimpleHTTPRequestHandler):
         if not same_origin(self):
             return self.reply(403, {'error': tr('s.originMismatch')})
         try:
-            stored = write_agent_custom(self.ctx['runtime'], read_agent_custom_payload(self))
+            stored = write_agent_custom(self._list_ctx['runtime'], read_agent_custom_payload(self))
         except CanvasError as error:
             return self.reply(error.status, {'error': str(error)})
         return self.reply(200, {'markdown': stored})
-    def healthz(self):
-        ctx = self.ctx
+    def list_healthz(self):
+        ctx = self._list_ctx
         return {'service': 'ui-canvas-list', 'pid': os.getpid(), 'runtime': str(ctx['runtime']), 'version': ctx['version'],
                 'port': ctx['port'], 'started_at': ctx['started_at'], 'bind': ctx.get('bind'),
-                'id_schemes': list(ID_SCHEMES)}
+                'id_schemes': list(ID_SCHEMES), 'routing': 'path'}
     def route(self):
         path = urlparse(self.path).path
-        match = re.match(r'^/api/canvases/([^/]+)(?:/(start|stop|rename|restore|lock|unlock))?/?$', path)
+        match = re.match(r'^/api/canvases/([^/]+)(?:/(rename|restore|lock|unlock))?/?$', path)
         if not match:
             return path, None, None
         return path, unquote(match.group(1)), match.group(2)
+    def bind_canvas(self):
+        """If this request is /c/<id>..., bind that canvas and rewrite the path.
+
+        Returns True when the canvas handler should run, False when this method already
+        answered (redirect or 404), and None when the path is not a canvas route.
+        Archived canvases are not under canvases/, so they 404 here.
+        """
+        parsed = urlparse(self.path)
+        match = CANVAS_ROUTE_RE.match(parsed.path)
+        if not match:
+            return None
+        raw_id = unquote(match.group(1))
+        rest = match.group(2)
+        try:
+            cid = normalize_canvas_id(raw_id)
+        except CanvasError:
+            self.send_error(404)
+            return False
+        query = ('?' + parsed.query) if parsed.query else ''
+        if rest is None:
+            self.send_response(302)
+            self.send_header('Location', '/c/%s/%s' % (cid, query))
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+            return False
+        try:
+            cdir = find_canvas(self._list_ctx['runtime'], raw_id)
+        except CanvasError as error:
+            if error.status == 404:
+                self.send_error(404)
+            else:
+                self.reply(error.status, {'error': str(error)})
+            return False
+        record = canvas_record(cdir)
+        self.root = cdir
+        self._canvas_bound = True
+        self.ctx = {
+            'id': record['id'], 'name': record.get('name'), 'port': self._list_ctx['port'],
+            'list_port': self._list_ctx['port'], 'started_at': self._list_ctx['started_at'],
+            'version': self._list_ctx['version'], 'bind': self._list_ctx.get('bind'),
+            'loopback_only': self._list_ctx.get('loopback_only'),
+            'listeners': self._list_ctx.get('listeners') or [],
+            'base': '/c/%s' % record['id'], 'runtime': self._list_ctx['runtime'],
+        }
+        self.path = rest + query
+        return True
     def do_GET(self):
+        bound = self.bind_canvas()
+        if bound is False:
+            return
+        if bound:
+            return Handler.do_GET(self)
         path, cid, action = self.route()
         try:
             if path == '/healthz':
-                return self.reply(200, self.healthz())
+                return self.reply(200, self.list_healthz())
             if path in ('/', '/index.html'):
                 return self.page()
             if path in ('/agent', '/agent/'):
@@ -3401,25 +3343,27 @@ class ListHandler(RequestMixin, SimpleHTTPRequestHandler):
                 return self.lang_get()
             if path == '/api/agent-custom':
                 return self.agent_custom_get()
-            if path == '/tool/i18n.js':
-                return self.tool_file('i18n.js')
+            if path == '/api/preview-hosts':
+                return self.reply(200, preview_hosts_payload(self._list_ctx.get('listeners') or [], self._list_ctx.get('port')))
+            if path.startswith('/tool/'):
+                name = path.removeprefix('/tool/')
+                if name not in ('canvas.js', 'canvas.css', 'i18n.js', 'preview.js'):
+                    return self.send_error(404)
+                return self.send_file(BUNDLE / 'assets' / name)
             if path == '/api/canvases':
                 if wants_archived(self):
-                    items = [public_record(item) for item in scan_archived(self.ctx['runtime'])]
-                    return self.reply(200, {'canvases': items, 'archived': True, 'list_port': self.ctx['port'], 'version': self.ctx['version']})
-                items = [public_record(item) for item in self.ctx['cache'].get()]
-                return self.reply(200, {'canvases': items, 'list_port': self.ctx['port'], 'version': self.ctx['version']})
+                    items = [public_record(item) for item in scan_archived(self._list_ctx['runtime'])]
+                    return self.reply(200, {'canvases': items, 'archived': True, 'list_port': self._list_ctx['port'], 'version': self._list_ctx['version']})
+                items = [public_record(item) for item in self._list_ctx['cache'].get()]
+                return self.reply(200, {'canvases': items, 'list_port': self._list_ctx['port'], 'version': self._list_ctx['version']})
             if cid is not None and action is None:
                 if wants_archived(self):
-                    entry = find_archived(self.ctx['runtime'], cid, query_trash_name(self))
+                    entry = find_archived(self._list_ctx['runtime'], cid, query_trash_name(self))
                     record = public_record(archived_record(entry))
                     record['stats'] = canvas_stats(entry)
                     return self.reply(200, record)
-                entry = find_canvas(self.ctx['runtime'], cid)
+                entry = find_canvas(self._list_ctx['runtime'], cid)
                 record = public_record(canvas_record(entry))
-                cid = DIR_RE.match(entry.name).group(2)
-                state, note = classify_canvas(int(DIR_RE.match(entry.name).group(1)), cid)
-                record['status'], record['status_note'] = ('unresponsive', tr('s.metaMissing')) if record['metadata_missing'] else (state, note)
                 record['stats'] = canvas_stats(entry)
                 return self.reply(200, record)
             self.send_error(404)
@@ -3431,13 +3375,9 @@ class ListHandler(RequestMixin, SimpleHTTPRequestHandler):
             return self.reply(404, {'error': tr('s.noEndpoint')})
         if not same_origin(self):
             return self.reply(403, {'error': tr('s.originMismatch')})
-        runtime = self.ctx['runtime']
+        runtime = self._list_ctx['runtime']
         try:
-            if method == 'POST' and action == 'start':
-                result = start_canvas(runtime, cid, self.ctx['bind'], self.ctx['port'])
-            elif method == 'POST' and action == 'stop':
-                result = stop_canvas(runtime, cid)
-            elif method == 'POST' and action == 'lock':
+            if method == 'POST' and action == 'lock':
                 result = set_canvas_lock(runtime, cid, True)
             elif method == 'POST' and action == 'unlock':
                 result = set_canvas_lock(runtime, cid, False)
@@ -3445,7 +3385,7 @@ class ListHandler(RequestMixin, SimpleHTTPRequestHandler):
                 payload = read_json_body(self, 8000)
                 result = rename_canvas(runtime, cid, payload.get('name'))
             elif method == 'POST' and action == 'restore':
-                result = restore_canvas(runtime, cid, read_restore_trash(self), self.ctx.get('bind'))
+                result = restore_canvas(runtime, cid, read_restore_trash(self), self._list_ctx.get('bind'))
             elif method == 'DELETE' and action is None:
                 result = remove_canvas(runtime, cid)
             else:
@@ -3453,20 +3393,51 @@ class ListHandler(RequestMixin, SimpleHTTPRequestHandler):
         except CanvasError as error:
             return self.reply(error.status, {'error': str(error)})
         finally:
-            self.ctx['cache'].invalidate()
+            self._list_ctx['cache'].invalidate()
         self.reply(200, result)
     def tool_file(self, name):
         target = BUNDLE / 'assets' / name
         data = target.read_bytes()
         self.send_body(200, data, 'text/javascript; charset=utf-8', ('Cache-Control', 'no-store'))
+    def do_HEAD(self):
+        bound = self.bind_canvas()
+        if bound is False:
+            return
+        if bound:
+            return Handler.do_HEAD(self)
+        self.send_error(405)
     def do_POST(self):
+        bound = self.bind_canvas()
+        if bound is False:
+            return
+        if bound:
+            return Handler.do_POST(self)
         path = urlparse(self.path).path
         if path == '/api/lang':
             return self.lang_post()
         if path == '/api/agent-custom':
             return self.agent_custom_post()
         self.mutate('POST')
+    def do_PATCH(self):
+        bound = self.bind_canvas()
+        if bound is False:
+            return
+        if bound:
+            return Handler.do_PATCH(self)
+        self.send_error(405)
+    def do_PUT(self):
+        bound = self.bind_canvas()
+        if bound is False:
+            return
+        if bound:
+            return Handler.do_PUT(self)
+        self.send_error(405)
     def do_DELETE(self):
+        bound = self.bind_canvas()
+        if bound is False:
+            return
+        if bound:
+            return Handler.do_DELETE(self)
         self.mutate('DELETE')
 
 def probe_list(port):
@@ -3495,6 +3466,8 @@ def run_list_serve(args):
             print(json.dumps({'error': tr('s.portBusy', port=port)}, ensure_ascii=False), file=sys.stderr, flush=True)
             sys.exit(EXIT_PORT_IN_USE)
         raise
+    ctx['port'] = port
+    ctx['listeners'] = [listener_record(address, server) for address, server in servers]
     binds = [value for value, _ in servers]
     def _ready(urls, port):
         print(json.dumps({'service': 'ui-canvas-list', 'url': urls[0]['url'], 'urls': urls, 'binds': binds, 'port': port,
@@ -3533,17 +3506,24 @@ def list_has_numbered_ids(data):
     schemes = data.get('id_schemes') if isinstance(data, dict) else None
     return isinstance(schemes, (list, tuple)) and 'number' in schemes
 
-def _describe_list(runtime, port, bind, data, started, restarted, for_ids):
+def list_has_path_routing(data):
+    """True when this list process serves canvases at /c/<id>/ on the list port."""
+    return isinstance(data, dict) and data.get('routing') == 'path'
+
+def _describe_list(runtime, port, bind, data, started, restarted, for_ids, for_routing=False):
     """ensure-list JSON. URLs are built by the caller, outside list.lock (Tailscale can be slow)."""
     urls = advertised_urls(port, data.get('bind') or bind)
     result = {'ok': True, 'started': started, 'restarted': restarted, 'url': urls[0]['url'], 'urls': urls,
               'local_url': url_for('127.0.0.1', port), 'port': port, 'pid': data.get('pid'), 'bind': data.get('bind') or bind,
               'runtime': data.get('runtime'), 'version': data.get('version'), 'id_schemes': data.get('id_schemes'),
-              'log': str(runtime / 'logs' / 'list.log')}
+              'routing': data.get('routing'), 'log': str(runtime / 'logs' / 'list.log')}
     # On stdout, not stderr: a stderr line is easy to treat as a failure when the restart worked.
     if restarted and for_ids:
         result['restarted_reason'] = 'id_schemes'
         result['note'] = tr('s.listRestartedForIds')
+    elif restarted and for_routing:
+        result['restarted_reason'] = 'routing'
+        result['note'] = tr('s.listRestartedForRouting')
     return result
 
 def ensure_list(runtime, port, bind=None, restart_if_outdated=False, wait=15.0):
@@ -3560,6 +3540,8 @@ def ensure_list(runtime, port, bind=None, restart_if_outdated=False, wait=15.0):
         # still has the pre-numbering directory pattern in memory and cannot see or stop canvas 1.
         if not list_has_numbered_ids(data):
             return False
+        if not list_has_path_routing(data):
+            return False
         if restart_if_outdated and data.get('version') != bundle_version(BUNDLE):
             return False
         return True
@@ -3575,6 +3557,7 @@ def ensure_list(runtime, port, bind=None, restart_if_outdated=False, wait=15.0):
     started = False
     restarted = False
     for_ids = False
+    for_routing = False
     # Probe, decide and terminate under one lock. Two `new`s must not both try to kill the old list.
     with file_lock(runtime / 'run' / 'list.lock', max(30.0, float(wait) + 20.0)):
         state, data = probe_list(port)
@@ -3586,6 +3569,7 @@ def ensure_list(runtime, port, bind=None, restart_if_outdated=False, wait=15.0):
                 state = 'ok'  # the process ahead of us already restarted it
             else:
                 for_ids = not list_has_numbered_ids(data)
+                for_routing = not list_has_path_routing(data)
                 sync_app(runtime)
                 want = bundle_version(runtime / 'app')
                 label = os.environ.get('UI_CANVAS_LAUNCH_LABEL', LAUNCH_LABEL)
@@ -3603,7 +3587,7 @@ def ensure_list(runtime, port, bind=None, restart_if_outdated=False, wait=15.0):
                 deadline = time.time() + wait
                 while time.time() < deadline:
                     state, data = probe_list(port)
-                    if state == 'ok' and data.get('version') == want and (not for_ids or list_has_numbered_ids(data)):
+                    if state == 'ok' and data.get('version') == want and (not for_ids or list_has_numbered_ids(data)) and (not for_routing or list_has_path_routing(data)):
                         break
                     if state == 'refused' and not managed:
                         break
@@ -3612,6 +3596,8 @@ def ensure_list(runtime, port, bind=None, restart_if_outdated=False, wait=15.0):
                 # and do not let the next `new` spend another 15s repeating it in silence.
                 if state == 'ok' and for_ids and not list_has_numbered_ids(data):
                     raise CanvasError(tr('s.listStillUnnumbered'), 409, code='listStillUnnumbered')
+                if state == 'ok' and for_routing and not list_has_path_routing(data):
+                    raise CanvasError(tr('s.listStillUnrouted'), 409, code='listStillUnrouted')
         if state != 'ok':
             sync_app(runtime)
             if launchd_loaded(os.environ.get('UI_CANVAS_LAUNCH_LABEL', LAUNCH_LABEL)) and kickstart_and_wait(port, min(wait, 8.0)):
@@ -3645,11 +3631,13 @@ def ensure_list(runtime, port, bind=None, restart_if_outdated=False, wait=15.0):
                     raise CanvasError(tr('s.listStartTimeout', detail=tail_text(log).strip()[-600:]), 500)
             if for_ids and not list_has_numbered_ids(data):
                 raise CanvasError(tr('s.listStillUnnumbered'), 409, code='listStillUnnumbered')
+            if for_routing and not list_has_path_routing(data):
+                raise CanvasError(tr('s.listStillUnrouted'), 409, code='listStillUnrouted')
     # URLs may probe Tailscale (slow when it is down): build them outside the lock
-    return _describe_list(runtime, port, bind, data, started, restarted, for_ids)
+    return _describe_list(runtime, port, bind, data, started, restarted, for_ids, for_routing)
 
-def ensure_numbered_list(runtime, port, bind=None):
-    """Restart this runtime's list when it cannot see numbered canvases.
+def ensure_path_list(runtime, port, bind=None):
+    """Restart this runtime's list when it cannot see numbered canvases or path routing.
 
     Called by `new` before a number is allocated, and the same check lives in ensure-list
     so the usual first step does it too. A list that is down, foreign, or bound to another
@@ -3663,7 +3651,7 @@ def ensure_numbered_list(runtime, port, bind=None):
     reported = data.get('runtime')
     if reported and str(reported) != str(runtime):
         return None
-    if list_has_numbered_ids(data):
+    if list_has_numbered_ids(data) and list_has_path_routing(data):
         return None
     try:
         return ensure_list(runtime, port, data.get('bind') or bind, restart_if_outdated=False)
@@ -3671,10 +3659,13 @@ def ensure_numbered_list(runtime, port, bind=None):
         if error.code != 'listOldUnknown':
             raise
         state, again = probe_list(port)
-        if (state == 'ok' and isinstance(again, dict) and list_has_numbered_ids(again)
+        if (state == 'ok' and isinstance(again, dict) and list_has_numbered_ids(again) and list_has_path_routing(again)
                 and (not again.get('runtime') or str(again.get('runtime')) == str(runtime))):
             return ensure_list(runtime, port, again.get('bind') or data.get('bind') or bind, restart_if_outdated=False)
         raise
+
+def ensure_numbered_list(runtime, port, bind=None):
+    return ensure_path_list(runtime, port, bind)
 
 def render_plist(label, python, script, runtime, port, log_dir):
     template = (BUNDLE / 'scripts' / 'ui-canvas-list.plist.template').read_text()
@@ -3747,31 +3738,16 @@ def resolve_root(args, parser):
     parser.error(tr('s.needCanvas'))
 
 def run_serve(args, parser):
-    cdir_arg = args.canvas_dir
     list_port = list_port_value(args.list_port)
-    if cdir_arg:
-        root = cdir_arg.expanduser().resolve()
-        match = DIR_RE.match(root.name)
-        if not match:
-            parser.error(tr('s.canvasDirName'))
-        port, cid = int(match.group(1)), match.group(2)
-        if args.port is not None and args.port != port:
-            parser.error(tr('s.portDirMismatch'))
-        meta = read_canvas_json(root)
-        if not meta or meta.get('id') != cid:
-            print(json.dumps({'error': tr('s.canvasJsonBad')}, ensure_ascii=False), file=sys.stderr)
-            sys.exit(2)
-        name = meta.get('name')
-    else:
-        # Compatibility mode: serve any project directory on --port (no id/healthz identity).
-        root = args.project_dir.expanduser().resolve()
-        port, cid, name, meta = args.port or 8765, None, None, None
+    # Compatibility mode: serve any project directory on --port (no id/healthz identity).
+    root = args.project_dir.expanduser().resolve()
+    port, cid, name, meta = args.port or 8765, None, None, None
     try:
         manifest(root)
     except (OSError, ValueError, KeyError) as error:
         print(json.dumps({'warning': tr('s.projectUnavailable', error=error)}, ensure_ascii=False), file=sys.stderr, flush=True)
     ctx = {'id': cid, 'name': name, 'port': port, 'started_at': now(), 'version': bundle_version(), 'list_port': list_port,
-           'bind': args.bind, 'loopback_only': bind_is_loopback(args.bind)}
+           'bind': args.bind, 'loopback_only': bind_is_loopback(args.bind), 'base': ''}
     try:
         servers, advertised, bind_errors, port = bind_servers(args.bind, port, partial(Handler, root=root, ctx=ctx))
     except ValueError as error:
@@ -3813,15 +3789,9 @@ def build_parser():
     p.add_argument('--created-by')
     bind_arg(p)
     p = add('serve', tr('cli.serve'))
-    p.add_argument('--canvas-dir', type=Path)
-    p.add_argument('--project-dir', type=Path, help=tr('cli.projectDir'))
+    p.add_argument('--project-dir', type=Path, required=True, help=tr('cli.projectDir'))
     p.add_argument('--port', type=int, default=None)
     bind_arg(p)
-    p = add('start', tr('cli.start'))
-    canvas_arg(p, True)
-    bind_arg(p)
-    p = add('stop', tr('cli.stop'))
-    canvas_arg(p, True)
     p = add('lock', tr('cli.lock'))
     canvas_arg(p, True)
     p = add('unlock', tr('cli.unlock'))
@@ -3838,7 +3808,6 @@ def build_parser():
     p = add('restore', tr('cli.restore'))
     canvas_arg(p, True)
     p.add_argument('--trash', default=None, help=tr('cli.trash'))
-    bind_arg(p)
     p = add('install-list-agent', tr('cli.installAgent'))
     p.add_argument('--label', default=LAUNCH_LABEL)
     p.add_argument('--plist-dir', help=tr('cli.plistDir'))
@@ -3878,8 +3847,6 @@ def dispatch(args, parser):
     if command == 'list-serve':
         return run_list_serve(args)
     if command == 'serve':
-        if not args.canvas_dir and not args.project_dir:
-            parser.error(tr('s.serveNeeds'))
         return run_serve(args, parser)
     if command == 'install-list-agent':
         return run_install_list_agent(args)
@@ -3897,10 +3864,6 @@ def dispatch(args, parser):
         return emit(ensure_list(runtime, list_port, args.bind, args.restart_if_outdated))
     if command == 'new':
         return emit(new_canvas(runtime, args.name, args.project_path, args.source, args.created_by, args.bind, list_port))
-    if command == 'start':
-        return emit(start_canvas(runtime, args.canvas, args.bind, list_port))
-    if command == 'stop':
-        return emit(stop_canvas(runtime, args.canvas))
     if command == 'lock':
         return emit(set_canvas_lock(runtime, args.canvas, True))
     if command == 'unlock':
@@ -3919,7 +3882,7 @@ def dispatch(args, parser):
             parser.error(tr('s.removeNeedsYes'))
         return emit(remove_canvas(runtime, args.canvas))
     if command == 'restore':
-        return emit(restore_canvas(runtime, args.canvas, args.trash, args.bind))
+        return emit(restore_canvas(runtime, args.canvas, args.trash))
     if command == 'init':
         root = args.project_dir.expanduser().resolve()
         if (root / 'project.json').exists():

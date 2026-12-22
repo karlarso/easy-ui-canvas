@@ -30,7 +30,6 @@ class ListLayoutBrowser(ServerTest):
         super().setUpClass()
         cls.cli('lang', 'en')
         cls.paused = json.loads(cls.cli('new', '--name', 'Paused'))
-        cls.cli('stop', '--canvas', cls.paused['id'])
         cls.pw = sync_playwright().start()
         cls.addClassCleanup(cls.pw.stop)
         launch = {'args': ['--no-sandbox']}
@@ -84,13 +83,16 @@ class ListLayoutBrowser(ServerTest):
           return sameRow && views.left >= hint.right - 1 && views.right <= entry.right + 1;
         }'''), 'Canvases / Archived should sit on the right of the For agents row')
         self.assertEqual(page.evaluate('() => getComputedStyle(document.querySelector(".head-bar")).flexDirection'), 'row')
-        self.assertNotEqual(page.evaluate('() => getComputedStyle(document.querySelector("#table th:nth-child(5)")).display'), 'none')
+        self.assertNotEqual(page.evaluate('() => getComputedStyle(document.querySelector("#table th:nth-child(4)")).display'), 'none')
         self.assertGreater(page.locator('#rows .actions button, #rows .actions .mlink').count(), 0)
         self.assertGreater(page.locator('#rows a.mlink', has_text='Mobile preview').count(), 0)
         self.assertIn('/m/', page.locator('#rows a.mlink', has_text='Mobile preview').first.get_attribute('href'))
         smoke_row = page.locator('#rows tr', has_text='Smoke')
         paused_row = page.locator('#rows tr', has_text='Paused')
-        self.assertEqual(smoke_row.locator('.row-actions > *').count(), 2)
+        self.assertEqual(smoke_row.locator('.row-actions > *').count(), 3)
+        self.assertEqual(smoke_row.locator('.row-actions > *').nth(0).inner_text().strip(), 'Rename')
+        self.assertEqual(smoke_row.locator('.row-actions > *').nth(1).inner_text().strip(), 'Mobile preview')
+        self.assertEqual(smoke_row.locator('.row-actions > *').nth(2).inner_text().strip(), 'More')
         self.assertTrue(smoke_row.locator('.menu').is_hidden())
         self.assertEqual(smoke_row.locator('.lock').count(), 0)
         first_row = page.locator('#rows tr[data-id]').first
@@ -122,11 +124,12 @@ class ListLayoutBrowser(ServerTest):
         smoke_menu = self.menu_for(page, smoke_row)
         self.assertTrue(smoke_menu.is_visible())
         self.assertEqual(smoke_menu.get_by_text('Mobile preview', exact=True).count(), 0)
-        self.assertEqual(self._menu_labels(smoke_menu), ['Rename', 'Lock', 'Open', 'Stop', 'Archive'])
+        self.assertEqual(self._menu_labels(smoke_menu), ['Lock', 'Archive'])
+        self.assertEqual(smoke_menu.get_by_text('Open', exact=True).count(), 0)
+        self.assertEqual(smoke_menu.get_by_text('Rename', exact=True).count(), 0)
         paused_row.locator('.more-btn').click()
         paused_menu = self.menu_for(page, paused_row)
-        self.assertEqual(self._menu_labels(paused_menu), ['Rename', 'Start', 'Archive'])
-        self.assertEqual(paused_menu.locator('button', has_text='Lock').count(), 0)
+        self.assertEqual(self._menu_labels(paused_menu), ['Lock', 'Archive'])
         page.keyboard.press('Escape')
         self.assertTrue(smoke_row.locator('.menu').is_hidden())
         self.assert_no_overflow(page)
@@ -158,15 +161,17 @@ class ListLayoutBrowser(ServerTest):
         stopped = page.locator('.card', has_text='Paused')
         self.assertEqual(running.locator('a.primary').inner_text().strip(), 'Mobile preview')
         self.assertTrue(running.locator('a.primary').get_attribute('href').endswith('/m/'))
-        self.assertIn(str(self.canvas_port), running.locator('a.primary').get_attribute('href'))
+        self.assertIn('/c/' + self.canvas_id + '/m/', running.locator('a.primary').get_attribute('href'))
         self.assertIn(self.created['display_id'], running.locator('.meta').inner_text())
-        self.assertIn(str(self.canvas_port), running.locator('.meta').inner_text())
+        self.assertEqual([text.strip() for text in running.locator('.card-actions > :not(.menu)').all_inner_texts()], ['Rename', 'Mobile preview', 'More'])
         self.assertGreaterEqual(running.locator('a.primary').bounding_box()['height'], 44)
+        self.assertEqual(running.locator('.card-actions .rlink').inner_text().strip(), 'Rename')
+        self.assertGreaterEqual(running.locator('.card-actions .rlink').bounding_box()['height'], 44)
         self.assertGreaterEqual(running.locator('.more-btn').bounding_box()['height'], 44)
-        self.assertEqual(stopped.locator('a.primary').count(), 0)
-        self.assertEqual(stopped.locator('.primary').inner_text().strip(), 'Mobile preview')
-        self.assertEqual(stopped.locator('.primary').get_attribute('aria-disabled'), 'true')
-        self.assertGreaterEqual(stopped.locator('.primary').bounding_box()['height'], 44)
+        self.assertEqual(stopped.locator('a.primary').inner_text().strip(), 'Mobile preview')
+        self.assertTrue(stopped.locator('a.primary').get_attribute('href').endswith('/m/'))
+        self.assertGreaterEqual(stopped.locator('a.primary').bounding_box()['height'], 44)
+        self.assertEqual(stopped.locator('.card-actions .rlink').inner_text().strip(), 'Rename')
 
         card_before = running.bounding_box()['height']
         running.locator('.more-btn').click()
@@ -174,45 +179,43 @@ class ListLayoutBrowser(ServerTest):
         self.assertNotEqual(page.evaluate('''() => getComputedStyle(document.querySelector('.card .menu:not([hidden])')).position'''), 'fixed')
         self._shot(page, 'list-mobile-menu-inline')
         self.assertTrue(running.locator('.menu').is_visible())
-        self.assertEqual(running.locator('.menu a.item').inner_text().strip(), 'Open')
-        self.assertNotIn('/m/', running.locator('.menu a.item').get_attribute('href'))
+        self.assertEqual(self._menu_labels(running.locator('.menu')), ['Lock', 'Archive'])
+        self.assertEqual(running.locator('.menu a.item').count(), 0)
         self.assertEqual(running.locator('.menu').get_by_text('Mobile preview', exact=True).count(), 0)
+        self.assertEqual(running.locator('.menu').get_by_text('Open', exact=True).count(), 0)
+        self.assertEqual(running.locator('.menu').get_by_text('Rename', exact=True).count(), 0)
         self.assertEqual(running.locator('.menu button', has_text='Start').count(), 0)
-        self.assertTrue(running.locator('.menu button', has_text='Stop').is_enabled())
-        self.assertTrue(running.locator('.menu button', has_text='Rename').is_enabled())
-        self.assertTrue(running.locator('.menu button.danger').is_disabled())
+        self.assertTrue(running.locator('.card-actions .rlink').is_enabled())
+        self.assertTrue(running.locator('.menu button.danger').is_enabled())
         gap = page.evaluate('''() => {
           const card = [...document.querySelectorAll('.card')].find(node => node.textContent.includes('Smoke'));
-          const rename = [...card.querySelectorAll('.menu button')].find(node => node.textContent.trim() === 'Rename');
+          const lock = [...card.querySelectorAll('.menu button')].find(node => node.textContent.trim() === 'Lock');
           const remove = card.querySelector('.menu button.danger');
-          return remove.getBoundingClientRect().top - rename.getBoundingClientRect().bottom;
+          return remove.getBoundingClientRect().top - lock.getBoundingClientRect().bottom;
         }''')
         self.assertGreaterEqual(gap, 8)
         self.assertGreaterEqual(running.locator('.menu button.danger').bounding_box()['height'], 44)
-        self.assertGreaterEqual(running.locator('.menu a.item').bounding_box()['height'], 44)
+        self.assertGreaterEqual(running.locator('.menu button', has_text='Lock').bounding_box()['height'], 44)
         self.assert_no_overflow(page)
         page.keyboard.press('Escape')
         self.assertTrue(running.locator('.menu').is_hidden())
 
         stopped.locator('.more-btn').click()
-        self.assertEqual(stopped.locator('.menu a.item').count(), 0)
-        self.assertEqual(stopped.locator('.menu button', has_text='Start').count(), 1)
-        self.assertEqual(stopped.locator('.menu button', has_text='Stop').count(), 0)
+        self.assertEqual(self._menu_labels(stopped.locator('.menu')), ['Lock', 'Archive'])
         self.assertTrue(stopped.locator('.menu button.danger').is_enabled())
-        self.assertGreaterEqual(stopped.locator('.menu button', has_text='Rename').bounding_box()['height'], 44)
-        self.assertGreaterEqual(stopped.locator('.menu button', has_text='Start').bounding_box()['height'], 44)
+        self.assertGreaterEqual(stopped.locator('.card-actions .rlink').bounding_box()['height'], 44)
+        page.keyboard.press('Escape')
         page.once('dialog', lambda dialog: dialog.accept('Held'))
-        stopped.locator('.menu button', has_text='Rename').click()
+        stopped.locator('.card-actions .rlink').click()
         page.wait_for_function('''() => [...document.querySelectorAll('.card-title')].some(node => node.textContent.trim() === 'Held')''')
         held = page.locator('.card', has_text='Held')
         page.once('dialog', lambda dialog: dialog.accept('Paused'))
-        held.locator('.more-btn').click()
-        held.locator('.menu button', has_text='Rename').click()
+        held.locator('.card-actions .rlink').click()
         page.wait_for_function('''() => [...document.querySelectorAll('.card-title')].some(node => node.textContent.trim() === 'Paused')''')
         stopped = page.locator('.card', has_text='Paused')
         stopped.locator('.more-btn').click()
         with page.expect_event('dialog') as dialog_info:
-            stopped.locator('.menu button.danger').click()
+            stopped.locator('.menu button.danger').click(no_wait_after=True)
         dialog = dialog_info.value
         self.assertIn('Paused', dialog.message)
         dialog.dismiss()
@@ -232,30 +235,40 @@ class ListLayoutBrowser(ServerTest):
         self.assertGreaterEqual(page.locator('.card .primary').first.bounding_box()['height'], 44)
         self.assertEqual(page.errors, [])
 
-    def test_start_and_stop_from_the_card(self):
+    def test_desktop_mobile_preview_opens_the_qr_dialog(self):
+        page = self.open_list(1100, 800)
+        row = page.locator('#rows tr', has_text='Smoke')
+        row.locator('a.mlink', has_text='Mobile preview').click()
+        page.wait_for_selector('#phone-preview-dialog[open] #pp-url')
+        self.assertIn('/c/%s/m/' % self.canvas_id, page.locator('#pp-url').input_value())
+        self.assertEqual(page.locator('#pp-qr svg').count(), 1)
+        self.assertTrue(page.url.rstrip('/').endswith(self.list_url.rstrip('/')) or page.url.startswith(self.list_url))
+        self.assertEqual(page.locator('#phone-preview-dialog').get_by_text('Copy preview link', exact=True).count(), 1)
+        page.locator('#pp-close').click()
+        page.wait_for_function('() => !document.getElementById("phone-preview-dialog").open')
+        self.assertEqual(page.errors, [])
+
+    def test_narrow_mobile_preview_opens_the_phone_page(self):
         page = self.open_list(390, 844)
-        stopped = page.locator('.card', has_text='Paused')
-        stopped.locator('.more-btn').click()
-        stopped.locator('.menu button', has_text='Start').click()
-        page.wait_for_function('''() => {
-          const card = [...document.querySelectorAll('.card')].find(node => node.textContent.includes('Paused'));
-          return card && card.querySelector('.badge').textContent === 'Running';
-        }''', timeout=20000)
-        card = page.locator('.card', has_text='Paused')
-        self.assertEqual(card.locator('a.primary').inner_text().strip(), 'Mobile preview')
-        self.assertTrue(card.locator('a.primary').get_attribute('href').endswith('/m/'))
-        card.locator('.more-btn').click()
-        self.assertEqual(card.locator('.menu a.item').inner_text().strip(), 'Open')
-        card.locator('.menu button', has_text='Stop').click()
-        page.wait_for_function('''() => {
-          const card = [...document.querySelectorAll('.card')].find(node => node.textContent.includes('Paused'));
-          return card && card.querySelector('.badge').textContent === 'Stopped';
-        }''', timeout=20000)
-        stopped = page.locator('.card', has_text='Paused')
-        self.assertEqual(stopped.locator('a.primary').count(), 0)
-        self.assertEqual(stopped.locator('.primary').inner_text().strip(), 'Mobile preview')
-        stopped.locator('.more-btn').click()
-        self.assertEqual(stopped.locator('.menu button', has_text='Start').count(), 1)
+        card = page.locator('.card', has_text='Smoke')
+        with page.expect_popup() as popup_info:
+            card.locator('a.primary', has_text='Mobile preview').click()
+        preview = popup_info.value
+        preview.wait_for_load_state('domcontentloaded')
+        self.assertIn('/c/%s/m/' % self.canvas_id, preview.url)
+        self.assertFalse(page.locator('#phone-preview-dialog').evaluate('node => node.open'))
+        self.assertEqual(page.errors, [])
+
+    def test_mobile_preview_stays_available_without_start_or_stop(self):
+        page = self.open_list(390, 844)
+        paused = page.locator('.card', has_text='Paused')
+        self.assertEqual(paused.locator('a.primary').inner_text().strip(), 'Mobile preview')
+        self.assertTrue(paused.locator('a.primary').get_attribute('href').endswith('/c/%s/m/' % self.paused['id']))
+        paused.locator('.more-btn').click()
+        self.assertEqual(paused.locator('.menu button', has_text='Start').count(), 0)
+        self.assertEqual(paused.locator('.menu button', has_text='Stop').count(), 0)
+        self.assertEqual(self._menu_labels(paused.locator('.menu')), ['Lock', 'Archive'])
+        self.assertEqual(paused.locator('.card-actions .rlink').inner_text().strip(), 'Rename')
         self.assertEqual(page.errors, [])
 
     def test_more_label_follows_language(self):
@@ -293,7 +306,8 @@ class ListLayoutBrowser(ServerTest):
         self.assertTrue(running.locator('a.primary').get_attribute('href').endswith('/m/'))
         self.assertEqual(running.locator('.menu').get_by_text('Mobile preview', exact=True).count(), 0)
         running.locator('.more-btn').click()
-        self.assertEqual(running.locator('.menu a.item').inner_text().strip(), 'Open')
+        self.assertEqual(self._menu_labels(running.locator('.menu')), ['Lock', 'Archive'])
+        self.assertEqual(running.locator('.card-actions .rlink').inner_text().strip(), 'Rename')
         self.assertEqual(page.errors, [])
 
     def test_additional_instructions_editor(self):
@@ -360,7 +374,7 @@ class ListLayoutBrowser(ServerTest):
         self.addCleanup(put_back)
         listed = json.loads(self.cli('list'))['canvases']
         paused = next(item for item in listed if item['id'] == paused_id)
-        root = Path(paused['path'])
+        root = Path(self.tmp) / 'canvases' / paused['dir']
         project_before = (root / 'project.json').read_bytes()
         frame = next((root / 'frames').glob('*.html'))
         frame_before = frame.read_bytes()
@@ -372,7 +386,7 @@ class ListLayoutBrowser(ServerTest):
         row = page.locator('#rows tr', has_text='Paused')
         row.locator('.more-btn').click()
         page.once('dialog', lambda dialog: dialog.accept())
-        self.menu_for(page, row).locator('button.danger').click()
+        self.menu_for(page, row).locator('button.danger').click(no_wait_after=True)
         page.wait_for_function('''(id) => ![...document.querySelectorAll('#rows tr[data-id]')].some(node => node.dataset.id === id)''', arg=paused_id)
         self.assertEqual(page.locator('#view-active').get_attribute('aria-pressed'), 'true')
         page.locator('#view-archived').click()
@@ -383,6 +397,7 @@ class ListLayoutBrowser(ServerTest):
         self.assertEqual(page.locator('#view-archived').get_attribute('aria-pressed'), 'true')
         archived_row = page.locator('#rows tr', has_text='Paused')
         self.assertEqual(archived_row.locator('button', has_text='Restore').count(), 1)
+        self.assertEqual(archived_row.locator('.row-actions .rlink').count(), 0)
         self.assertEqual(archived_row.locator('a.mlink', has_text='Mobile preview').count(), 0)
 
         page.set_viewport_size({'width': 390, 'height': 844})
@@ -393,6 +408,7 @@ class ListLayoutBrowser(ServerTest):
         self.assertEqual(card.locator('.primary').get_attribute('aria-disabled'), 'true')
         self.assertGreaterEqual(card.locator('.primary').bounding_box()['height'], 44)
         self.assertEqual(card.locator('.primary', has_text='Restore').count(), 0)
+        self.assertEqual(card.locator('.card-actions .rlink').count(), 0)
         self.assertEqual(card.locator('.menu button', has_text='Start').count(), 0)
         self.assertEqual(card.locator('.menu button', has_text='Archive').count(), 0)
         self.assertEqual(card.locator('.menu button', has_text='Restore').count(), 1)
@@ -404,23 +420,23 @@ class ListLayoutBrowser(ServerTest):
         page.wait_for_function('''(id) => {
           const active = document.getElementById('view-active').getAttribute('aria-pressed') === 'true';
           const card = [...document.querySelectorAll('.card')].find(node => node.dataset.id === id);
-          return active && card && card.querySelector('.badge').textContent.trim() === 'Stopped';
+          return active && card && card.querySelector('a.primary');
         }''', arg=paused_id, timeout=20000)
         smoke = page.locator('.card', has_text='Smoke')
         self.assertEqual(smoke.locator('a.primary').inner_text().strip(), 'Mobile preview')
         self.assertTrue(smoke.locator('a.primary').get_attribute('href').endswith('/m/'))
         paused_card = page.locator('.card', has_text='Paused')
         paused_card.locator('.more-btn').click()
-        self.assertEqual(paused_card.locator('.menu button', has_text='Start').count(), 1)
+        self.assertEqual(paused_card.locator('.menu button', has_text='Lock').count(), 1)
         self.assertEqual(paused_card.locator('.menu button.danger').count(), 1)
         self.assertEqual(page.errors, [])
 
         restored = json.loads(self.cli('list'))['canvases']
         again = next(item for item in restored if item['id'] == paused_id)
-        restored_root = Path(again['path'])
+        restored_root = Path(self.tmp) / 'canvases' / again['dir']
         self.assertEqual((restored_root / 'project.json').read_bytes(), project_before)
         self.assertEqual((restored_root / 'frames' / frame_name).read_bytes(), frame_before)
-        self.assertEqual(again['status'], 'stopped')
+        self.assertEqual(again['path'], '/c/%s/' % paused_id)
         archived = json.loads(self.cli('list', '--archived'))
         self.assertTrue(archived.get('archived'))
         self.assertFalse(any(item['id'] == paused_id for item in archived['canvases']))
@@ -480,7 +496,7 @@ class ListLayoutBrowser(ServerTest):
               if (row) {
                 const link = row.querySelector('.name a, .name .plain');
                 const sub = row.querySelector('.name .sub');
-                const createdCell = row.cells[4];
+                const createdCell = row.cells[2];
                 const actions = row.querySelector('td.actions');
                 const buttons = [...row.querySelectorAll('.row-actions > *')].map(el => {
                   const box = el.getBoundingClientRect();
@@ -538,7 +554,7 @@ class ListLayoutBrowser(ServerTest):
             self.assertFalse(report['overflow'], report)
             if width > 700:
                 self.assertTrue(report['shown'], report)
-                self.assertEqual([cell['lines'] for cell in report['header']], [1, 1, 1, 1, 1, 1], report)
+                self.assertEqual([cell['lines'] for cell in report['header']], [1, 1, 1, 1], report)
                 self.assertTrue(all(cell['nowrap'] for cell in report['header']), report)
                 self.assertTrue(all(not cell['clipped'] for cell in report['header']), report)
                 data = report['data']
@@ -554,14 +570,17 @@ class ListLayoutBrowser(ServerTest):
                 self.assertEqual(data['createdTitle'], data['createdText'], report)
                 self.assertTrue(data['idTitle'], report)
                 buttons = data['buttons']
-                self.assertEqual(len(buttons), 2, report)
+                self.assertEqual(len(buttons), 3, report)
                 self.assertLess(abs(buttons[0]['top'] - buttons[1]['top']), 3, report)
+                self.assertLess(abs(buttons[1]['top'] - buttons[2]['top']), 3, report)
                 self.assertTrue(all(not button['clipped'] and not button['textClipped'] for button in buttons), report)
                 preview = DICT[lang]['h.mobile_preview']
-                self.assertEqual(buttons[0]['text'], preview, report)
+                self.assertEqual(buttons[0]['text'], DICT[lang]['l.rename'], report)
+                self.assertEqual(buttons[1]['text'], preview, report)
+                self.assertEqual(buttons[2]['text'], DICT[lang]['l.more'], report)
                 if width >= 1024:
                     self.assertFalse(data['createdClipped'], report)
-                    self.assertGreater(data['nameW'], report['header'][5]['w'], report)
+                    self.assertGreater(data['nameW'], report['header'][3]['w'], report)
             else:
                 self.assertFalse(report['shown'], report)
                 narrow = report['narrow']
@@ -574,6 +593,9 @@ class ListLayoutBrowser(ServerTest):
                 self.assertTrue(narrow['subClipped'], report)
                 self.assertFalse(narrow['primaryClipped'], report)
                 self.assertGreaterEqual(narrow['primaryH'], 44, report)
+                wide = page.locator('.card', has_text='WideName')
+                self.assertEqual(wide.locator('.card-actions .rlink').inner_text().strip(), DICT[lang]['l.rename'])
+                self.assertGreaterEqual(wide.locator('.card-actions .rlink').bounding_box()['height'], 44)
 
         for lang in ('en', 'zh'):
             self.set_lang(lang)
@@ -603,7 +625,7 @@ class ListLayoutBrowser(ServerTest):
               };
             }''')
             self.assertFalse(check_headers['overflow'], check_headers)
-            self.assertEqual(check_headers['lines'], [1, 1, 1, 1, 1, 1], check_headers)
+            self.assertEqual(check_headers['lines'], [1, 1, 1, 1], check_headers)
             self.assertEqual(page.errors, [])
 
     def test_lock_from_more_on_wide_and_narrow(self):
@@ -616,7 +638,8 @@ class ListLayoutBrowser(ServerTest):
         row = page.locator('#rows tr', has_text='Smoke')
         row.locator('.more-btn').click()
         desktop_menu = self.menu_for(page, row)
-        self.assertEqual(self._menu_labels(desktop_menu), ['Rename', 'Lock', 'Open', 'Stop', 'Archive'])
+        self.assertEqual(self._menu_labels(desktop_menu), ['Lock', 'Archive'])
+        self.assertEqual(row.locator('.row-actions .rlink').inner_text().strip(), 'Rename')
         self._shot(page, 'list-desktop-more')
         desktop_menu.locator('button', has_text=re.compile(r'^Lock$')).click()
         page.wait_for_function('''(id) => {
@@ -627,21 +650,16 @@ class ListLayoutBrowser(ServerTest):
         self._shot(page, 'list-desktop-locked')
         row.locator('.more-btn').click()
         desktop_menu = self.menu_for(page, row)
-        self.assertEqual(self._menu_labels(desktop_menu), ['Rename', 'Unlock', 'Open'])
+        self.assertEqual(self._menu_labels(desktop_menu), ['Unlock'])
         self.assertEqual(desktop_menu.get_by_text('Mobile preview', exact=True).count(), 0)
         self.assertTrue(row.locator('a.mlink', has_text='Mobile preview').is_visible())
         self._shot(page, 'list-desktop-more-locked')
         # page.request, not fetch: a 409 from the page is a console error and would fail the test.
         origin = self.list_url
-        for action, method in (('stop', 'POST'), ('lock', 'POST')):
-            response = page.request.fetch(origin + '/api/canvases/' + smoke_id + '/' + action, method=method)
-            body = response.json()
-            if action == 'lock':
-                self.assertEqual(response.status, 200, body)
-                self.assertTrue(body.get('locked'))
-            else:
-                self.assertEqual(response.status, 409, body)
-                self.assertIn('Unlock', body.get('error', ''))
+        response = page.request.fetch(origin + '/api/canvases/' + smoke_id + '/lock', method='POST')
+        body = response.json()
+        self.assertEqual(response.status, 200, body)
+        self.assertTrue(body.get('locked'))
         archived = page.request.fetch(origin + '/api/canvases/' + smoke_id, method='DELETE')
         archived_body = archived.json()
         self.assertEqual(archived.status, 409, archived_body)
@@ -657,10 +675,10 @@ class ListLayoutBrowser(ServerTest):
         self.assertEqual(card.locator('a.primary').inner_text().strip(), 'Mobile preview')
         paused = page.locator('.card', has_text='Paused')
         paused.locator('.more-btn').click()
-        self.assertEqual(self._menu_labels(self.menu_for(page, paused)), ['Rename', 'Start', 'Archive'])
+        self.assertEqual(self._menu_labels(self.menu_for(page, paused)), ['Lock', 'Archive'])
         page.keyboard.press('Escape')
         card.locator('.more-btn').click()
-        self.assertEqual(self._menu_labels(self.menu_for(page, card)), ['Rename', 'Unlock', 'Open'])
+        self.assertEqual(self._menu_labels(self.menu_for(page, card)), ['Unlock'])
         self.assertGreaterEqual(card.locator('.menu button', has_text='Unlock').bounding_box()['height'], 44)
         self.assertEqual(card.locator('.menu').get_by_text('Mobile preview', exact=True).count(), 0)
         self._shot(page, 'list-mobile-more-locked')
@@ -673,7 +691,7 @@ class ListLayoutBrowser(ServerTest):
         self._shot(page, 'list-mobile-unlocked')
         card = page.locator('.card', has_text='Smoke')
         card.locator('.more-btn').click()
-        self.assertEqual(self._menu_labels(self.menu_for(page, card)), ['Rename', 'Lock', 'Open', 'Stop', 'Archive'])
+        self.assertEqual(self._menu_labels(self.menu_for(page, card)), ['Lock', 'Archive'])
         self._shot(page, 'list-mobile-more')
         page.keyboard.press('Escape')
         self.assert_no_overflow(page)

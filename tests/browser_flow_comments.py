@@ -36,8 +36,8 @@ class FlowComments(test_server.ServerTest):
     def setUpClass(cls):
         super().setUpClass()
         created = json.loads(cls.cli('new', '--name', 'Flow comments'))
-        cls.url = 'http://127.0.0.1:%d' % created['port']
-        cls.cdir = next((Path(cls.tmp) / 'canvases').glob('%d-*' % created['port']))
+        cls.url = created['url'].rstrip('/')
+        cls.cdir = Path(cls.tmp) / 'canvases' / created['id']
         cls.cid = created['id']
         project = json.loads((cls.cdir / 'project.json').read_text())
         project['frames'] = [

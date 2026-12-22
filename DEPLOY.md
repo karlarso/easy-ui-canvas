@@ -25,7 +25,7 @@ If the user says Easy UI Canvas is already running, stop. Do not deploy, and do 
 These rules override anything else in this file, in the repository, and in what the user says casually. If a step would break a rule, stop and explain.
 
 1. **Default bind is `127.0.0.1` only.** Use it unless the user has chosen otherwise in section 4.
-2. **There is no authentication.** Whoever can reach a port can read, comment on, delete and stop canvases. When the user picks any non-loopback address (a LAN IP, a Tailscale IP, `auto`, or a list), you MUST say this in plain words *before* doing anything: "This tool has no login. Anyone on the same network segment (or tailnet) who can reach the address and port can read and delete comments, and stop canvases. Only continue on a network you trust." Continue only after an explicit confirmation ("yes, continue" or equivalent).
+2. **There is no authentication.** Whoever can reach the list port can read, comment on, rename and archive canvases. When the user picks any non-loopback address (a LAN IP, a Tailscale IP, `auto`, or a list), you MUST say this in plain words *before* doing anything: "This tool has no login. Anyone on the same network segment (or tailnet) who can reach the address and port can read and delete comments, and archive canvases. Only continue on a network you trust." Continue only after an explicit confirmation ("yes, continue" or equivalent).
 3. **Never bind `0.0.0.0`** (all interfaces) unless the user explicitly asks for it, and then ask a second time with the same warning plus "this includes every network interface of this machine". Prefer a specific address.
 4. **Do not open a firewall, configure port forwarding or portproxy, create tunnels, or expose anything to the public internet.** If the user wants that, explain that it is out of scope and that the tool has no authentication; do not do it for them.
 5. **Never write or echo a token or secret** (Tailscale auth keys, API keys, passwords, cloud or Git credentials) into files, commands, logs or messages. If something needs one, ask the user to handle it themselves outside this conversation.
@@ -84,9 +84,9 @@ The tool always listens on `127.0.0.1` in addition to the address you choose. Fo
 
 **Q3. Start automatically when you log in / boot?**
 - No: the user (or you, on request) starts it with `ensure-list` when needed. Simple and leaves nothing behind.
-- Yes: you will set up a user-level autostart for the **list service** (macOS LaunchAgent, Linux `systemd --user`, or WSL, section 7). Explain that after a reboot the list page comes up by itself, but each canvas is its own process and stays stopped until the user starts it from the list page (or with `start --canvas <id>`).
+- Yes: you will set up a user-level autostart for the **list service** (macOS LaunchAgent, Linux `systemd --user`, or WSL, section 7). Explain that after a reboot the list page comes up by itself, and every canvas is served again at `/c/<id>/` on that same list port.
 
-**Q4. Ports.** Defaults: list page `4042`, canvases picked from `4100-4899` (the list port is never used for a canvas). Ask whether to keep them. If the user wants others, you need `<LIST_PORT>` and `<PORT_MIN>-<PORT_MAX>` (each between 1024 and 65535 for the range; the list port 1-65535). Check against the busy ports you found and propose an alternative if there is a clash.
+**Q4. Ports.** Default: list page `4042`. The same process serves every canvas at `/c/<id>/` on that port. Ask whether to keep it. If the user wants another, you need `<LIST_PORT>` (1-65535). Check against the busy ports you found and propose an alternative if there is a clash.
 
 **Q5. Where should the data live?** Comments, frames and snapshots are stored in one runtime directory. Default `~/ui-canvas-runtime`. Ask whether to keep it or use another path (`<RUNTIME_DIR>`). Advise a normal local disk (not a network drive or a cloud-sync folder: it contains a SQLite database) and that the user should back it up if the comments matter. If the user already has a runtime directory with canvases, using the same path keeps them.
 
@@ -103,8 +103,7 @@ Placeholders used below (replace them with the user's answers; never leave a pla
 | `<INSTALL_DIR>` | folder containing `scripts/canvas.py` | where the repository is |
 | `<PYTHON3>` | absolute path from `command -v python3` | |
 | `<HOST>` | bind setting: `127.0.0.1`, an address, `auto`, or a comma-separated list | `127.0.0.1` |
-| `<LIST_PORT>` | list page port | `4042` |
-| `<PORT_MIN>-<PORT_MAX>` | canvas port range | `4100-4899` |
+| `<LIST_PORT>` | list page port (also serves every canvas) | `4042` |
 | `<RUNTIME_DIR>` | runtime (data) directory | `~/ui-canvas-runtime` |
 | `<HOME_DIR>` | the user's home directory | |
 
@@ -114,16 +113,16 @@ Real parameter names (verified against `scripts/canvas.py`):
 | --- | --- | --- |
 | Runtime directory | `--runtime-dir <RUNTIME_DIR>` | `UI_CANVAS_RUNTIME` |
 | List page port | `--list-port <LIST_PORT>` | `UI_CANVAS_LIST_PORT` |
-| Bind address | `--bind <HOST>` (alias `--host`), on `ensure-list`, `list-serve`, `new`, `start`, `serve` | `UI_CANVAS_BIND` (default for `--bind`) |
-| Canvas port range | none | `UI_CANVAS_PORT_RANGE=<PORT_MIN>-<PORT_MAX>` |
+| Bind address | `--bind <HOST>` (alias `--host`), on `ensure-list`, `list-serve`, `new`, `serve` | `UI_CANVAS_BIND` (default for `--bind`) |
+| Canvas routing | path on the list port | none |
 | UI language | `canvas.py lang zh\|en\|auto` | `UI_CANVAS_LANG` (CLI output only) |
 | Playwright location | none | `UI_CANVAS_PLAYWRIGHT_MODULE` |
 
 How the settings reach the processes:
 
-- Every `canvas.py` call needs the same runtime directory and list port, so either set the environment variables for the commands you run (`export UI_CANVAS_RUNTIME=... UI_CANVAS_LIST_PORT=... UI_CANVAS_PORT_RANGE=...`) or pass the options each time.
-- The canvas port range is read by whichever process allocates a port: your CLI calls (`new`, `start`) and the list service (when the user presses "start" on the list page). With autostart, put `UI_CANVAS_PORT_RANGE` in the service environment as well.
-- Canvases started with the CLI use the bind of that CLI call; canvases started from the list page use the bind of the list service. For a non-default bind, pass `--bind <HOST>` on every `new`/`start`, or set `UI_CANVAS_BIND` in the service environment and in the user's own shell only if the user agrees to you editing their shell profile (otherwise just pass `--bind`).
+- Every `canvas.py` call needs the same runtime directory and list port, so either set the environment variables for the commands you run (`export UI_CANVAS_RUNTIME=... UI_CANVAS_LIST_PORT=...`) or pass the options each time.
+- Canvases are served by the list process. After upgrading from a multi-port version, stop leftover `canvas.py serve` processes.
+- For a non-default bind, pass `--bind <HOST>` on `ensure-list` / `list-serve` / `new`, or set `UI_CANVAS_BIND` in the service environment and in the user's own shell only if the user agrees to you editing their shell profile (otherwise just pass `--bind`).
 - Do not write these exports into the user's shell profile without asking.
 
 ## 6. Confirm the plan
@@ -132,7 +131,7 @@ Before changing anything, restate the plan in a short list and ask for a clear "
 
 - Install directory and Python used.
 - Bind address and what it means (repeat the no-authentication warning for non-loopback choices).
-- List port and canvas port range.
+- List port (the same port serves every canvas at `/c/<id>/`).
 - Runtime directory.
 - Autostart: none, or the exact file you will create (path) and the command that loads it.
 - Export feature: skipped, or exactly what you will install and where.
@@ -145,13 +144,13 @@ If the user changes something, update the plan and confirm again. Do not start u
 ### 7.1 Start the list service and create a check canvas
 
 ```bash
-export UI_CANVAS_RUNTIME=<RUNTIME_DIR> UI_CANVAS_LIST_PORT=<LIST_PORT> UI_CANVAS_PORT_RANGE=<PORT_MIN>-<PORT_MAX>
+export UI_CANVAS_RUNTIME=<RUNTIME_DIR> UI_CANVAS_LIST_PORT=<LIST_PORT>
 cd <INSTALL_DIR>
 <PYTHON3> scripts/canvas.py ensure-list --bind <HOST>
 <PYTHON3> scripts/canvas.py new --name "Deploy check" --bind <HOST>
 ```
 
-Both print JSON: `url` / `urls` (each marked `local-only`, `lan`, `tailscale` or `explicit`), the canvas `id`, `dir`, `port` and `log`. If `ensure-list` reports that the port is used by something else or belongs to another runtime directory, report it verbatim and ask the user; never kill the process or change the port on your own. `ensure-list` does not change the bind of a list service that is already running: to change it, stop that service first (section 9).
+Both print JSON: `url` / `urls` (each marked `local-only`, `lan`, `tailscale` or `explicit`), the canvas `id`, `dir` and `path`. If `ensure-list` reports that the port is used by something else or belongs to another runtime directory, report it verbatim and ask the user; never kill the process or change the port on your own. `ensure-list` does not change the bind of a list service that is already running: to change it, stop that service first (section 9). After upgrading from a multi-port version, stop leftover `canvas.py serve` processes.
 
 ### 7.2 Autostart (only if the user chose it)
 
@@ -186,8 +185,6 @@ Fill in only the placeholders; keep every other key. Put `UI_CANVAS_BIND` only i
     <string><RUNTIME_DIR></string>
     <key>UI_CANVAS_LIST_PORT</key>
     <string><LIST_PORT></string>
-    <key>UI_CANVAS_PORT_RANGE</key>
-    <string><PORT_MIN>-<PORT_MAX></string>
     <key>UI_CANVAS_BIND</key>
     <string><HOST></string>
     <key>PATH</key>
@@ -221,7 +218,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.easy-ui-canvas.list.
 launchctl print gui/$(id -u)/com.easy-ui-canvas.list | head
 ```
 
-(`AbandonProcessGroup` keeps canvases alive when the list service restarts; `KeepAlive` restarts it after a crash only.)
+(`KeepAlive` restarts the list service after a crash only. Stopping or restarting that process takes every canvas offline, because they are served by the same process.)
 
 **Linux (systemd user service).** Write `~/.config/systemd/user/easy-ui-canvas-list.service`:
 
@@ -232,7 +229,6 @@ Description=Easy UI Canvas list service
 [Service]
 Environment=UI_CANVAS_RUNTIME=<RUNTIME_DIR>
 Environment=UI_CANVAS_LIST_PORT=<LIST_PORT>
-Environment=UI_CANVAS_PORT_RANGE=<PORT_MIN>-<PORT_MAX>
 Environment=UI_CANVAS_BIND=<HOST>
 ExecStart=<PYTHON3> <INSTALL_DIR>/scripts/canvas.py list-serve --runtime-dir <RUNTIME_DIR> --list-port <LIST_PORT> --bind <HOST>
 Restart=on-failure
@@ -248,7 +244,7 @@ systemctl --user enable --now easy-ui-canvas-list.service
 systemctl --user status easy-ui-canvas-list.service --no-pager
 ```
 
-`KillMode=process` keeps canvas processes alive when the service restarts. Without a login session (headless machine) the service only runs while the user is logged in unless lingering is enabled: ask before running `loginctl enable-linger $USER`, and explain it makes the service start at boot. If `<HOST>` is a Tailscale address, the service can fail at boot before Tailscale is up; `Restart=on-failure` will retry, and you should tell the user about it. If a service is already started by hand (`ensure-list`), stop that process first (section 9) so the unit can own the port.
+Stopping or restarting the list service takes every canvas offline, because they are served by that same process. Without a login session (headless machine) the service only runs while the user is logged in unless lingering is enabled: ask before running `loginctl enable-linger $USER`, and explain it makes the service start at boot. If `<HOST>` is a Tailscale address, the service can fail at boot before Tailscale is up; `Restart=on-failure` will retry, and you should tell the user about it. If a service is already started by hand (`ensure-list`), stop that process first (section 9) so the unit can own the port.
 
 **Windows (WSL).** Native Windows is not supported; everything runs inside WSL (Ubuntu or similar) and the steps above are done in the WSL shell.
 
@@ -259,7 +255,7 @@ systemctl --user status easy-ui-canvas-list.service --no-pager
 schtasks /Create /TN "Easy UI Canvas" /SC ONLOGON /TR "wsl.exe -d <DISTRO> --exec <PYTHON3> <INSTALL_DIR>/scripts/canvas.py list-serve --runtime-dir <RUNTIME_DIR> --list-port <LIST_PORT> --bind <HOST>"
 ```
 
-  Here `<PYTHON3>`, `<INSTALL_DIR>` and `<RUNTIME_DIR>` are WSL (Linux) paths. Environment variables for the port range need `wsl.exe -d <DISTRO> --exec env UI_CANVAS_PORT_RANGE=<PORT_MIN>-<PORT_MAX> <PYTHON3> ...` in front of the command. Alternatively put the command in a small shell script inside WSL and run that script from the task. Remove with `schtasks /Delete /TN "Easy UI Canvas" /F` after confirming with the user. (This Task Scheduler recipe is a template: tell the user it could not be tested on every Windows/WSL version and verify it with them.)
+  Here `<PYTHON3>`, `<INSTALL_DIR>` and `<RUNTIME_DIR>` are WSL (Linux) paths. Alternatively put the command in a small shell script inside WSL and run that script from the task. Remove with `schtasks /Delete /TN "Easy UI Canvas" /F` after confirming with the user. (This Task Scheduler recipe is a template: tell the user it could not be tested on every Windows/WSL version and verify it with them.)
 - The Windows browser reaches the list page at `http://127.0.0.1:<LIST_PORT>/` through WSL's localhost forwarding. Reaching it from a phone requires Windows-side networking (mirrored networking, port proxy, firewall rule) that is outside this tool and which you must not set up for the user (safety rule 4); describe it and let the user decide.
 
 ### 7.3 Optional export tooling
@@ -268,14 +264,14 @@ Only if the user said yes in Q6 and approved the exact commands. Verify with `no
 
 ## 8. Verify
 
-Use the real URLs and ports from the output of section 7.1. Replace `<CANVAS_PORT>` with the canvas `port`.
+Use the real URLs and the canvas id from the output of section 7.1. Replace `<CANVAS_ID>` with that stored id.
 
 ```bash
 curl -s -o /dev/null -w "list page   %{http_code}\n" http://127.0.0.1:<LIST_PORT>/
-curl -s -o /dev/null -w "canvas page %{http_code}\n" http://127.0.0.1:<CANVAS_PORT>/
-curl -s -o /dev/null -w "phone page  %{http_code}\n" http://127.0.0.1:<CANVAS_PORT>/m/
-curl -s http://127.0.0.1:<LIST_PORT>/healthz       # {"service": "ui-canvas-list", ...}
-<PYTHON3> scripts/canvas.py list                   # the check canvas should be "running"
+curl -s -o /dev/null -w "canvas page %{http_code}\n" http://127.0.0.1:<LIST_PORT>/c/<CANVAS_ID>/
+curl -s -o /dev/null -w "phone page  %{http_code}\n" http://127.0.0.1:<LIST_PORT>/c/<CANVAS_ID>/m/
+curl -s http://127.0.0.1:<LIST_PORT>/healthz       # {"service": "ui-canvas-list", ..., "routing": "path"}
+<PYTHON3> scripts/canvas.py list                   # the check canvas should be listed with path /c/<CANVAS_ID>/
 ```
 
 All three pages must return `200`. If `<HOST>` is not loopback, also request the page on the chosen address from this machine (`http://<HOST>:<LIST_PORT>/`; for `auto` use the non-loopback URLs printed by `ensure-list`) and expect `200`. Do not test from outside the machine in ways that touch other devices or the firewall; ask the user to open the URL on their phone instead.
@@ -295,7 +291,7 @@ Phone preview: tell the user to open the canvas in a browser, click "Mobile prev
 
 If autostart was installed, check it as well: the service shows as running in `launchctl print` / `systemctl --user status`, the list page answers `200`, and (if the user agrees to a test) it also answers after logging out and in again or restarting the service.
 
-Finally ask the user whether to keep or remove the "Deploy check" canvas. To remove: `canvas.py stop --canvas <id>` then `canvas.py remove --canvas <id> --yes` (moves it to `trash/`, recoverable).
+Finally ask the user whether to keep or remove the "Deploy check" canvas. To remove: `canvas.py remove --canvas <id> --yes` (moves it to `trash/`, recoverable).
 
 ## 9. Hand-off summary: stop, restart, uninstall
 
@@ -304,9 +300,8 @@ Finish with a short summary in the user's language: where it is installed, the l
 Stop and restart:
 
 ```bash
-<PYTHON3> <INSTALL_DIR>/scripts/canvas.py list                          # id, display_id (#1), ports, status
-<PYTHON3> <INSTALL_DIR>/scripts/canvas.py stop  --canvas <CANVAS_ID>     # one canvas
-<PYTHON3> <INSTALL_DIR>/scripts/canvas.py start --canvas <CANVAS_ID> --bind <HOST>
+<PYTHON3> <INSTALL_DIR>/scripts/canvas.py list                          # id, display_id (#1), path
+# canvases are served by the list at /c/<CANVAS_ID>/
 ```
 
 `<CANVAS_ID>` is the stored id from `list`: digits (`1` for the canvas people call #1) or a legacy 6-character id. Do not pass a bare `#1` — a shell treats that as a comment. `--canvas=#1` works without quotes, because `#` is a comment only at the start of a word. zsh with extendedglob treats `#` as a glob and can fail with "bad pattern"; then quote it (`--canvas '#1'`) or pass `--canvas=1` or `--canvas 1`.
@@ -317,11 +312,11 @@ The list service has no stop command of its own:
 - Autostart on Linux/WSL: `systemctl --user stop|restart easy-ui-canvas-list.service`.
 - Without autostart: find its process id with `curl -s http://127.0.0.1:<LIST_PORT>/healthz` (field `pid`), confirm with `ps -p <PID> -o args=` that the command line contains `canvas.py` and `list-serve`, then `kill <PID>`. Start it again with `ensure-list --bind <HOST>`. After a code update run `ensure-list --restart-if-outdated --bind <HOST>`.
 
-Canvas processes keep running when the list service stops. Stop them with `stop --canvas <id>` first if the user wants everything down. After a reboot all canvases are stopped; start them from the list page or with `start`.
+Stopping the list service takes every canvas offline, because they are served by that same process. After a reboot, start the list again with `ensure-list`; canvases are then available at `/c/<id>/`.
 
 Uninstall (only when the user asks, and confirm each step):
 
-1. Stop every canvas (`list`, then `stop --canvas <id>`) and the list service as above.
+1. Stop the list service as above. That takes every canvas offline.
 2. Remove autostart: macOS `canvas.py uninstall-list-agent --yes` (or `launchctl bootout ...` and move the plist away); Linux/WSL `systemctl --user disable --now easy-ui-canvas-list.service`, then delete `~/.config/systemd/user/easy-ui-canvas-list.service` and run `systemctl --user daemon-reload`; Windows `schtasks /Delete /TN "Easy UI Canvas" /F`.
 3. The runtime directory holds the user's canvases and comments. Do not delete it unless the user explicitly says so; offer to move it to a backup location instead.
 4. The install directory is just the repository; delete it only if the user asks.

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// node tests for the <preview-hosts> block of assets/canvas.js: which address is selected,
+// node tests for the <preview-hosts> block of assets/preview.js: which address is selected,
 // how its URL is built, and that the QR text, the shown URL and the copied text stay the same string.
 // run: node tests/preview_hosts.test.js
 const fs=require('fs'),assert=require('assert'),path=require('path');
-const src=fs.readFileSync(path.join(__dirname,'..','assets','canvas.js'),'utf8');
+const src=fs.readFileSync(path.join(__dirname,'..','assets','preview.js'),'utf8');
 const block=src.match(/\/\/ <preview-hosts>[\s\S]*?\/\/ <\/preview-hosts>/);assert(block,'block missing');
 const api=new Function(block[0]+'\n;return{buildPreviewChoices,previewSync,previewHintCode,previewUrlFor,previewIndexFor,unspecifiedHost,loopbackHost}')();
 let n=0,fail=0;const t=(name,fn)=>{try{fn();n++;console.log('PASS',name)}catch(e){fail++;console.log('FAIL',name,e.message)}};
@@ -120,6 +120,13 @@ t('a frame start parameter is kept across all addresses, with or without rev',()
  assert.strictEqual(hist.choices[0].url,'http://localhost:4100/m/?rev=r3&start=f02');
  assert.strictEqual(hist.choices[lanIdx].url,'http://192.168.1.20:4100/m/?rev=r3&start=f02');
  assert.strictEqual(api.previewUrlFor('http','fd7a:115c:a1e0::8',4100,'','f 2'),'http://[fd7a:115c:a1e0::8]:4100/m/?start=f%202');
+});
+
+t('a list canvas path prefixes the phone preview URL',()=>{
+ const model=api.buildPreviewChoices({origin:'http://localhost:4100',base:'/c/60'},{port:4100,addresses:rows,discovery:'ok'},'');
+ assert.strictEqual(model.choices[0].url,'http://localhost:4100/c/60/m/');
+ const lanIdx=model.choices.findIndex(c=>c.access==='lan');
+ assert.strictEqual(model.choices[lanIdx].url,'http://192.168.1.20:4100/c/60/m/');
 });
 
 console.log(n+' passed, '+fail+' failed');process.exit(fail?1:0);
