@@ -12,7 +12,10 @@
 body{margin:0;font:15px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;background:#f5f6f8;color:#1f2430}
 header{padding:26px 28px 10px}
 .head-bar{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;margin-bottom:4px}
-header h1{margin:0;font-size:22px;min-width:0}
+.brand{display:flex;align-items:baseline;gap:8px;min-width:0;flex:1 1 auto}
+header h1{margin:0;font-size:22px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app-version{flex:0 0 auto;color:#6b7280;font-size:12px;font-weight:600;letter-spacing:.01em;white-space:nowrap;line-height:1}
+.app-version[hidden]{display:none}
 header p{margin:0;color:#6b7280;font-size:13px}
 main{padding:12px 28px 40px;container-type:inline-size}
 table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;table-layout:fixed}
@@ -161,6 +164,7 @@ dialog::backdrop{background:#16233066}
 header{padding:16px 14px 8px}
 .head-bar{flex-direction:column;align-items:stretch;gap:8px}
 header h1{font-size:20px}
+.brand{min-width:0}
 .lang{align-self:flex-end;display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 .lang select{min-height:40px;font-size:16px;padding:6px 8px}
 #summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -182,7 +186,7 @@ footer{padding:0 14px 20px}
 <body>
 <header>
 <div class="head-bar">
-<h1 data-i18n="h.canvas_list">Canvas list</h1>
+<div class="brand"><h1 data-i18n="h.canvas_list">Canvas list</h1><span id="app-version" class="app-version" hidden></span></div>
 <div class="lang"><label for="lang-select" data-i18n="l.lang">Language</label> <select id="lang-select"><option value="auto" data-i18n="l.langAuto">Auto (browser)</option><option value="zh">中文</option><option value="en">English</option></select></div>
 </div>
 <div class="agent-entry"><div class="agent-actions" role="group" data-i18n-aria-label="l.agentGuideGroup" aria-label="Agent guide"><a class="for-agents" href="/agent" data-i18n="l.agentGuide" data-i18n-title="l.forAgentsTitle" title="How an agent lists, starts and edits canvases on this server">Agent Guide</a><button type="button" id="agent-copy" data-i18n="l.agentCopy" data-i18n-title="l.agentCopyHint" title="Copy this list's /agent.md URL">Copy</button></div> <button type="button" id="agent-custom-open" class="custom-btn" data-i18n="l.agentCustom" data-i18n-title="l.agentCustomTitle" title="Markdown appended to /agent.md for every canvas on this list" aria-expanded="false" aria-controls="agent-custom">Additional instructions</button> <span class="hint" data-i18n="l.agentHint">Agents fetch /agent.md on this list</span><div class="views" role="group" data-i18n-aria-label="l.viewLabel" aria-label="Which canvases to list"><button type="button" id="view-active" aria-pressed="true" data-i18n="l.viewActive">Canvases</button><button type="button" id="view-archived" aria-pressed="false" data-i18n="l.viewArchived">Archived</button></div></div>
@@ -228,6 +232,14 @@ function canvasLabel(c){if(c.display_id)return c.display_id;var id=String(c.id||
 function canvasPath(c){return '/api/canvases/'+encodeURIComponent(c.id)}
 function busyKey(c){return c.archived&&c.trash?c.trash:c.id}
 function when(v){if(!v)return '';var d=new Date(v);return isNaN(d.getTime())?String(v):d.toLocaleString()}
+function showAppVersion(value){
+  var node=document.getElementById('app-version');
+  if(!node)return;
+  var text=typeof value==='string'?value.trim():'';
+  if(!text){node.hidden=true;node.textContent='';return}
+  node.hidden=false;
+  node.textContent=text.charAt(0)==='v'||text.charAt(0)==='V'?text:'v'+text;
+}
 async function api(method,path,body){
   var opts={method:method,cache:'no-store'};
   if(body!==undefined){opts.headers={'Content-Type':'application/json'};opts.body=JSON.stringify(body)}
@@ -448,7 +460,7 @@ function showView(next){
 }
 async function refresh(){
   var gen=++refreshGen,path=view==='archived'?'/api/canvases?archived=1':'/api/canvases';
-  try{var data=await api('GET',path);if(gen!==refreshGen)return;render(data.canvases)}
+  try{var data=await api('GET',path);if(gen!==refreshGen)return;showAppVersion(data.app_version);render(data.canvases)}
   catch(e){if(gen!==refreshGen)return;summaryEl.textContent=tr('l.readFail',{msg:e.message})}
 }
 async function act(c,method,path,doing,done){

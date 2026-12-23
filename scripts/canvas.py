@@ -1026,6 +1026,14 @@ BUNDLE = Path(__file__).resolve().parent.parent
 STATES = ('pending', 'changed', 'discussion')
 SERVE_MARKER = 'ui-canvas-serve'
 DEFAULT_LIST_PORT = 4042
+# SemVer 2.0.0 of this program. Distinct from bundle_version() (the 12-char content hash
+# stored in runtime/app/VERSION). Copied with this file by sync_app and pin_app.
+APP_VERSION = '1.0.0'
+SEMVER_RE = re.compile(
+    r'^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)'
+    r'(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?'
+    r'(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$'
+)
 # New canvases are numbered 1, 2, 3, … like GitHub pull requests. The stored id is the decimal
 # text ("1"), never "#1": '#' is a URL fragment and a shell comment, so it stays out of directory
 # names, canvas.json, healthz.id and API paths. People see display_id ("#1") instead.
@@ -2787,7 +2795,8 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
                 'display_id': display_canvas_id(cid, meta.get('id_scheme')) if cid else None,
                 'name': meta.get('name') or ctx.get('name'),
                 'port': ctx.get('port'), 'pid': os.getpid(), 'started_at': ctx.get('started_at'),
-                'version': ctx.get('version'), 'list_port': ctx.get('list_port'), 'bind': ctx.get('bind'),
+                'version': ctx.get('version'), 'app_version': APP_VERSION,
+                'list_port': ctx.get('list_port'), 'bind': ctx.get('bind'),
                 'archived': canvas_archived(self.root)}
     def response(self, status, value):
         data = json.dumps(value, ensure_ascii=False).encode()
@@ -3445,7 +3454,7 @@ class ListHandler(Handler):
     def list_healthz(self):
         ctx = self._list_ctx
         return {'service': 'ui-canvas-list', 'pid': os.getpid(), 'runtime': str(ctx['runtime']), 'version': ctx['version'],
-                'port': ctx['port'], 'started_at': ctx['started_at'], 'bind': ctx.get('bind'),
+                'app_version': APP_VERSION, 'port': ctx['port'], 'started_at': ctx['started_at'], 'bind': ctx.get('bind'),
                 'id_schemes': list(ID_SCHEMES), 'routing': 'path'}
     def route(self):
         path = urlparse(self.path).path
@@ -3535,9 +3544,11 @@ class ListHandler(Handler):
             if path == '/api/canvases':
                 if wants_archived(self):
                     items = [public_record(item) for item in scan_archived(self._list_ctx['runtime'])]
-                    return self.reply(200, {'canvases': items, 'archived': True, 'list_port': self._list_ctx['port'], 'version': self._list_ctx['version']})
+                    return self.reply(200, {'canvases': items, 'archived': True, 'list_port': self._list_ctx['port'],
+                                            'version': self._list_ctx['version'], 'app_version': APP_VERSION})
                 items = [public_record(item) for item in self._list_ctx['cache'].get()]
-                return self.reply(200, {'canvases': items, 'list_port': self._list_ctx['port'], 'version': self._list_ctx['version']})
+                return self.reply(200, {'canvases': items, 'list_port': self._list_ctx['port'],
+                                        'version': self._list_ctx['version'], 'app_version': APP_VERSION})
             if cid is not None and action is None:
                 if wants_archived(self):
                     entry = find_archived(self._list_ctx['runtime'], cid, query_trash_name(self))
@@ -3656,7 +3667,7 @@ def run_list_serve(args):
     def _ready(urls, port):
         print(json.dumps({'service': 'ui-canvas-list', 'url': urls[0]['url'], 'urls': urls, 'binds': binds, 'port': port,
                           'bind_errors': bind_errors, 'pid': os.getpid(), 'runtime': str(runtime),
-                          'version': ctx['version']}, ensure_ascii=False), flush=True)
+                          'version': ctx['version'], 'app_version': APP_VERSION}, ensure_ascii=False), flush=True)
     serve_all(servers, advertised, port, _ready)
 
 def launchctl_target(label):
@@ -3699,7 +3710,8 @@ def _describe_list(runtime, port, bind, data, started, restarted, for_ids, for_r
     urls = advertised_urls(port, data.get('bind') or bind)
     result = {'ok': True, 'started': started, 'restarted': restarted, 'url': urls[0]['url'], 'urls': urls,
               'local_url': url_for('127.0.0.1', port), 'port': port, 'pid': data.get('pid'), 'bind': data.get('bind') or bind,
-              'runtime': data.get('runtime'), 'version': data.get('version'), 'id_schemes': data.get('id_schemes'),
+              'runtime': data.get('runtime'), 'version': data.get('version'), 'app_version': data.get('app_version'),
+              'id_schemes': data.get('id_schemes'),
               'routing': data.get('routing'), 'log': str(runtime / 'logs' / 'list.log')}
     # On stdout, not stderr: a stderr line is easy to treat as a failure when the restart worked.
     if restarted and for_ids:
@@ -3956,7 +3968,7 @@ def run_serve(args, parser):
         print(json.dumps({'service': 'ui-canvas', 'id': cid, 'display_id': display_canvas_id(cid, (meta or {}).get('id_scheme')) if cid else None,
                           'url': urls[0]['url'], 'urls': urls, 'bind': binds[0], 'binds': binds,
                           'port': port, 'bind_errors': bind_errors, 'project_dir': str(root), 'pid': os.getpid(),
-                          'version': ctx['version'], 'serve_marker': SERVE_MARKER}, ensure_ascii=False), flush=True)
+                          'version': ctx['version'], 'app_version': APP_VERSION, 'serve_marker': SERVE_MARKER}, ensure_ascii=False), flush=True)
     serve_all(servers, advertised, port, _ready)
 
 def build_parser():
@@ -3964,6 +3976,8 @@ def build_parser():
     common.add_argument('--runtime-dir', help=tr('cli.runtimeDir'))
     common.add_argument('--list-port', type=int, default=None, help=tr('cli.listPort'))
     root = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    root.add_argument('--version', action='version',
+                      version='easy-ui-canvas %s (%s)' % (APP_VERSION, bundle_version()))
     sub = root.add_subparsers(dest='command', required=True)
     def add(name, help_text, **kwargs):
         return sub.add_parser(name, parents=[common], help=help_text, **kwargs)

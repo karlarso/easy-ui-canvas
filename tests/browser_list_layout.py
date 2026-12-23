@@ -71,6 +71,29 @@ class ListLayoutBrowser(ServerTest):
         }''')
         self.assertFalse(overlap, 'language control overlaps the title')
 
+    def assert_app_version(self, page):
+        page.wait_for_selector('#app-version:not([hidden])')
+        self.assertEqual(page.locator('#app-version').inner_text().strip(), 'v1.0.0')
+        layout = page.evaluate('''() => {
+          const brand = document.querySelector('.brand').getBoundingClientRect();
+          const title = document.querySelector('h1').getBoundingClientRect();
+          const badge = document.querySelector('#app-version').getBoundingClientRect();
+          const lang = document.querySelector('.lang').getBoundingClientRect();
+          const sameLine = Math.abs((title.top + title.height / 2) - (badge.top + badge.height / 2)) < 8;
+          const afterTitle = badge.left >= title.right - 1;
+          const insideBrand = badge.right <= brand.right + 1 && badge.left >= brand.left - 1;
+          const clearOfLang = badge.bottom <= lang.top + 0.5 || lang.bottom <= badge.top + 0.5
+            || badge.right <= lang.left + 0.5 || lang.right <= badge.left + 0.5;
+          const noWrap = badge.height <= title.height + 6;
+          return {sameLine, afterTitle, insideBrand, clearOfLang, noWrap, text: document.querySelector('#app-version').textContent};
+        }''')
+        self.assertTrue(layout['sameLine'], 'version badge should stay on the title line')
+        self.assertTrue(layout['afterTitle'], 'version badge should sit beside the title')
+        self.assertTrue(layout['insideBrand'], 'version badge should stay inside the brand cluster')
+        self.assertTrue(layout['clearOfLang'], 'version badge overlaps the language control')
+        self.assertTrue(layout['noWrap'], 'version badge wrapped')
+        self.assert_no_overflow(page)
+
     def test_wide_table_narrow_cards(self):
         page = self.open_list(1100, 800)
         self.assertEqual(page.evaluate('() => getComputedStyle(document.querySelector("#table")).display'), 'table')
@@ -133,6 +156,7 @@ class ListLayoutBrowser(ServerTest):
         page.keyboard.press('Escape')
         self.assertTrue(smoke_row.locator('.menu').is_hidden())
         self.assert_no_overflow(page)
+        self.assert_app_version(page)
         self.assertEqual(page.errors, [])
 
         page.set_viewport_size({'width': 390, 'height': 844})
@@ -150,6 +174,7 @@ class ListLayoutBrowser(ServerTest):
         self.assertEqual(page.locator('.card').count(), page.locator('#rows tr[data-id]').count())
         self.assert_no_overflow(page)
         self.assert_header_clear(page)
+        self.assert_app_version(page)
         self.assertTrue(page.evaluate('''() => {
           const s = document.querySelector('#summary');
           return getComputedStyle(s).whiteSpace === 'nowrap' && s.getBoundingClientRect().height < 28;
@@ -225,6 +250,7 @@ class ListLayoutBrowser(ServerTest):
         page.set_viewport_size({'width': 320, 'height': 700})
         self.assert_no_overflow(page)
         self.assert_header_clear(page)
+        self.assert_app_version(page)
         self.assertTrue(page.evaluate('''() => {
           const views = document.querySelector('.views').getBoundingClientRect();
           const entry = document.querySelector('.agent-entry').getBoundingClientRect();

@@ -21,9 +21,10 @@ GET <origin>/healthz
 ```
 
 ```json
-{"service":"ui-canvas-list","pid":0,"runtime":"/home/me/ui-canvas-runtime","version":"...","port":4042,"started_at":"...","bind":"auto","id_schemes":["legacy","number"],"routing":"path"}
+{"service":"ui-canvas-list","pid":0,"runtime":"/home/me/ui-canvas-runtime","version":"...","app_version":"1.0.0","port":4042,"started_at":"...","bind":"auto","id_schemes":["legacy","number"],"routing":"path"}
 ```
 
+- `version` is the 12-character content hash. `app_version` is the SemVer (`1.0.0`).
 - `runtime` is the data directory (default `~/ui-canvas-runtime`, override `UI_CANVAS_RUNTIME`).
 - `port` is the list port (default 4042).
 - `bind` is what this process was given (`127.0.0.1`, `auto`, `0.0.0.0`, or a comma-separated list). Copy it onto `new`. Omitting `--bind` falls back to `127.0.0.1` unless `UI_CANVAS_BIND` is set, which hides the list from the phone and from other devices.
@@ -46,7 +47,7 @@ GET <origin>/api/canvases
 ```
 
 ```json
-{"canvases":[{"id":"1","display_id":"#1","name":"...","dir":"1","path":"/c/1/","created_at":"...","project_path":null,"metadata_missing":false,"locked":false}],"list_port":4042,"version":"..."}
+{"canvases":[{"id":"1","display_id":"#1","name":"...","dir":"1","path":"/c/1/","created_at":"...","project_path":null,"metadata_missing":false,"locked":false}],"list_port":4042,"version":"...","app_version":"1.0.0"}
 ```
 
 - `id` is the stored form: decimal digits (`1`) or a legacy 6-character id (`^[a-z0-9]{6}$`). `display_id` is what you tell the user (`#1`). In URLs and in `--canvas`, pass the stored id. `--canvas 1`, `--canvas=#1` and `--canvas '#1'` all work. A bare `#1` is a shell comment and never reaches the program. In a browser URL, `#` is the fragment and is not sent. `%231` is accepted as `#1`.
@@ -74,7 +75,7 @@ Same host and port as `<origin>`. `<canvas-origin>` is `<origin>/c/<id>`:
 | Project | `<origin>/c/<id>/api/project` |
 | One frame | `<origin>/c/<id>/project/frames/<file>` |
 
-`/c/<id>` redirects to `/c/<id>/`. Canvas healthz: `{"service":"ui-canvas","id","display_id","name","port","pid","list_port","bind",...}` with `port` equal to `list_port`. It answers even when `project.json` is broken.
+`/c/<id>` redirects to `/c/<id>/`. Canvas healthz: `{"service":"ui-canvas","id","display_id","name","port","pid","list_port","bind","app_version",...}` with `port` equal to `list_port`. It answers even when `project.json` is broken. `version` is the content hash; `app_version` is the SemVer (`1.0.0`).
 
 `/m/` is the read-only phone preview (390 CSS px, scaled down on a narrow screen). `/m` redirects to `/m/`. Each load and refresh opens the browse entry: `?start=<frame id>` when that frame exists, otherwise `project.json` `flow_start`, otherwise the first frame. A refresh does not restore the previous screen, and a frame hash is removed. The in-canvas Flow view is different: a refresh there stays on the hashed frame. Any POST, PUT, PATCH or DELETE under `/m` returns 405. A phone cannot open a loopback address. If every advertised URL is local-only, say the preview works on this machine only. Never call `127.0.0.1` or `0.0.0.0` a LAN address.
 

@@ -1,0 +1,42 @@
+# Create a GitHub Release when a SemVer tag is pushed.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Verify tag, SemVer and notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, sys
+          sys.path.insert(0, 'scripts')
+          import canvas
+          tag = os.environ['TAG']
+          if not tag.startswith('v'):
+              sys.exit('tag must start with v')
+          version = tag[1:]
+          if not canvas.SEMVER_RE.fullmatch(version):
+              sys.exit('tag %s is not SemVer 2.0.0' % tag)
+          if canvas.APP_VERSION != version:
+              sys.exit('tag %s does not match APP_VERSION %s' % (tag, canvas.APP_VERSION))
+          notes = pathlib.Path('docs/release-notes') / (tag + '.md')
+          if not notes.is_file():
+              sys.exit('missing %s' % notes)
+          PY
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          body_path: docs/release-notes/${{ github.ref_name }}.md
