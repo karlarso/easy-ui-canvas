@@ -65,8 +65,20 @@ td.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-si
 .empty{padding:28px;text-align:center;color:#6b7280}
 #msg{margin:10px 0 0;min-height:20px;font-size:13px;color:#b91c1c;overflow-wrap:break-word}
 .agent-entry{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:10px 0 0;font-size:13px;color:#6b7280}
-.agent-entry a.for-agents{display:inline-flex;align-items:center;min-height:32px;padding:4px 12px;border:1px solid #2563eb;border-radius:8px;background:#fff;color:#2563eb;font-weight:600;text-decoration:none}
-.agent-entry a.for-agents:hover{background:#eff6ff}
+.agent-actions{display:inline-flex;flex:0 0 auto;border:1px solid #2563eb;border-radius:8px;overflow:hidden;background:#fff}
+.agent-actions a,.agent-actions button{display:inline-flex;align-items:center;min-height:32px;padding:4px 12px;border:0;border-right:1px solid #2563eb;background:#fff;color:#2563eb;font:inherit;font-size:13px;font-weight:600;text-decoration:none;cursor:pointer;white-space:nowrap}
+.agent-actions a:last-child,.agent-actions button:last-child{border-right:0}
+.agent-actions a:hover,.agent-actions button:hover{background:#eff6ff}
+.agent-actions a:focus-visible,.agent-actions button:focus-visible{outline:2px solid #2563eb;outline-offset:-2px}
+#agent-copy-dialog{width:min(420px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto}
+#agent-copy-dialog .agent-copy-sub{margin:10px 0 0;font-size:13px;line-height:1.45;color:#6b7280}
+#agent-copy-list{display:flex;flex-direction:column;gap:4px;margin:12px 0 0}
+#agent-copy-list button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;padding:8px 10px;border:1px solid #e5e7eb;border-radius:8px;background:#fff;color:#1f2430;font:inherit;text-align:left;cursor:pointer}
+#agent-copy-list button:hover,#agent-copy-list button:focus-visible{background:#f3f4f6}
+#agent-copy-list .agent-copy-kind{font-size:12px;font-weight:600;color:#2563eb}
+#agent-copy-list .agent-copy-url{font-size:12px;line-height:1.4;overflow-wrap:break-word;color:#1f2430}
+#agent-copy-status{margin:8px 0 0;min-height:18px;font-size:13px;color:#166534}
+#agent-copy-status.err{color:#b91c1c}
 .agent-entry .custom-btn{display:inline-flex;align-items:center;min-height:32px;padding:4px 12px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#1f2430;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
 .agent-entry .custom-btn:hover,.agent-entry .custom-btn[aria-expanded="true"]{background:#f3f4f6}
 .agent-custom{margin:10px 0 0;padding:12px;max-width:720px;background:#fff;border:1px solid #e5e7eb;border-radius:12px}
@@ -152,7 +164,7 @@ header h1{font-size:20px}
 .lang{align-self:flex-end;display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 .lang select{min-height:40px;font-size:16px;padding:6px 8px}
 #summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.agent-entry a.for-agents,.agent-entry .custom-btn{min-height:44px;padding:8px 14px;font-size:15px}
+.agent-entry .custom-btn,.agent-actions a,.agent-actions button{min-height:44px;padding:8px 14px;font-size:15px}
 .agent-entry .hint{flex:1 1 10em;min-width:8em}
 .agent-custom{max-width:none}
 .agent-custom-actions button{min-height:44px;font-size:15px}
@@ -173,7 +185,7 @@ footer{padding:0 14px 20px}
 <h1 data-i18n="h.canvas_list">Canvas list</h1>
 <div class="lang"><label for="lang-select" data-i18n="l.lang">Language</label> <select id="lang-select"><option value="auto" data-i18n="l.langAuto">Auto (browser)</option><option value="zh">中文</option><option value="en">English</option></select></div>
 </div>
-<div class="agent-entry"><a class="for-agents" href="/agent" data-i18n="l.forAgents" data-i18n-title="l.forAgentsTitle" title="How an agent lists, starts and edits canvases on this server">For agents</a> <button type="button" id="agent-custom-open" class="custom-btn" data-i18n="l.agentCustom" data-i18n-title="l.agentCustomTitle" title="Markdown appended to /agent.md for every canvas on this list" aria-expanded="false" aria-controls="agent-custom">Additional instructions</button> <span class="hint" data-i18n="l.agentHint">Agents fetch /agent.md on this list</span><div class="views" role="group" data-i18n-aria-label="l.viewLabel" aria-label="Which canvases to list"><button type="button" id="view-active" aria-pressed="true" data-i18n="l.viewActive">Canvases</button><button type="button" id="view-archived" aria-pressed="false" data-i18n="l.viewArchived">Archived</button></div></div>
+<div class="agent-entry"><div class="agent-actions" role="group" data-i18n-aria-label="l.agentGuideGroup" aria-label="Agent guide"><a class="for-agents" href="/agent" data-i18n="l.agentGuide" data-i18n-title="l.forAgentsTitle" title="How an agent lists, starts and edits canvases on this server">Agent Guide</a><button type="button" id="agent-copy" data-i18n="l.agentCopy" data-i18n-title="l.agentCopyHint" title="Copy this list's /agent.md URL">Copy</button></div> <button type="button" id="agent-custom-open" class="custom-btn" data-i18n="l.agentCustom" data-i18n-title="l.agentCustomTitle" title="Markdown appended to /agent.md for every canvas on this list" aria-expanded="false" aria-controls="agent-custom">Additional instructions</button> <span class="hint" data-i18n="l.agentHint">Agents fetch /agent.md on this list</span><div class="views" role="group" data-i18n-aria-label="l.viewLabel" aria-label="Which canvases to list"><button type="button" id="view-active" aria-pressed="true" data-i18n="l.viewActive">Canvases</button><button type="button" id="view-archived" aria-pressed="false" data-i18n="l.viewArchived">Archived</button></div></div>
 <div id="agent-custom" class="agent-custom" hidden>
 <label for="agent-custom-text" data-i18n="l.agentCustomHelp">One Markdown note for this whole list. It is appended to /agent.md in both languages, under Additional instructions. Leave it empty to remove it. At most 64 KiB.</label>
 <textarea id="agent-custom-text" rows="8"></textarea>
@@ -193,12 +205,13 @@ footer{padding:0 14px 20px}
 <div id="cards" class="cards" data-i18n-aria-label="l.tableLabel" aria-label="Canvases"><div class="empty" data-i18n="c.loading">Loading…</div></div>
 </main>
 <footer>
-<p class="footer-full" data-i18n="l.footer">Archiving only moves the canvas directory into trash/ inside the runtime directory. This page can show those canvases and restore them; content and history stay. This page has no authentication: use it on trusted networks only.</p>
+<p class="footer-full" data-i18n="l.footer">Archiving writes archived_at in the canvas canvas.json and leaves the directory in canvases/. This page can open, preview and restore those canvases; content and history stay. Legacy trash/ directories can still be viewed and restored. This page has no authentication: use it on trusted networks only.</p>
 <details class="footer-about">
 <summary data-i18n="l.aboutSecurity">About security</summary>
-<p data-i18n="l.footer">Archiving only moves the canvas directory into trash/ inside the runtime directory. This page can show those canvases and restore them; content and history stay. This page has no authentication: use it on trusted networks only.</p>
+<p data-i18n="l.footer">Archiving writes archived_at in the canvas canvas.json and leaves the directory in canvases/. This page can open, preview and restore those canvases; content and history stay. Legacy trash/ directories can still be viewed and restored. This page has no authentication: use it on trusted networks only.</p>
 </details>
 </footer>
+<dialog id="agent-copy-dialog" aria-labelledby="agent-copy-title"><div class="panel-top"><h2 id="agent-copy-title" data-i18n="l.agentCopyTitle">Copy agent.md link</h2><button data-i18n-aria-label="h.close" id="agent-copy-close" type="button" aria-label="Close">×</button></div><p id="agent-copy-sub" class="agent-copy-sub" data-i18n="l.agentCopySub">Choose a bound address. The copied link is that address's /agent.md.</p><div id="agent-copy-list" role="listbox" aria-labelledby="agent-copy-title"></div><p id="agent-copy-status" role="status" hidden></p></dialog>
 <dialog id="phone-preview-dialog" aria-labelledby="pp-title"><div class="panel-top"><h2 data-i18n="h.mobile_preview" id="pp-title">Mobile preview</h2><button data-i18n-aria-label="h.close" id="pp-close" type="button" aria-label="Close">×</button></div><p data-i18n="h.scan_with_a_phone_to_open" id="pp-sub" class="pp-sub">Scan with a phone to open the read-only mobile preview page.</p><div id="pp-addr-label" class="pp-addr" hidden><label id="pp-addr-name" for="pp-addr" data-i18n="h.pp_address">Address</label><button type="button" id="pp-addr" aria-haspopup="listbox" aria-expanded="false" aria-controls="pp-addr-menu" aria-labelledby="pp-addr-name"><span id="pp-addr-value"></span><span class="pp-addr-caret" aria-hidden="true">▾</span></button><div id="pp-addr-menu" role="listbox" aria-labelledby="pp-addr-name" popover="manual"></div></div><div data-i18n-aria-label="h.mobile_preview_qr_code" id="pp-qr" role="img" aria-label="Mobile preview QR code"></div><input data-i18n-aria-label="h.preview_link" id="pp-url" type="text" readonly spellcheck="false" aria-label="Preview link"><p data-i18n="h.a_phone_cannot_reach_a_localhost" id="pp-hint" class="pp-hint" hidden>A phone cannot reach a localhost address. Restart the canvas with --host 0.0.0.0 (trusted networks only) and open it through your LAN address</p><p id="pp-status" class="pp-hint" hidden></p><div class="editor-actions"><button data-i18n="h.copy_preview_link" id="pp-copy" type="button" class="primary">Copy preview link</button></div></dialog>
 <script src="/tool/preview.js"></script>
 <script>
@@ -229,17 +242,16 @@ function button(label,cls,disabled,title,handler){
 var listPreview=null;
 function listIsNarrow(){return window.matchMedia('(max-width:700px)').matches}
 function previewDialogOpen(){var dialog=document.getElementById('phone-preview-dialog');return !!(dialog&&dialog.open)}
+function agentCopyDialogOpen(){var dialog=document.getElementById('agent-copy-dialog');return !!(dialog&&dialog.open)}
 function openListPreview(c){
   if(!listPreview)listPreview=bindPhonePreviewDialog();
   var base=canvasUrl(c).replace(/\/+$/,'');
   listPreview.open({hostsUrl:'/api/preview-hosts',page:{origin:location.origin,base:base},subtitle:tr('h.scan_with_a_phone_to_open')});
 }
 function previewControl(c,cls){
-  var pv;
-  if(!c.archived){
-    pv=el('a',cls,tr('h.mobile_preview'));pv.href=canvasUrl(c)+'m/';pv.target='_blank';pv.rel='noopener';pv.title=tr('l.mobileTitle');
-    pv.addEventListener('click',function(e){if(listIsNarrow())return;e.preventDefault();openListPreview(c)});
-  }else{pv=el('span',cls+' off',tr('h.mobile_preview'));pv.setAttribute('aria-disabled','true');pv.title=tr('l.mobileOff')}
+  var pv=el('a',cls,tr('h.mobile_preview'));
+  pv.href=canvasUrl(c)+'m/';pv.target='_blank';pv.rel='noopener';pv.title=tr('l.mobileTitle');
+  pv.addEventListener('click',function(e){if(listIsNarrow())return;e.preventDefault();openListPreview(c)});
   return pv;
 }
 function renameButton(c,cls,isBusy){return button(tr('l.rename'),cls,isBusy,tr('l.renameTitle'),function(){renameCanvas(c)})}
@@ -365,9 +377,7 @@ function renderRow(c){
   if(label)idCell.title=label;
   row.append(idCell);
   var nameTd=el('td','name');
-  if(!c.archived){
-    var a=el('a','',c.name);a.href=canvasUrl(c);a.target='_blank';a.rel='noopener';nameTd.append(nameLine(c,a));
-  }else nameTd.append(nameLine(c,el('span','plain',c.name)));
+  var a=el('a','',c.name);a.href=canvasUrl(c);a.target='_blank';a.rel='noopener';nameTd.append(nameLine(c,a));
   var sub=nameNotes(c);
   if(sub.length)nameTd.append(subLine(sub.join(' · ')));
   row.append(nameTd);
@@ -389,9 +399,7 @@ function renderRow(c){
 function renderCard(c){
   var card=el('article','card');card.dataset.id=c.id;if(c.trash)card.dataset.trash=c.trash;
   var top=el('div','card-top'),title=el('div','card-title');
-  if(!c.archived){
-    var link=el('a','',c.name);link.href=canvasUrl(c);link.target='_blank';link.rel='noopener';title.append(nameLine(c,link));
-  }else title.append(nameLine(c,el('span','plain',c.name)));
+  var link=el('a','',c.name);link.href=canvasUrl(c);link.target='_blank';link.rel='noopener';title.append(nameLine(c,link));
   top.append(title);
   card.append(top);
   var metaText=tr('l.cardMeta',{id:canvasLabel(c)}),meta=el('p','meta',metaText);
@@ -474,7 +482,7 @@ async function remove(c){
   var s=info.stats||{};
   var text=tr('l.confirm',{name:c.name,id:canvasLabel(c),active:s.comments_active||0,total:s.comments_total||0,snaps:s.snapshots||0,kb:Math.round((s.size_bytes||0)/1024)});
   if(!window.confirm(text))return;
-  await act(c,'DELETE',canvasPath(c),tr('l.removing'),function(r){return tr('l.removed',{name:c.name,trash:r.trash||'trash/'})});
+  await act(c,'DELETE',canvasPath(c),tr('l.removing'),function(r){return tr('l.removed',{name:c.name})});
 }
 async function restore(c){
   var text=tr('l.restorePrompt',{name:c.name,id:canvasLabel(c)});
@@ -574,7 +582,104 @@ customSave.addEventListener('click',async function(){
     customSay(customBox.value?tr('l.agentCustomSaved'):tr('l.agentCustomCleared'),true);
   }catch(e){customSay(e.message,false);customMeter()}
 });
-refresh();timer=setInterval(function(){if(!menuVisible()&&!previewDialogOpen())refresh()},5000);
+var agentCopyBtn=document.getElementById('agent-copy');
+var agentCopyDialog=document.getElementById('agent-copy-dialog');
+var agentCopyList=document.getElementById('agent-copy-list');
+var agentCopyStatus=document.getElementById('agent-copy-status');
+var agentCopyTicket=0;
+function agentMdUrl(origin){return String(origin||'').replace(/\/+$/,'')+'/agent.md'}
+function agentCopyLabels(){return {current:tr('c.ppThisPage'),'local-only':tr('c.ppLocal'),lan:tr('c.ppLan'),tailscale:tr('c.ppTailscale'),explicit:tr('c.ppBound')}}
+function agentCopyChoices(page, report){
+  page=page||{};
+  var origin=String(page.origin||'').replace(/\/+$/,''),choices=[],seen={};
+  function add(url, host, access, current){
+    var key='';
+    try{key=new URL(url).origin}catch(e){key=''}
+    if(!url||!key||seen[key]){
+      if(seen[key]&&current)seen[key].current=true;
+      return seen[key]||null;
+    }
+    var item={url:url,host:previewBareHost(host),access:access||'explicit',current:!!current,loopback:loopbackHost(host)};
+    seen[key]=item;choices.push(item);return item;
+  }
+  var host='';
+  try{if(origin)host=new URL(origin).hostname}catch(e){host=''}
+  var rows=report&&Array.isArray(report.addresses)?report.addresses:[];
+  var port=report&&report.port!=null&&report.port!==''?report.port:null;
+  var protocol=previewProtocol(origin);
+  if(port!=null)rows.forEach(function(row){
+    if(!row||unspecifiedHost(row.address))return;
+    var bare=previewBareHost(row.address);
+    if(!bare||unspecifiedHost(bare))return;
+    var formatted=bare.indexOf(':')>=0?'['+bare+']':bare;
+    add(agentMdUrl(protocol+'://'+formatted+':'+port), bare, row.access||'explicit', false);
+  });
+  var currentItem=null;
+  if(origin&&host&&!unspecifiedHost(host))currentItem=add(agentMdUrl(origin), host, loopbackHost(host)?'local-only':'explicit', true);
+  if(currentItem){var i=choices.indexOf(currentItem);if(i>0){choices.splice(i,1);choices.unshift(currentItem)}}
+  if(!choices.length&&origin){
+    var fb='';try{fb=new URL(origin).hostname}catch(e){fb=''}
+    add(agentMdUrl(origin), fb, loopbackHost(fb)?'local-only':'explicit', true);
+  }
+  return {choices:choices,discoveryFailed:!!(report&&report.discovery==='failed'),empty:choices.length===0};
+}
+async function copyAgentText(text){
+  var ok=false;
+  try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text);ok=true}}catch(e){}
+  if(!ok){
+    var area=document.createElement('textarea');
+    area.value=text;area.setAttribute('readonly','');area.style.position='fixed';area.style.top='0';area.style.left='0';area.style.opacity='0';
+    agentCopyDialog.append(area);area.focus();area.select();
+    try{ok=document.execCommand('copy')}catch(e){}
+    area.remove();
+  }
+  return ok;
+}
+function renderAgentCopyChoices(model){
+  var labels=agentCopyLabels();
+  agentCopyList.textContent='';
+  (model.choices||[]).forEach(function(choice){
+    var kind=choice.current?(labels.current||''):(labels[choice.access]||labels.explicit||'');
+    if(choice.current&&labels[choice.access]&&labels[choice.access]!==kind)kind=labels[choice.access]+' · '+kind;
+    var btn=document.createElement('button');btn.type='button';btn.setAttribute('role','option');btn.dataset.url=choice.url;
+    var kindEl=document.createElement('span');kindEl.className='agent-copy-kind';kindEl.textContent=kind;
+    var urlEl=document.createElement('span');urlEl.className='agent-copy-url';urlEl.textContent=choice.url;
+    btn.append(kindEl,urlEl);
+    btn.addEventListener('click',async function(){
+      var ok=await copyAgentText(choice.url);
+      if(!ok){agentCopyStatus.hidden=false;agentCopyStatus.className='err';agentCopyStatus.textContent=tr('c.copyFailed');say(tr('c.copyFailed'),false);return}
+      agentCopyStatus.hidden=false;agentCopyStatus.className='';agentCopyStatus.textContent=tr('l.agentCopied');
+      say(tr('l.agentCopied'),true);
+      agentCopyBtn.textContent=tr('c.copied1');
+      setTimeout(function(){agentCopyBtn.textContent=tr('l.agentCopy')},1500);
+      agentCopyDialog.close();
+    });
+    agentCopyList.append(btn);
+  });
+  if(!(model.choices||[]).length){agentCopyStatus.hidden=false;agentCopyStatus.className='err';agentCopyStatus.textContent=tr('c.histLinkEmpty')}
+  else if(model.discoveryFailed){agentCopyStatus.hidden=false;agentCopyStatus.className='err';agentCopyStatus.textContent=tr('c.ppDiscoveryFailed')}
+  else{agentCopyStatus.hidden=true;agentCopyStatus.className='';agentCopyStatus.textContent=''}
+}
+function openAgentCopyDialog(){
+  var ticket=++agentCopyTicket,page={origin:location.origin};
+  renderAgentCopyChoices(agentCopyChoices(page,null));
+  if(!agentCopyDialog.open)agentCopyDialog.showModal();
+  fetch('/api/preview-hosts',{cache:'no-store'}).then(function(res){if(!res.ok)throw new Error('preview-hosts');return res.json()}).then(function(data){
+    if(ticket!==agentCopyTicket||!agentCopyDialog.open)return;
+    renderAgentCopyChoices(agentCopyChoices(page,data));
+  }).catch(function(){
+    if(ticket!==agentCopyTicket||!agentCopyDialog.open)return;
+    renderAgentCopyChoices(agentCopyChoices(page,{discovery:'failed',addresses:[]}));
+  });
+}
+agentCopyBtn.addEventListener('click',openAgentCopyDialog);
+document.getElementById('agent-copy-close').addEventListener('click',function(){agentCopyDialog.close()});
+agentCopyDialog.addEventListener('click',function(e){
+  if(e.target!==agentCopyDialog)return;
+  var r=agentCopyDialog.getBoundingClientRect();
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)agentCopyDialog.close();
+});
+refresh();timer=setInterval(function(){if(!menuVisible()&&!previewDialogOpen()&&!agentCopyDialogOpen())refresh()},5000);
 })();
 </script>
 </body>

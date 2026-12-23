@@ -112,14 +112,17 @@ class PathRoutingTest(unittest.TestCase):
             results = list(pool.map(lambda path: request(self.base + path)[0], paths * 3))
         self.assertEqual(results, [200] * len(results))
 
-    def test_archived_canvas_is_404(self):
+    def test_archived_canvas_is_read_only(self):
         created = json.loads(self.cli('new', '--name', 'Soon archived'))
         cid = created['id']
         self.cli('remove', '--canvas', cid, '--yes')
-        self.assertEqual(request(self.base + '/c/%s/' % cid)[0], 404)
-        self.assertEqual(request(self.base + '/c/%s/api/project' % cid)[0], 404)
+        self.assertEqual(request(self.base + '/c/%s/' % cid)[0], 200)
+        status, body, _ = request(self.base + '/c/%s/api/project' % cid)
+        self.assertEqual(status, 200)
+        self.assertTrue(json.loads(body)['archived'])
         self.cli('restore', '--canvas', cid)
         self.assertEqual(request(self.base + '/c/%s/' % cid)[0], 200)
+        self.assertFalse(json.loads(request(self.base + '/c/%s/api/project' % cid)[1])['archived'])
 
     def test_legacy_directory_and_duplicate_preference(self):
         runtime = Path(self.tmp)
@@ -170,7 +173,9 @@ class PathRoutingTest(unittest.TestCase):
         src = runtime / 'canvases' / cid
         legacy = runtime / 'canvases' / ('4125-' + cid)
         os.rename(src, legacy)
-        canvas_mod.remove_canvas(runtime, cid)
+        trash = runtime / 'trash' / ('20260101-000000-' + legacy.name)
+        trash.parent.mkdir(parents=True, exist_ok=True)
+        os.rename(legacy, trash)
         restored = canvas_mod.restore_canvas(runtime, cid)
         self.assertEqual(Path(restored['dir']).name, cid)
         self.assertTrue((runtime / 'canvases' / cid).is_dir())

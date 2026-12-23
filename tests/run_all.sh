@@ -44,4 +44,5 @@ run python3 tests/browser_flow_comments.py
 run python3 tests/browser_lazy_frames.py
 run python3 tests/browser_design_notes.py
 run python3 tests/browser_frame_ref.py
+run python3 tests/browser_archived.py
 exit $status

@@ -292,7 +292,8 @@ class ServerTest(unittest.TestCase):
         status, page = http(self.list_url + '/')
         self.assertEqual(status, 200)
         self.assertIn('href="/agent"', page)
-        self.assertIn('l.forAgents', page)
+        self.assertIn('l.agentGuide', page)
+        self.assertIn('id="agent-copy"', page)
         self.assertIn("previewControl(c,'primary')", page)
         request = urllib.request.Request(self.list_url + '/agent.md')
         with urllib.request.urlopen(request, timeout=10) as response:

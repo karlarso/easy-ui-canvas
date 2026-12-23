@@ -76,6 +76,8 @@ body.history-mode #annotate,body.history-mode #annotate-point,body.history-mode 
 #region-locate{border-style:solid;background:rgba(162,90,215,.18)}
 body.box-select:not(.canvas-hand) .viewport,body.box-select:not(.canvas-hand) .viewport *{cursor:crosshair!important}
 body.history-mode .comment-toolbar .bulk-check,body.history-mode #copy-feedback,body.history-mode #export,body.history-mode .bulk-tools{display:none!important}
+body.archived-mode #brand-rename,body.archived-mode #comment-tools,body.archived-mode #annotate,body.archived-mode #annotate-point,body.archived-mode #annotate-box,body.archived-mode .comment-check,body.archived-mode .comment-actions select,body.archived-mode .comment-actions button:not(.locate):not(.copy-comment),body.archived-mode #bulk-all,body.archived-mode #bulk-clear,body.archived-mode #bulk-status,body.archived-mode #bulk-apply,body.archived-mode #bulk-delete,body.archived-mode #copy-feedback,body.archived-mode #export,body.archived-mode .bulk-tools,body.archived-mode .comment-toolbar .bulk-check{display:none!important}
+body.archived-mode #brand-title{cursor:default}
 .comment-card .hist-note{font-size:11px;color:var(--muted);margin-top:6px}
 
 /* Flow view: one frame at a time in a 390 phone, via CSS only; the board DOM is the same one the tile view uses. */

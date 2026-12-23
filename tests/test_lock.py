@@ -208,7 +208,8 @@ class LockTest(unittest.TestCase):
         listed = canvas_mod.scan_canvases(self.tmp)
         self.assertFalse(listed[0]['locked'])
         self.assertTrue(canvas_mod.remove_canvas(self.tmp, '1')['removed'])
-        self.assertFalse(entry.exists())
+        self.assertTrue(entry.exists())
+        self.assertTrue(self.meta(entry).get('archived_at'))
 
     def test_unresponsive_lock_is_kept_and_blocks_stop_and_archive(self):
         port, server = self.listen('6')

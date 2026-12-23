@@ -15,9 +15,11 @@ Fixed runtime directory (~/ui-canvas-runtime or $UI_CANVAS_RUNTIME):
   AGENT.custom.md         optional list-wide Markdown appended to /agent and /agent.md.
                           Outside app/, so ensure-list and an app upgrade do not remove it.
 A single list service (default port 4042) serves the list at / and every canvas at /c/<id>/.
-`remove` moves a canvas into trash/ (it is not deleted). A canvas with canvas.json
-`locked: true` cannot be archived until `unlock`. `list --archived` and the
-list page show those directories; `restore` moves one back into canvases/<id>/.
+`remove` writes canvas.json `archived_at` and leaves the directory in canvases/
+(it is not deleted). A canvas with canvas.json `locked: true` cannot be archived
+until `unlock`. `list --archived` and the list page show in-place archives and
+legacy trash/<time>-<dirname>/ directories; `restore` clears `archived_at`, and
+for a legacy trash directory also moves it back into canvases/<id>/.
 The list and each canvas serve the same agent guide at /agent (HTML) and /agent.md
 (plain Markdown). A non-empty AGENT.custom.md in the runtime root is appended to both
 languages under "## Additional instructions". A canvas does not write that file.
@@ -2014,11 +2016,33 @@ def read_restore_trash(handler):
         raise CanvasError(tr('s.badTrash'), 400)
     return trash_name
 
+def archived_stamp(meta):
+    """archived_at from canvas.json when it is a non-empty string, else None."""
+    if not isinstance(meta, dict):
+        return None
+    stamp = meta.get('archived_at')
+    if isinstance(stamp, str) and stamp.strip():
+        return stamp
+    return None
+
+def canvas_archived(root):
+    """True when this canvas directory is archived in place or is a legacy trash/ entry."""
+    root = Path(root)
+    if root.parent.name == 'trash':
+        return True
+    return archived_stamp(read_canvas_json(root)) is not None
+
+def refuse_if_archived(cdir):
+    """Writes refuse an archived canvas until it is restored."""
+    if canvas_archived(cdir):
+        raise CanvasError(tr('s.archivedRestore'), 409)
+
 def find_canvas(runtime, cid):
     """Resolve a canvas id to its directory (direct child of canvases/, never a symlink).
 
     Accepts the stored form ('1', 'abc123') and the human form ('#1'). A leading '#'
     requires id_scheme "number", so '#234567' does not open a legacy 6-digit id.
+    Includes canvases that are archived in place (archived_at set).
     """
     raw = cid.strip() if isinstance(cid, str) else ''
     hashed = raw.startswith('#')
@@ -2129,6 +2153,8 @@ def scan_canvases(runtime):
     records = []
     for entry in chosen.values():
         try:
+            if archived_stamp(read_canvas_json(entry)):
+                continue
             records.append(canvas_record(entry))
         except OSError:
             continue
@@ -2174,6 +2200,13 @@ def iter_trash_entries(runtime):
             continue
         yield entry, parsed
 
+def in_place_archived_record(entry):
+    """One canvas archived in canvases/ by archived_at."""
+    record = canvas_record(entry)
+    record['archived'] = True
+    record['archived_at'] = archived_stamp(read_canvas_json(entry))
+    return record
+
 def archived_record(entry):
     """One trashed canvas."""
     parsed = parse_trash_name(entry.name)
@@ -2210,9 +2243,40 @@ def _archived_sort_key(item):
         return (1, _NewestFirst(''), ident)
     return (0, _NewestFirst(stamp), ident)
 
+def iter_in_place_archived(runtime):
+    """Direct children of canvases/ whose canvas.json has archived_at."""
+    root = canvases_dir(runtime)
+    try:
+        entries = list(root.iterdir()) if root.is_dir() else []
+    except OSError:
+        return
+    chosen = {}
+    for entry in entries:
+        parsed = parse_live_dir(entry.name)
+        if not parsed:
+            continue
+        try:
+            if entry.is_symlink() or not entry.is_dir() or not _is_canvas_dir(entry):
+                continue
+            if not archived_stamp(read_canvas_json(entry)):
+                continue
+        except OSError:
+            continue
+        cid, legacy = parsed
+        previous = chosen.get(cid)
+        if previous is None or (previous[1] and not legacy):
+            chosen[cid] = (entry, legacy)
+    for entry, _legacy in chosen.values():
+        yield entry
+
 def scan_archived(runtime):
-    """Archived canvases, newest trash timestamp first. Not part of the live list."""
+    """Archived canvases: in-place archived_at plus legacy trash/. Newest archive first."""
     records = []
+    for entry in iter_in_place_archived(runtime):
+        try:
+            records.append(in_place_archived_record(entry))
+        except OSError:
+            continue
     for entry, _match in iter_trash_entries(runtime):
         try:
             records.append(archived_record(entry))
@@ -2373,6 +2437,7 @@ def rename_canvas(runtime, cid, name):
     ensure_runtime(runtime)
     with create_lock(runtime):
         cdir = find_canvas(runtime, cid)
+        refuse_if_archived(cdir)
         return rename_canvas_files(cdir, name)
 
 
@@ -2464,24 +2529,24 @@ def new_canvas(runtime, name, project_path=None, source=None, created_by=None, b
     return canvas_result(cdir, bind, list_port, created=True, **extra)
 
 def remove_canvas(runtime, cid):
-    """Move the canvas directory into trash/<time>-<dirname>/ (never deletes). Locked canvases are refused."""
+    """Archive in place by writing canvas.json archived_at. Locked canvases are refused."""
     ensure_runtime(runtime)
     with create_lock(runtime):
         cdir = find_canvas(runtime, cid)
         parsed = parse_live_dir(cdir.name)
         cid = parsed[0]
         refuse_if_locked(cdir, cid, 'archive')
+        meta = read_canvas_json(cdir)
+        if not isinstance(meta, dict) or meta.get('id') != cid:
+            raise CanvasError(tr('s.canvasJsonBad'), 409)
+        if archived_stamp(meta):
+            raise CanvasError(tr('s.alreadyArchived'), 409)
         stats = canvas_stats(cdir)
-        trash = runtime / 'trash'
-        trash.mkdir(parents=True, exist_ok=True)
-        target = trash / (timestamp() + '-' + cdir.name)
-        suffix = 1
-        while target.exists():
-            suffix += 1
-            target = trash / (timestamp() + '-' + cdir.name + '-' + str(suffix))
-        os.rename(str(cdir), str(target))
-    return {'id': cid, 'display_id': display_canvas_id(cid, (read_canvas_json(target) or {}).get('id_scheme')),
-            'removed': True, 'trash': str(target), 'stats': stats}
+        updated = dict(meta)
+        updated['archived_at'] = now()
+        write_json_atomic(cdir / 'canvas.json', updated)
+    return {'id': cid, 'display_id': display_canvas_id(cid, updated.get('id_scheme')),
+            'removed': True, 'archived_at': updated['archived_at'], 'stats': stats}
 
 def _id_in_trash(runtime, cid):
     """True when some trash directory carries this canvas id. Does not raise on an ambiguous id."""
@@ -2519,6 +2584,8 @@ def set_canvas_lock(runtime, cid, locked):
         meta = read_canvas_json(cdir)
         if not isinstance(meta, dict) or meta.get('id') != stored:
             raise CanvasError(tr('s.lockMeta'), 409)
+        if archived_stamp(meta):
+            raise CanvasError(tr('s.lockArchived' if locked else 's.archivedRestore'), 409)
         if locked:
             current = meta.get('locked_at')
             if meta.get('locked') is True and isinstance(current, str) and current.strip():
@@ -2537,10 +2604,11 @@ def set_canvas_lock(runtime, cid, locked):
         return _lock_payload(stored, updated, False, None)
 
 def find_archived(runtime, cid, trash_name=None):
-    """Resolve an archived canvas to its trash directory (direct child, never a symlink).
+    """Resolve an archived canvas to its directory.
 
-    Accepts the same id forms as find_canvas. trash_name is the directory name under trash/,
-    required when more than one archived directory carries this id.
+    In-place archives live under canvases/ with archived_at. Legacy archives live
+    under trash/. trash_name selects one legacy trash directory when several share
+    the id. Accepts the same id forms as find_canvas.
     """
     raw = cid.strip() if isinstance(cid, str) else ''
     hashed = raw.startswith('#')
@@ -2549,6 +2617,20 @@ def find_archived(runtime, cid, trash_name=None):
     if trash_name is not None:
         if not isinstance(trash_name, str) or parse_trash_name(trash_name) is None:
             raise CanvasError(tr('s.badTrash'), 400)
+    else:
+        try:
+            live = find_canvas(runtime, raw if hashed else cid)
+        except CanvasError as error:
+            if error.status != 404:
+                raise
+            live = None
+        if live is not None and archived_stamp(read_canvas_json(live)):
+            if hashed:
+                meta = read_canvas_json(live)
+                scheme = meta.get('id_scheme') if isinstance(meta, dict) else None
+                if scheme != 'number':
+                    raise CanvasError(tr('s.idInvalid'), 400)
+            return live
     matches = []
     for entry, parsed in iter_trash_entries(runtime):
         if parsed[0] != cid:
@@ -2568,39 +2650,111 @@ def find_archived(runtime, cid, trash_name=None):
             raise CanvasError(tr('s.idInvalid'), 400)
     return entry
 
-def restore_canvas(runtime, cid, trash_name=None, bind=None):
-    """Move one trash directory back under canvases/<id>/. The directory is renamed, not copied.
+def find_newest_trash(runtime, cid):
+    """Newest legacy trash directory for this id, or None. Multiple copies do not 409."""
+    raw = cid.strip() if isinstance(cid, str) else ''
+    hashed = raw.startswith('#')
+    cid = normalize_canvas_id(cid)
+    matches = []
+    for entry, parsed in iter_trash_entries(runtime):
+        if parsed[0] != cid:
+            continue
+        matches.append(entry)
+    if not matches:
+        return None
+    matches.sort(key=lambda entry: archived_timestamp(entry.name) or '', reverse=True)
+    entry = matches[0]
+    if hashed:
+        meta = read_canvas_json(entry)
+        scheme = meta.get('id_scheme') if isinstance(meta, dict) else None
+        if scheme != 'number':
+            raise CanvasError(tr('s.idInvalid'), 400)
+    return entry
 
-    Comments, snapshots and frames stay in that directory. A live canvas with this id is left as it is.
+def find_served_canvas(runtime, cid):
+    """Directory served at /c/<id>/: canvases/ first (active or archived in place), then newest legacy trash/."""
+    try:
+        return find_canvas(runtime, cid)
+    except CanvasError as error:
+        if error.status != 404:
+            raise
+    entry = find_newest_trash(runtime, cid)
+    if entry is None:
+        raw = cid.strip() if isinstance(cid, str) else ''
+        hashed = raw.startswith('#')
+        stored = normalize_canvas_id(cid)
+        raise CanvasError(tr('s.noCanvas', id=display_canvas_id(stored, 'number' if hashed else None)), 404)
+    return entry
+
+def clear_archived_at(cdir):
+    """Drop archived_at from canvas.json when it is present."""
+    meta = read_canvas_json(cdir)
+    if not isinstance(meta, dict) or 'archived_at' not in meta:
+        return meta
+    updated = dict(meta)
+    updated.pop('archived_at', None)
+    write_json_atomic(Path(cdir) / 'canvas.json', updated)
+    return updated
+
+def restore_canvas(runtime, cid, trash_name=None, bind=None):
+    """Restore an archived canvas.
+
+    An in-place archive stays in canvases/<id>/ and loses archived_at. A legacy
+    trash directory is moved back to canvases/<id>/ and archived_at is cleared.
+    A live (not archived) canvas with this id is left as it is.
     """
     ensure_runtime(runtime)
+    trash_moved = None
     with create_lock(runtime):
-        entry = find_archived(runtime, cid, trash_name)
-        parsed = parse_trash_name(entry.name)
-        cid = parsed[0]
+        if trash_name is not None:
+            if not isinstance(trash_name, str) or parse_trash_name(trash_name) is None:
+                raise CanvasError(tr('s.badTrash'), 400)
+        live = None
         try:
             live = find_canvas(runtime, cid)
         except CanvasError as error:
             if error.status != 404:
                 raise
-            live = None
-        if live is not None:
-            meta = read_canvas_json(entry) or {}
-            raise CanvasError(tr('s.restoreExists', id=display_canvas_id(cid, meta.get('id_scheme'))), 409)
-        root = canvases_dir(runtime)
-        root.mkdir(parents=True, exist_ok=True)
-        dest = root / cid
-        if dest.exists():
-            raise CanvasError(tr('s.targetExists', name=dest.name), 409)
-        os.rename(str(entry), str(dest))
-    meta = read_canvas_json(dest) or {}
+        if live is not None and trash_name is None and archived_stamp(read_canvas_json(live)):
+            dest = live
+            parsed = parse_live_dir(dest.name)
+            cid = parsed[0]
+            meta = clear_archived_at(dest) or {}
+        else:
+            if live is not None and not archived_stamp(read_canvas_json(live)):
+                meta = read_canvas_json(live) or {}
+                stored = parse_live_dir(live.name)[0]
+                raise CanvasError(tr('s.restoreExists', id=display_canvas_id(stored, meta.get('id_scheme'))), 409)
+            entry = find_archived(runtime, cid, trash_name)
+            if entry.parent.name != 'trash':
+                dest = entry
+                parsed = parse_live_dir(dest.name)
+                cid = parsed[0]
+                meta = clear_archived_at(dest) or {}
+            else:
+                parsed = parse_trash_name(entry.name)
+                cid = parsed[0]
+                if live is not None:
+                    meta = read_canvas_json(entry) or {}
+                    raise CanvasError(tr('s.restoreExists', id=display_canvas_id(cid, meta.get('id_scheme'))), 409)
+                root = canvases_dir(runtime)
+                root.mkdir(parents=True, exist_ok=True)
+                dest = root / cid
+                if dest.exists():
+                    raise CanvasError(tr('s.targetExists', name=dest.name), 409)
+                os.rename(str(entry), str(dest))
+                trash_moved = entry.name
+                meta = clear_archived_at(dest) or {}
     scheme = meta.get('id_scheme') if isinstance(meta, dict) else None
-    if meta.get('id') != cid:
+    if not isinstance(meta, dict) or meta.get('id') != cid:
         name = tr('s.metaMissingName')
     else:
         name = str(meta.get('name') or display_canvas_id(cid, scheme))
-    return {'id': cid, 'display_id': display_canvas_id(cid, scheme), 'name': name,
-            'dir': str(dest), 'path': canvas_url_path(cid), 'trash': entry.name, 'restored': True}
+    result = {'id': cid, 'display_id': display_canvas_id(cid, scheme), 'name': name,
+              'dir': str(dest), 'path': canvas_url_path(cid), 'restored': True}
+    if trash_moved:
+        result['trash'] = trash_moved
+    return result
 
 class Handler(RequestMixin, SimpleHTTPRequestHandler):
     def __init__(self, *args, root, ctx=None, **kwargs):
@@ -2633,7 +2787,8 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
                 'display_id': display_canvas_id(cid, meta.get('id_scheme')) if cid else None,
                 'name': meta.get('name') or ctx.get('name'),
                 'port': ctx.get('port'), 'pid': os.getpid(), 'started_at': ctx.get('started_at'),
-                'version': ctx.get('version'), 'list_port': ctx.get('list_port'), 'bind': ctx.get('bind')}
+                'version': ctx.get('version'), 'list_port': ctx.get('list_port'), 'bind': ctx.get('bind'),
+                'archived': canvas_archived(self.root)}
     def response(self, status, value):
         data = json.dumps(value, ensure_ascii=False).encode()
         self.send_body(status, data, 'application/json; charset=utf-8', ('Cache-Control', 'no-store'))
@@ -2677,7 +2832,9 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
         try:
             config = read_project_config(self.root)[0]
             if path == '/api/project':
-                return self.response(200, config)
+                payload = dict(config)
+                payload['archived'] = canvas_archived(self.root)
+                return self.response(200, payload)
             if path == '/api/export-ui':
                 import importlib.util
                 spec = importlib.util.spec_from_file_location('ui_export', BUNDLE / 'scripts/export_ui.py')
@@ -2807,18 +2964,34 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
         self.send_body(405, data, 'application/json; charset=utf-8', ('Allow', 'GET'), ('Cache-Control', 'no-store'))
         return True
 
+    def reject_archived_write(self):
+        """Archived canvases are read-only for the six canvas write endpoints."""
+        if not canvas_archived(self.root):
+            return False
+        path = urlparse(self.path).path
+        method = self.command
+        blocked = (
+            (method == 'POST' and path in ('/api/comments', '/api/rename'))
+            or (method in ('PATCH', 'DELETE') and (path == '/api/comments/batch' or path.startswith('/api/comments/')))
+        )
+        if not blocked:
+            return False
+        data = json.dumps({'error': tr('s.archivedReadonly')}, ensure_ascii=False).encode()
+        self.send_body(405, data, 'application/json; charset=utf-8', ('Allow', 'GET'), ('Cache-Control', 'no-store'))
+        return True
+
     def do_PATCH(self):
-        if self.reject_mobile_write() or self.reject_snapshot_write():
+        if self.reject_mobile_write() or self.reject_snapshot_write() or self.reject_archived_write():
             return
         self.manage_comment(False)
 
     def do_DELETE(self):
-        if self.reject_mobile_write() or self.reject_snapshot_write():
+        if self.reject_mobile_write() or self.reject_snapshot_write() or self.reject_archived_write():
             return
         self.manage_comment(True)
 
     def do_PUT(self):
-        if not (self.reject_mobile_write() or self.reject_snapshot_write()):
+        if not (self.reject_mobile_write() or self.reject_snapshot_write() or self.reject_archived_write()):
             self.send_error(501)
 
     def manage_comment(self, deleting):
@@ -2920,13 +3093,14 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
             return self.response(403, {'error': tr('s.originMismatch')})
         try:
             payload = read_json_body(self, 8000)
+            refuse_if_archived(self.root)
             with create_lock(canvas_runtime_of(self.root)):
                 result = rename_canvas_files(self.root, payload.get('name'))
         except CanvasError as error:
             return self.response(error.status, {'error': str(error)})
         return self.response(200, result)
     def do_POST(self):
-        if self.reject_mobile_write() or self.reject_snapshot_write():
+        if self.reject_mobile_write() or self.reject_snapshot_write() or self.reject_archived_write():
             return
         if urlparse(self.path).path == '/api/lang':
             return self.lang_post()
@@ -2979,7 +3153,9 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
 
 def canvas_runtime_of(root):
     root = Path(root)
-    return root.parent.parent if root.parent.name == 'canvases' else runtime_dir()
+    if root.parent.name in ('canvases', 'trash'):
+        return root.parent.parent
+    return runtime_dir()
 
 class CanvasHTTPServer(ThreadingHTTPServer):
     """ThreadingHTTPServer that uses AF_INET6 when the bind address is IPv6.
@@ -3204,11 +3380,12 @@ def public_record(record):
     keep = ('id', 'display_id', 'name', 'dir', 'path', 'created_at', 'project_path', 'metadata_missing')
     shown = {key: record.get(key) for key in keep}
     shown['locked'] = record.get('locked') is True
-    # Live rows stay the previous shape. Archived rows add the trash directory name.
+    # Live rows stay the previous shape. Archived rows add archived_at; trash is only for legacy trash/ directories.
     if record.get('archived'):
         shown['archived'] = True
-        shown['trash'] = record.get('trash')
         shown['archived_at'] = record.get('archived_at')
+        if record.get('trash'):
+            shown['trash'] = record.get('trash')
     return shown
 
 def wants_archived(handler):
@@ -3281,7 +3458,8 @@ class ListHandler(Handler):
 
         Returns True when the canvas handler should run, False when this method already
         answered (redirect or 404), and None when the path is not a canvas route.
-        Archived canvases are not under canvases/, so they 404 here.
+        canvases/ is checked first (active or archived in place), then the newest
+        legacy trash/ directory for that id.
         """
         parsed = urlparse(self.path)
         match = CANVAS_ROUTE_RE.match(parsed.path)
@@ -3303,14 +3481,17 @@ class ListHandler(Handler):
             self.end_headers()
             return False
         try:
-            cdir = find_canvas(self._list_ctx['runtime'], raw_id)
+            cdir = find_served_canvas(self._list_ctx['runtime'], raw_id)
         except CanvasError as error:
             if error.status == 404:
                 self.send_error(404)
             else:
                 self.reply(error.status, {'error': str(error)})
             return False
-        record = canvas_record(cdir)
+        if cdir.parent.name == 'trash':
+            record = archived_record(cdir)
+        else:
+            record = canvas_record(cdir)
         self.root = cdir
         self._canvas_bound = True
         self.ctx = {
@@ -3320,6 +3501,7 @@ class ListHandler(Handler):
             'loopback_only': self._list_ctx.get('loopback_only'),
             'listeners': self._list_ctx.get('listeners') or [],
             'base': '/c/%s' % record['id'], 'runtime': self._list_ctx['runtime'],
+            'archived': canvas_archived(cdir),
         }
         self.path = rest + query
         return True
@@ -3359,10 +3541,12 @@ class ListHandler(Handler):
             if cid is not None and action is None:
                 if wants_archived(self):
                     entry = find_archived(self._list_ctx['runtime'], cid, query_trash_name(self))
-                    record = public_record(archived_record(entry))
+                    record = public_record(archived_record(entry) if entry.parent.name == 'trash' else in_place_archived_record(entry))
                     record['stats'] = canvas_stats(entry)
                     return self.reply(200, record)
                 entry = find_canvas(self._list_ctx['runtime'], cid)
+                if archived_stamp(read_canvas_json(entry)):
+                    raise CanvasError(tr('s.noCanvas', id=display_canvas_id(parse_live_dir(entry.name)[0])), 404)
                 record = public_record(canvas_record(entry))
                 record['stats'] = canvas_stats(entry)
                 return self.reply(200, record)
@@ -3732,7 +3916,17 @@ def run_uninstall_list_agent(args):
 
 def resolve_root(args, parser):
     if getattr(args, 'canvas', None):
-        return find_canvas(runtime_dir(args.runtime_dir), args.canvas)
+        runtime = runtime_dir(args.runtime_dir)
+        try:
+            root = find_canvas(runtime, args.canvas)
+        except CanvasError as error:
+            if error.status != 404:
+                raise
+            root = find_newest_trash(runtime, args.canvas)
+            if root is None:
+                raise
+        refuse_if_archived(root)
+        return root
     if getattr(args, 'project_dir', None):
         return args.project_dir.expanduser().resolve()
     parser.error(tr('s.needCanvas'))
