@@ -481,7 +481,14 @@
   "c.archived.noComment": "画布已归档（只读），不能添加评论。请先恢复。",
   "s.archivedReadonly": "画布已归档，当前为只读。请先恢复再修改。",
   "s.archivedRestore": "画布已归档，请先恢复再操作",
-  "s.alreadyArchived": "画布已归档"
+  "s.alreadyArchived": "画布已归档",
+  "l.agentGuide": "Agent 指令",
+  "l.agentGuideGroup": "Agent 指令",
+  "l.agentCopy": "复制",
+  "l.agentCopyHint": "复制本列表的 /agent.md 地址",
+  "l.agentCopyTitle": "复制 agent.md 链接",
+  "l.agentCopySub": "选择一个已绑定的地址。复制的是该地址上的 /agent.md。",
+  "l.agentCopied": "已复制 /agent.md 链接"
  },
  "en": {
   "c.annHist": "History versions are read-only; comments cannot be added",
@@ -965,6 +972,13 @@
   "c.archived.noComment": "This canvas is archived (read-only); you cannot add comments. Restore it first.",
   "s.archivedReadonly": "This canvas is archived and read-only. Restore it before making changes.",
   "s.archivedRestore": "This canvas is archived. Restore it first.",
-  "s.alreadyArchived": "This canvas is already archived"
+  "s.alreadyArchived": "This canvas is already archived",
+  "l.agentGuide": "Agent Guide",
+  "l.agentGuideGroup": "Agent guide",
+  "l.agentCopy": "Copy",
+  "l.agentCopyHint": "Copy this list's /agent.md URL",
+  "l.agentCopyTitle": "Copy agent.md link",
+  "l.agentCopySub": "Choose a bound address. The copied link is that address's /agent.md.",
+  "l.agentCopied": "Copied the /agent.md link"
  }
 }

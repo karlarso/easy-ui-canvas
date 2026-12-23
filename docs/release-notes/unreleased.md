@@ -2,6 +2,8 @@
 
 ## 简体中文
 
+列表页原来的「给 Agent」改成一组按钮：「Agent 指令」仍打开原来的说明页，「复制」先列出这块列表已绑定的地址（当前页面、局域网、Tailscale、仅本机），点一行就把该地址的 `/agent.md` 复制到剪贴板，并提示已复制。窄屏上这组按钮仍保持一行，页面不横向滚动。
+
 已归档画布可以只读打开。归档在 `canvas.json` 写入 `archived_at`，目录仍留在 `canvases/<编号>/`，不再移入 `trash/`。锁定和归档不能同时成立：锁定的画布要先解锁才能归档；已归档的画布要先恢复才能锁定、改名、评论、回复或做快照。`/c/<编号>/` 和 `/c/<编号>/m/` 会先找 `canvases/`，再找旧的 `trash/`（同一编号有多份时用时间最新的那份）。画布页顶部有只读横幅「已归档（只读）」，改名、添加评论、评论写入和「复制给 AI / 导出评论」都会隐藏。列表「已归档」里可以点名称打开画布，也可以用「手机预览」；「更多」里仍只有恢复。旧的 `trash/` 目录仍会列出并只读打开，恢复时移回 `canvases/<编号>/` 并去掉 `archived_at`。服务启动时不会自动搬迁 `trash/`。`GET /c/<编号>/api/project` 和 `GET /c/<编号>/healthz` 增加布尔值 `archived`。已归档画布上的评论和改名写入返回 405；`POST /api/lang` 仍可用。
 
 列表和所有画布现在由同一个列表服务、同一个端口提供。画布在 `/c/<编号>/`，手机预览在 `/c/<编号>/m/`。`/c/<编号>` 会跳到带斜杠的地址。新画布目录是 `canvases/<编号>/`；已有的 `canvases/<端口>-<编号>/` 仍会读取，两份同时存在时用没有端口前缀的那份。归档后 `/c/<编号>/` 返回 404。恢复会放回 `canvases/<编号>/`。列表不再显示端口和运行状态，也不再提供启动或停止。未归档的画布都可以打开和预览；点名称打开画布。不论宽窄，操作顺序是「改名」、「手机预览」、「更多」；「更多」里是锁定或解锁，分隔线下面是归档。宽屏上点「手机预览」打开二维码弹窗（和画布页同一套地址选择、复制和二维码），目标是 `/c/<编号>/m/`。窄屏上点「手机预览」直接打开 `/c/<编号>/m/`。锁定不再要求画布正在运行，未锁定的画布可以直接归档。从多端口版本升级时，先停掉残留的旧 `canvas.py serve` 进程。`ensure-list` 发现列表 healthz 没有 `routing: "path"` 时会自动重启该列表。`serve --project-dir` 仍可在单独端口预览一个项目目录。列表页同时打开多帧时，服务会接受更多排队连接，避免后到的请求被断开。归档成功提示里的长路径会换行，窄屏不再被撑出横向滚动。
@@ -86,6 +88,8 @@ UI Canvas 元素地址
 升级到编号画布之后，不要再用已经装上的旧副本操作同一个 runtime。旧版的 `dir_ports` 看不到编号目录，给新画布选端口时可能选到已经被占用的端口。
 
 ## English
+
+The list page’s For agents control is now a button group. Agent Guide still opens the same guide page. Copy opens a dialog of this list’s bound addresses (this page, LAN, Tailscale, this computer only); choosing a row copies that address’s `/agent.md` URL and shows that it was copied. On a narrow screen the group stays on one line and the page does not scroll sideways.
 
 Archived canvases can be opened read-only. Archive writes `archived_at` in `canvas.json` and leaves the directory in `canvases/<id>/`; it is no longer moved to `trash/`. Lock and archive cannot both apply: a locked canvas must be unlocked before archive, and an archived canvas must be restored before lock, rename, comment, reply or snapshot. `/c/<id>/` and `/c/<id>/m/` look in `canvases/` first, then the newest legacy `trash/` directory for that id. The canvas page shows a read-only banner, “Archived (read-only)”, and hides rename, comment mode, comment writes, Copy for AI and Export comments. On the Archived list the name opens the canvas and Mobile preview works; More still has only Restore. Legacy `trash/` directories are still listed and served read-only; restore moves one back to `canvases/<id>/` and clears `archived_at`. Startup does not auto-migrate `trash/`. `GET /c/<id>/api/project` and `GET /c/<id>/healthz` add boolean `archived`. Comment and rename writes on an archived canvas return 405; `POST /api/lang` still works.
 

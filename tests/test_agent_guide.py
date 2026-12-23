@@ -83,7 +83,9 @@ class AgentGuideTest(unittest.TestCase):
 
     def test_list_page_links_to_the_guide(self):
         self.assertIn('href="/agent"', LIST)
-        self.assertIn('data-i18n="l.forAgents"', LIST)
+        self.assertIn('data-i18n="l.agentGuide"', LIST)
+        self.assertIn('id="agent-copy"', LIST)
+        self.assertIn('id="agent-copy-dialog"', LIST)
         self.assertNotIn("previewControl(c,'for-agents')", LIST)
         handler = (ROOT / 'scripts' / 'canvas.py').read_text(encoding='utf-8')
         self.assertIn("path == '/agent.md'", handler)
