@@ -46,7 +46,7 @@ class PathRoutingTest(unittest.TestCase):
         cls.tmp = tempfile.mkdtemp(prefix='uic-path-')
         cls.port = test_server.free_block(1)
         cls.env = dict(os.environ, UI_CANVAS_RUNTIME=cls.tmp, UI_CANVAS_LIST_PORT=str(cls.port),
-                       UI_CANVAS_LANG='en', LC_ALL='C', LANG='C')
+                       UI_CANVAS_LANG='en', UI_CANVAS_DISABLE_UPDATE_CHECK='1', LC_ALL='C', LANG='C')
         cls.env.pop('UI_CANVAS_BIND', None)
         cls.cli('ensure-list')
         cls.created = json.loads(cls.cli('new', '--name', 'Path canvas'))

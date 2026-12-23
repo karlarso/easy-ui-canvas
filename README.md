@@ -12,6 +12,12 @@ English | [简体中文](README.zh-CN.md)
 
 > **Deploying? Hand [DEPLOY.md](DEPLOY.md) to your AI assistant.**
 
+### Positioning & Trade-offs
+
+Easy UI Canvas isn't meant to be another standalone AI collaboration entry point like Claude Design or other dedicated design tools. Once a design tool becomes its own entry point, UI design easily splits off from feature specs and technical discussions into two separate contexts, and syncing back and forth slows the whole development cycle down.
+
+My trade-off is: **no entry point of its own—just a canvas tool any AI can call**. Plug it straight into your existing full-stack workflow so design, review, iteration, and implementation stay in one continuous loop. Making that trade-off is also what makes it possible for Easy UI Canvas to stay lightweight: close to out-of-the-box, with minimal deployment and maintenance overhead.
+
 ## 🚀 Deploy in one step
 
 Which prompt do you need? Use the first if Easy UI Canvas is not on this machine yet. Use the second if it is already running — the list page is up — and you want an assistant to use that instance. The assistant reads the Agent guide on the list (`/agent.md`). It does not install a usage skill.

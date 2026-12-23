@@ -2,11 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # Run every test; optional ones skip themselves when their dependencies are missing.
 cd "$(dirname "$0")/.." || exit 1
+# Keep the suite off live GitHub. Update-check unit tests override this and mock the fetch seam.
+export UI_CANVAS_DISABLE_UPDATE_CHECK=1
 status=0
 run() { echo "== $*"; "$@" || status=1; }
 run python3 tests/test_i18n.py
 run python3 tests/test_list_layout.py
 run python3 tests/test_app_version.py
+run python3 tests/test_update_check.py
 run python3 tests/test_agent_guide.py
 run python3 tests/test_canvas_id.py
 run python3 tests/test_archive.py
@@ -38,6 +41,7 @@ if command -v node >/dev/null 2>&1; then run python3 tests/qr_verify.py; fi
 run python3 tests/browser_mobile_entry.py
 run python3 tests/browser_smoke.py
 run python3 tests/browser_list_layout.py
+run python3 tests/browser_update_check.py
 run python3 tests/browser_keep_scroll.py
 run python3 tests/browser_tile_layout.py
 run python3 tests/browser_board_comments.py

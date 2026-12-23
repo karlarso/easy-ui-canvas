@@ -37,7 +37,8 @@ class AppVersionTest(unittest.TestCase):
         cls.serve_port = cls.port + 1
         cls.env = dict(os.environ, UI_CANVAS_RUNTIME=cls.tmp, UI_CANVAS_LIST_PORT=str(cls.port),
                        UI_CANVAS_LANG='en', LC_ALL='C', LANG='C',
-                       UI_CANVAS_LAUNCH_LABEL='com.easy-ui-canvas.semver-test')
+                       UI_CANVAS_LAUNCH_LABEL='com.easy-ui-canvas.semver-test',
+                       UI_CANVAS_DISABLE_UPDATE_CHECK='1')
         cls.env.pop('UI_CANVAS_BIND', None)
         cls.cli('ensure-list')
         cls.created = json.loads(cls.cli('new', '--name', 'SemVer canvas'))

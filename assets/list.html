@@ -16,6 +16,10 @@ header{padding:26px 28px 10px}
 header h1{margin:0;font-size:22px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .app-version{flex:0 0 auto;color:#6b7280;font-size:12px;font-weight:600;letter-spacing:.01em;white-space:nowrap;line-height:1}
 .app-version[hidden]{display:none}
+.app-update{flex:0 0 auto;color:#2563eb;font-size:12px;font-weight:600;text-decoration:none;white-space:nowrap;line-height:1}
+.app-update[hidden]{display:none}
+.app-update:hover{text-decoration:underline}
+.update-short{display:none}
 header p{margin:0;color:#6b7280;font-size:13px}
 main{padding:12px 28px 40px;container-type:inline-size}
 table{width:100%;border-collapse:collapse;background:#fff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;table-layout:fixed}
@@ -165,6 +169,8 @@ header{padding:16px 14px 8px}
 .head-bar{flex-direction:column;align-items:stretch;gap:8px}
 header h1{font-size:20px}
 .brand{min-width:0}
+.update-full{display:none}
+.update-short{display:inline}
 .lang{align-self:flex-end;display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 .lang select{min-height:40px;font-size:16px;padding:6px 8px}
 #summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -186,7 +192,7 @@ footer{padding:0 14px 20px}
 <body>
 <header>
 <div class="head-bar">
-<div class="brand"><h1 data-i18n="h.canvas_list">Canvas list</h1><span id="app-version" class="app-version" hidden></span></div>
+<div class="brand"><h1 data-i18n="h.canvas_list">Canvas list</h1><span id="app-version" class="app-version" hidden></span><a id="app-update" class="app-update" hidden target="_blank" rel="noopener noreferrer"><span class="update-full"></span><span class="update-short"></span></a></div>
 <div class="lang"><label for="lang-select" data-i18n="l.lang">Language</label> <select id="lang-select"><option value="auto" data-i18n="l.langAuto">Auto (browser)</option><option value="zh">中文</option><option value="en">English</option></select></div>
 </div>
 <div class="agent-entry"><div class="agent-actions" role="group" data-i18n-aria-label="l.agentGuideGroup" aria-label="Agent guide"><a class="for-agents" href="/agent" data-i18n="l.agentGuide" data-i18n-title="l.forAgentsTitle" title="How an agent lists, starts and edits canvases on this server">Agent Guide</a><button type="button" id="agent-copy" data-i18n="l.agentCopy" data-i18n-title="l.agentCopyHint" title="Copy this list's /agent.md URL">Copy</button></div> <button type="button" id="agent-custom-open" class="custom-btn" data-i18n="l.agentCustom" data-i18n-title="l.agentCustomTitle" title="Markdown appended to /agent.md for every canvas on this list" aria-expanded="false" aria-controls="agent-custom">Additional instructions</button> <span class="hint" data-i18n="l.agentHint">Agents fetch /agent.md on this list</span><div class="views" role="group" data-i18n-aria-label="l.viewLabel" aria-label="Which canvases to list"><button type="button" id="view-active" aria-pressed="true" data-i18n="l.viewActive">Canvases</button><button type="button" id="view-archived" aria-pressed="false" data-i18n="l.viewArchived">Archived</button></div></div>
@@ -239,6 +245,25 @@ function showAppVersion(value){
   if(!text){node.hidden=true;node.textContent='';return}
   node.hidden=false;
   node.textContent=text.charAt(0)==='v'||text.charAt(0)==='V'?text:'v'+text;
+}
+function showUpdate(data){
+  var node=document.getElementById('app-update');
+  if(!node)return;
+  var latest=data&&typeof data.latest==='string'?data.latest.replace(/^[vV]/,''):'';
+  var url=data&&typeof data.release_url==='string'?data.release_url:'';
+  if(!data||data.has_update!==true||!url||!latest){node.hidden=true;node.removeAttribute('href');return}
+  node.hidden=false;
+  node.href=url;
+  node.querySelector('.update-full').textContent=tr('l.update',{version:latest});
+  node.querySelector('.update-short').textContent=tr('l.updateShort');
+}
+function checkUpdate(attempt){
+  attempt=attempt||0;
+  fetch('/api/update-check',{cache:'no-store'}).then(function(res){return res.ok?res.json():null}).then(function(data){
+    if(!data)return;
+    showUpdate(data);
+    if(!data.checked_at&&attempt<6)setTimeout(function(){checkUpdate(attempt+1)},400);
+  }).catch(function(){});
 }
 async function api(method,path,body){
   var opts={method:method,cache:'no-store'};
@@ -691,7 +716,7 @@ agentCopyDialog.addEventListener('click',function(e){
   var r=agentCopyDialog.getBoundingClientRect();
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)agentCopyDialog.close();
 });
-refresh();timer=setInterval(function(){if(!menuVisible()&&!previewDialogOpen()&&!agentCopyDialogOpen())refresh()},5000);
+refresh();checkUpdate();timer=setInterval(function(){if(!menuVisible()&&!previewDialogOpen()&&!agentCopyDialogOpen())refresh()},5000);
 })();
 </script>
 </body>

@@ -58,6 +58,7 @@ from html.parser import HTMLParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
+from urllib.request import Request, urlopen
 from xml.sax.saxutils import escape as xml_escape
 
 try:
@@ -1034,6 +1035,13 @@ SEMVER_RE = re.compile(
     r'(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?'
     r'(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$'
 )
+UPDATE_CHECK_URL = 'https://api.github.com/repos/karlarso/easy-ui-canvas/releases/latest'
+UPDATE_CHECK_TTL = 6 * 3600
+UPDATE_CHECK_FAIL_TTL = 15 * 60
+UPDATE_CHECK_TIMEOUT = 3
+_UPDATE_LOCK = threading.Lock()
+_UPDATE_CACHE = {'latest': None, 'release_url': None, 'checked_at': None, 'checked_mono': 0.0,
+                 'failed': False, 'inflight': False}
 # New canvases are numbered 1, 2, 3, … like GitHub pull requests. The stored id is the decimal
 # text ("1"), never "#1": '#' is a URL fragment and a shell comment, so it stays out of directory
 # names, canvas.json, healthz.id and API paths. People see display_id ("#1") instead.
@@ -1410,6 +1418,105 @@ def bundle_version(base=None):
         digest.update(rel.encode() + b'\0')
         digest.update((base / rel).read_bytes() + b'\0')
     return digest.hexdigest()[:12]
+
+def parse_stable_semver(value):
+    """Return (major, minor, patch) for a stable SemVer tag, or None."""
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if text[:1] in 'vV':
+        text = text[1:]
+    if not text or '-' in text:
+        return None
+    if '+' in text:
+        text = text.split('+', 1)[0]
+    match = SEMVER_RE.fullmatch(text)
+    if not match or match.group(4):
+        return None
+    return int(match.group(1)), int(match.group(2)), int(match.group(3))
+
+def semver_newer(remote, current):
+    """True when remote is a stable SemVer strictly greater than current."""
+    left, right = parse_stable_semver(remote), parse_stable_semver(current)
+    return bool(left and right and left > right)
+
+def update_check_disabled():
+    return os.environ.get('UI_CANVAS_DISABLE_UPDATE_CHECK') == '1'
+
+def fetch_latest_release():
+    """GET GitHub releases/latest. Tests replace this seam. Raises on any failure."""
+    request = Request(UPDATE_CHECK_URL, headers={
+        'Accept': 'application/vnd.github+json',
+        'User-Agent': 'easy-ui-canvas/%s' % APP_VERSION,
+    })
+    with urlopen(request, timeout=UPDATE_CHECK_TIMEOUT) as response:
+        payload = json.loads(response.read().decode('utf-8'))
+    if not isinstance(payload, dict) or payload.get('draft') or payload.get('prerelease'):
+        raise ValueError('not a stable release')
+    tag = payload.get('tag_name')
+    parsed = parse_stable_semver(tag)
+    if not parsed:
+        raise ValueError('unstable tag')
+    latest = '%d.%d.%d' % parsed
+    url = payload.get('html_url')
+    if not isinstance(url, str) or not url.startswith('https://'):
+        raise ValueError('missing release url')
+    return latest, url
+
+def reset_update_check_cache():
+    """Clear the in-memory update-check cache. Tests use this between cases."""
+    with _UPDATE_LOCK:
+        _UPDATE_CACHE.update({'latest': None, 'release_url': None, 'checked_at': None,
+                              'checked_mono': 0.0, 'failed': False, 'inflight': False})
+
+def _update_cache_fresh(now):
+    checked = _UPDATE_CACHE['checked_mono']
+    if not checked:
+        return False
+    ttl = UPDATE_CHECK_FAIL_TTL if _UPDATE_CACHE['failed'] else UPDATE_CHECK_TTL
+    return (now - checked) < ttl
+
+def _store_update_result(latest, release_url, failed):
+    with _UPDATE_LOCK:
+        _UPDATE_CACHE['latest'] = latest
+        _UPDATE_CACHE['release_url'] = release_url
+        _UPDATE_CACHE['checked_at'] = now()
+        _UPDATE_CACHE['checked_mono'] = time.monotonic()
+        _UPDATE_CACHE['failed'] = failed
+        _UPDATE_CACHE['inflight'] = False
+
+def _run_update_check():
+    try:
+        latest, release_url = fetch_latest_release()
+        _store_update_result(latest, release_url, False)
+    except Exception:
+        _store_update_result(None, None, True)
+
+def _schedule_update_check():
+    with _UPDATE_LOCK:
+        if _UPDATE_CACHE['inflight'] or _update_cache_fresh(time.monotonic()):
+            return
+        _UPDATE_CACHE['inflight'] = True
+    thread = threading.Thread(target=_run_update_check, name='ui-canvas-update-check', daemon=True)
+    thread.start()
+
+def update_check_payload():
+    """Read-only update status. Never blocks on the network."""
+    current = APP_VERSION
+    empty = {'current': current, 'latest': None, 'has_update': False, 'release_url': None, 'checked_at': None}
+    if update_check_disabled():
+        return empty
+    _schedule_update_check()
+    with _UPDATE_LOCK:
+        latest = _UPDATE_CACHE['latest']
+        release_url = _UPDATE_CACHE['release_url']
+        checked_at = _UPDATE_CACHE['checked_at']
+        failed = _UPDATE_CACHE['failed']
+    if failed or not latest:
+        return {'current': current, 'latest': None, 'has_update': False, 'release_url': None, 'checked_at': checked_at}
+    has_update = bool(release_url) and semver_newer(latest, current)
+    return {'current': current, 'latest': latest, 'has_update': has_update,
+            'release_url': release_url if has_update else None, 'checked_at': checked_at}
 
 def sync_app(runtime):
     """Copy this program into runtime/app (atomic per file, VERSION last). Returns the version."""
@@ -3536,6 +3643,8 @@ class ListHandler(Handler):
                 return self.agent_custom_get()
             if path == '/api/preview-hosts':
                 return self.reply(200, preview_hosts_payload(self._list_ctx.get('listeners') or [], self._list_ctx.get('port')))
+            if path == '/api/update-check':
+                return self.reply(200, update_check_payload())
             if path.startswith('/tool/'):
                 name = path.removeprefix('/tool/')
                 if name not in ('canvas.js', 'canvas.css', 'i18n.js', 'preview.js'):
