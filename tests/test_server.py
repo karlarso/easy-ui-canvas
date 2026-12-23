@@ -79,7 +79,8 @@ class ServerTest(unittest.TestCase):
         cls.addClassCleanup(cls._shutdown)  # runs even when setUpClass fails half way
         base = free_block()
         cls.list_port = base
-        cls.env = dict(os.environ, UI_CANVAS_RUNTIME=cls.tmp, UI_CANVAS_LIST_PORT=str(base))
+        cls.env = dict(os.environ, UI_CANVAS_RUNTIME=cls.tmp, UI_CANVAS_LIST_PORT=str(base),
+                       UI_CANVAS_DISABLE_UPDATE_CHECK='1')
         for key in ('UI_CANVAS_BIND', 'UI_CANVAS_LANG'):
             cls.env.pop(key, None)
         cls.env['LC_ALL'] = cls.env['LANG'] = 'C'

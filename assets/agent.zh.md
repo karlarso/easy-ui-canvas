@@ -21,9 +21,10 @@ GET <origin>/healthz
 ```
 
 ```json
-{"service":"ui-canvas-list","pid":0,"runtime":"/home/me/ui-canvas-runtime","version":"...","port":4042,"started_at":"...","bind":"auto","id_schemes":["legacy","number"],"routing":"path"}
+{"service":"ui-canvas-list","pid":0,"runtime":"/home/me/ui-canvas-runtime","version":"...","app_version":"1.0.0","port":4042,"started_at":"...","bind":"auto","id_schemes":["legacy","number"],"routing":"path"}
 ```
 
+- `version` 是 12 位内容哈希。`app_version` 是 SemVer（`1.0.0`）。
 - `runtime` 是数据目录（默认 `~/ui-canvas-runtime`，可用 `UI_CANVAS_RUNTIME` 覆盖）。
 - `port` 是列表端口（默认 4042）。
 - `bind` 是这个进程启动时得到的值（`127.0.0.1`、`auto`、`0.0.0.0`，或逗号分隔的地址）。`new` 要原样带上。省略 `--bind` 时，除非设置了 `UI_CANVAS_BIND`，否则会退回 `127.0.0.1`，手机和其他设备就打不开这个列表。
@@ -46,7 +47,7 @@ GET <origin>/api/canvases
 ```
 
 ```json
-{"canvases":[{"id":"1","display_id":"#1","name":"...","dir":"1","path":"/c/1/","created_at":"...","project_path":null,"metadata_missing":false,"locked":false}],"list_port":4042,"version":"..."}
+{"canvases":[{"id":"1","display_id":"#1","name":"...","dir":"1","path":"/c/1/","created_at":"...","project_path":null,"metadata_missing":false,"locked":false}],"list_port":4042,"version":"...","app_version":"1.0.0"}
 ```
 
 - `id` 是存储形式：十进制数字（`1`），或旧版 6 位 id（`^[a-z0-9]{6}$`）。`display_id` 是告诉使用者的形式（`#1`）。URL 和 `--canvas` 传存储形式。`--canvas 1`、`--canvas=#1` 和 `--canvas '#1'` 都可以。单独的 `#1` 是 shell 注释，程序收不到。浏览器地址里的 `#` 是片段，不会发给服务器。`%231` 会当成 `#1`。
@@ -74,7 +75,7 @@ GET <origin>/api/canvases?archived=1
 | 项目 | `<origin>/c/<id>/api/project` |
 | 某一帧 | `<origin>/c/<id>/project/frames/<file>` |
 
-`/c/<id>` 会重定向到 `/c/<id>/`。画布 healthz：`{"service":"ui-canvas","id","display_id","name","port","pid","list_port","bind",...}`，其中 `port` 等于 `list_port`。`project.json` 坏了也能回答。
+`/c/<id>` 会重定向到 `/c/<id>/`。画布 healthz：`{"service":"ui-canvas","id","display_id","name","port","pid","list_port","bind","app_version",...}`，其中 `port` 等于 `list_port`。`project.json` 坏了也能回答。`version` 是内容哈希；`app_version` 是 SemVer（`1.0.0`）。
 
 `/m/` 是只读手机预览（宽 390 CSS 像素，窄屏会缩小）。`/m` 会重定向到 `/m/`。每次打开和刷新都从浏览入口开始：`?start=<帧 id>` 且该帧存在，否则用 `project.json` 的 `flow_start`，否则第一帧。刷新不会回到刷新前那一屏，地址栏里的帧哈希也会被去掉。画布里的流程视图不同：那里刷新仍停在哈希对应的那一帧。`/m` 下的 POST、PUT、PATCH、DELETE 都返回 405。手机打不开回环地址。如果给出的 URL 全都是仅本机，就说明预览只在这台机器上可用。不要把 `127.0.0.1` 或 `0.0.0.0` 说成局域网地址。
 

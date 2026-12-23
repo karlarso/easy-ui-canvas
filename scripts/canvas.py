@@ -58,6 +58,7 @@ from html.parser import HTMLParser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
+from urllib.request import Request, urlopen
 from xml.sax.saxutils import escape as xml_escape
 
 try:
@@ -1026,6 +1027,21 @@ BUNDLE = Path(__file__).resolve().parent.parent
 STATES = ('pending', 'changed', 'discussion')
 SERVE_MARKER = 'ui-canvas-serve'
 DEFAULT_LIST_PORT = 4042
+# SemVer 2.0.0 of this program. Distinct from bundle_version() (the 12-char content hash
+# stored in runtime/app/VERSION). Copied with this file by sync_app and pin_app.
+APP_VERSION = '1.0.0'
+SEMVER_RE = re.compile(
+    r'^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)'
+    r'(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?'
+    r'(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$'
+)
+UPDATE_CHECK_URL = 'https://api.github.com/repos/karlarso/easy-ui-canvas/releases/latest'
+UPDATE_CHECK_TTL = 6 * 3600
+UPDATE_CHECK_FAIL_TTL = 15 * 60
+UPDATE_CHECK_TIMEOUT = 3
+_UPDATE_LOCK = threading.Lock()
+_UPDATE_CACHE = {'latest': None, 'release_url': None, 'checked_at': None, 'checked_mono': 0.0,
+                 'failed': False, 'inflight': False}
 # New canvases are numbered 1, 2, 3, … like GitHub pull requests. The stored id is the decimal
 # text ("1"), never "#1": '#' is a URL fragment and a shell comment, so it stays out of directory
 # names, canvas.json, healthz.id and API paths. People see display_id ("#1") instead.
@@ -1402,6 +1418,105 @@ def bundle_version(base=None):
         digest.update(rel.encode() + b'\0')
         digest.update((base / rel).read_bytes() + b'\0')
     return digest.hexdigest()[:12]
+
+def parse_stable_semver(value):
+    """Return (major, minor, patch) for a stable SemVer tag, or None."""
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if text[:1] in 'vV':
+        text = text[1:]
+    if not text or '-' in text:
+        return None
+    if '+' in text:
+        text = text.split('+', 1)[0]
+    match = SEMVER_RE.fullmatch(text)
+    if not match or match.group(4):
+        return None
+    return int(match.group(1)), int(match.group(2)), int(match.group(3))
+
+def semver_newer(remote, current):
+    """True when remote is a stable SemVer strictly greater than current."""
+    left, right = parse_stable_semver(remote), parse_stable_semver(current)
+    return bool(left and right and left > right)
+
+def update_check_disabled():
+    return os.environ.get('UI_CANVAS_DISABLE_UPDATE_CHECK') == '1'
+
+def fetch_latest_release():
+    """GET GitHub releases/latest. Tests replace this seam. Raises on any failure."""
+    request = Request(UPDATE_CHECK_URL, headers={
+        'Accept': 'application/vnd.github+json',
+        'User-Agent': 'easy-ui-canvas/%s' % APP_VERSION,
+    })
+    with urlopen(request, timeout=UPDATE_CHECK_TIMEOUT) as response:
+        payload = json.loads(response.read().decode('utf-8'))
+    if not isinstance(payload, dict) or payload.get('draft') or payload.get('prerelease'):
+        raise ValueError('not a stable release')
+    tag = payload.get('tag_name')
+    parsed = parse_stable_semver(tag)
+    if not parsed:
+        raise ValueError('unstable tag')
+    latest = '%d.%d.%d' % parsed
+    url = payload.get('html_url')
+    if not isinstance(url, str) or not url.startswith('https://'):
+        raise ValueError('missing release url')
+    return latest, url
+
+def reset_update_check_cache():
+    """Clear the in-memory update-check cache. Tests use this between cases."""
+    with _UPDATE_LOCK:
+        _UPDATE_CACHE.update({'latest': None, 'release_url': None, 'checked_at': None,
+                              'checked_mono': 0.0, 'failed': False, 'inflight': False})
+
+def _update_cache_fresh(now):
+    checked = _UPDATE_CACHE['checked_mono']
+    if not checked:
+        return False
+    ttl = UPDATE_CHECK_FAIL_TTL if _UPDATE_CACHE['failed'] else UPDATE_CHECK_TTL
+    return (now - checked) < ttl
+
+def _store_update_result(latest, release_url, failed):
+    with _UPDATE_LOCK:
+        _UPDATE_CACHE['latest'] = latest
+        _UPDATE_CACHE['release_url'] = release_url
+        _UPDATE_CACHE['checked_at'] = now()
+        _UPDATE_CACHE['checked_mono'] = time.monotonic()
+        _UPDATE_CACHE['failed'] = failed
+        _UPDATE_CACHE['inflight'] = False
+
+def _run_update_check():
+    try:
+        latest, release_url = fetch_latest_release()
+        _store_update_result(latest, release_url, False)
+    except Exception:
+        _store_update_result(None, None, True)
+
+def _schedule_update_check():
+    with _UPDATE_LOCK:
+        if _UPDATE_CACHE['inflight'] or _update_cache_fresh(time.monotonic()):
+            return
+        _UPDATE_CACHE['inflight'] = True
+    thread = threading.Thread(target=_run_update_check, name='ui-canvas-update-check', daemon=True)
+    thread.start()
+
+def update_check_payload():
+    """Read-only update status. Never blocks on the network."""
+    current = APP_VERSION
+    empty = {'current': current, 'latest': None, 'has_update': False, 'release_url': None, 'checked_at': None}
+    if update_check_disabled():
+        return empty
+    _schedule_update_check()
+    with _UPDATE_LOCK:
+        latest = _UPDATE_CACHE['latest']
+        release_url = _UPDATE_CACHE['release_url']
+        checked_at = _UPDATE_CACHE['checked_at']
+        failed = _UPDATE_CACHE['failed']
+    if failed or not latest:
+        return {'current': current, 'latest': None, 'has_update': False, 'release_url': None, 'checked_at': checked_at}
+    has_update = bool(release_url) and semver_newer(latest, current)
+    return {'current': current, 'latest': latest, 'has_update': has_update,
+            'release_url': release_url if has_update else None, 'checked_at': checked_at}
 
 def sync_app(runtime):
     """Copy this program into runtime/app (atomic per file, VERSION last). Returns the version."""
@@ -2787,7 +2902,8 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
                 'display_id': display_canvas_id(cid, meta.get('id_scheme')) if cid else None,
                 'name': meta.get('name') or ctx.get('name'),
                 'port': ctx.get('port'), 'pid': os.getpid(), 'started_at': ctx.get('started_at'),
-                'version': ctx.get('version'), 'list_port': ctx.get('list_port'), 'bind': ctx.get('bind'),
+                'version': ctx.get('version'), 'app_version': APP_VERSION,
+                'list_port': ctx.get('list_port'), 'bind': ctx.get('bind'),
                 'archived': canvas_archived(self.root)}
     def response(self, status, value):
         data = json.dumps(value, ensure_ascii=False).encode()
@@ -3445,7 +3561,7 @@ class ListHandler(Handler):
     def list_healthz(self):
         ctx = self._list_ctx
         return {'service': 'ui-canvas-list', 'pid': os.getpid(), 'runtime': str(ctx['runtime']), 'version': ctx['version'],
-                'port': ctx['port'], 'started_at': ctx['started_at'], 'bind': ctx.get('bind'),
+                'app_version': APP_VERSION, 'port': ctx['port'], 'started_at': ctx['started_at'], 'bind': ctx.get('bind'),
                 'id_schemes': list(ID_SCHEMES), 'routing': 'path'}
     def route(self):
         path = urlparse(self.path).path
@@ -3527,6 +3643,8 @@ class ListHandler(Handler):
                 return self.agent_custom_get()
             if path == '/api/preview-hosts':
                 return self.reply(200, preview_hosts_payload(self._list_ctx.get('listeners') or [], self._list_ctx.get('port')))
+            if path == '/api/update-check':
+                return self.reply(200, update_check_payload())
             if path.startswith('/tool/'):
                 name = path.removeprefix('/tool/')
                 if name not in ('canvas.js', 'canvas.css', 'i18n.js', 'preview.js'):
@@ -3535,9 +3653,11 @@ class ListHandler(Handler):
             if path == '/api/canvases':
                 if wants_archived(self):
                     items = [public_record(item) for item in scan_archived(self._list_ctx['runtime'])]
-                    return self.reply(200, {'canvases': items, 'archived': True, 'list_port': self._list_ctx['port'], 'version': self._list_ctx['version']})
+                    return self.reply(200, {'canvases': items, 'archived': True, 'list_port': self._list_ctx['port'],
+                                            'version': self._list_ctx['version'], 'app_version': APP_VERSION})
                 items = [public_record(item) for item in self._list_ctx['cache'].get()]
-                return self.reply(200, {'canvases': items, 'list_port': self._list_ctx['port'], 'version': self._list_ctx['version']})
+                return self.reply(200, {'canvases': items, 'list_port': self._list_ctx['port'],
+                                        'version': self._list_ctx['version'], 'app_version': APP_VERSION})
             if cid is not None and action is None:
                 if wants_archived(self):
                     entry = find_archived(self._list_ctx['runtime'], cid, query_trash_name(self))
@@ -3656,7 +3776,7 @@ def run_list_serve(args):
     def _ready(urls, port):
         print(json.dumps({'service': 'ui-canvas-list', 'url': urls[0]['url'], 'urls': urls, 'binds': binds, 'port': port,
                           'bind_errors': bind_errors, 'pid': os.getpid(), 'runtime': str(runtime),
-                          'version': ctx['version']}, ensure_ascii=False), flush=True)
+                          'version': ctx['version'], 'app_version': APP_VERSION}, ensure_ascii=False), flush=True)
     serve_all(servers, advertised, port, _ready)
 
 def launchctl_target(label):
@@ -3699,7 +3819,8 @@ def _describe_list(runtime, port, bind, data, started, restarted, for_ids, for_r
     urls = advertised_urls(port, data.get('bind') or bind)
     result = {'ok': True, 'started': started, 'restarted': restarted, 'url': urls[0]['url'], 'urls': urls,
               'local_url': url_for('127.0.0.1', port), 'port': port, 'pid': data.get('pid'), 'bind': data.get('bind') or bind,
-              'runtime': data.get('runtime'), 'version': data.get('version'), 'id_schemes': data.get('id_schemes'),
+              'runtime': data.get('runtime'), 'version': data.get('version'), 'app_version': data.get('app_version'),
+              'id_schemes': data.get('id_schemes'),
               'routing': data.get('routing'), 'log': str(runtime / 'logs' / 'list.log')}
     # On stdout, not stderr: a stderr line is easy to treat as a failure when the restart worked.
     if restarted and for_ids:
@@ -3956,7 +4077,7 @@ def run_serve(args, parser):
         print(json.dumps({'service': 'ui-canvas', 'id': cid, 'display_id': display_canvas_id(cid, (meta or {}).get('id_scheme')) if cid else None,
                           'url': urls[0]['url'], 'urls': urls, 'bind': binds[0], 'binds': binds,
                           'port': port, 'bind_errors': bind_errors, 'project_dir': str(root), 'pid': os.getpid(),
-                          'version': ctx['version'], 'serve_marker': SERVE_MARKER}, ensure_ascii=False), flush=True)
+                          'version': ctx['version'], 'app_version': APP_VERSION, 'serve_marker': SERVE_MARKER}, ensure_ascii=False), flush=True)
     serve_all(servers, advertised, port, _ready)
 
 def build_parser():
@@ -3964,6 +4085,8 @@ def build_parser():
     common.add_argument('--runtime-dir', help=tr('cli.runtimeDir'))
     common.add_argument('--list-port', type=int, default=None, help=tr('cli.listPort'))
     root = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    root.add_argument('--version', action='version',
+                      version='easy-ui-canvas %s (%s)' % (APP_VERSION, bundle_version()))
     sub = root.add_subparsers(dest='command', required=True)
     def add(name, help_text, **kwargs):
         return sub.add_parser(name, parents=[common], help=help_text, **kwargs)
