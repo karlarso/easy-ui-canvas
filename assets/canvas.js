@@ -855,8 +855,7 @@ async function copyFeedbackRows(rows){
  if(!rows||!rows.length||copyingFeedback)return;
  const text=feedback(rows);copyingFeedback=true;refreshBulk();let copied=false;
  try{
-  try{if(navigator.clipboard){await navigator.clipboard.writeText(text);copied=true}}catch{}
-  if(!copied)copied=copyTextFallback(text);
+  copied=await copyText(text);
   if(copied)toast(tr('c.copied',{n:rows.length}));
   else{download(new Blob([text],{type:'text/plain;charset=utf-8'}),'ui-feedback.txt');toast(tr('c.downloaded',{n:rows.length}))}
  }catch(e){toast(tr('c.copyFailed'))}finally{copyingFeedback=false;refreshBulk()}
@@ -1451,10 +1450,8 @@ function openPreview(frame){
 }
 $('phone-preview').onclick=()=>openPreview();
 
-// Clipboard: the async API only exists in a secure context (https / localhost); a canvas opened over LAN http falls back to a hidden textarea + execCommand('copy'),
-// which must run inside the click (no await before it), so callers build the text synchronously. A modal dialog keeps focus inside itself, so the textarea is appended there.
-function copyTextFallback(text){const prev=document.activeElement,area=document.createElement('textarea');area.value=text;area.setAttribute('readonly','');area.style.position='fixed';area.style.top='0';area.style.left='0';area.style.opacity='0';const host=(prev&&prev.closest&&prev.closest('dialog[open]'))||document.body;host.append(area);area.focus();area.select();let ok=false;try{ok=document.execCommand('copy')}catch{}finally{area.remove();if(prev&&prev!==document.body&&prev.focus)try{prev.focus({preventScroll:true})}catch{}}return ok}
-async function copyText(text){if(navigator.clipboard&&window.isSecureContext){try{await navigator.clipboard.writeText(text);return true}catch{}}return copyTextFallback(text)}
+// Clipboard helpers live in preview.js (copyText / copyTextFallback): secure context uses navigator.clipboard,
+// otherwise a textarea is focused and selected inside the open modal dialog, or document.body when none is open.
 // Copy frame reference (text from <frame-ref>): the frame title bar button (tile view) and the button next to the frame id (Flow view). The snapshot rev is the version
 // being viewed: the history rev, else the newest snapshot (GET /api/snapshots, fetched at start and refreshed on focus, when the history menu loads, when the pointer
 // reaches a copy button and after each copy), so the copy itself never waits for the network. No snapshot yet: no rev line. The link has &rev only in a history version.
