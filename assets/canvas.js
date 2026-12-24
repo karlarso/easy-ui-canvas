@@ -441,7 +441,7 @@ function exportMobileHref(pageHref, start){
 // </device-class>
 // <export-caps> Controls the static export may keep. Anything else in the toolbar is removed before handlers run.
 const EXPORT_KEEP_IDS=['view-tile','view-flow','zoom-out','zoom-trigger','zoom-in','zoom-value','theme','phone-preview','design-notes','flow-back','flow-home','flow-screen-title','flow-screen-sub','flow-title','flow-frame-id','flow-rev','pp-title','pp-close','pp-sub','pp-addr-label','pp-addr-name','pp-addr','pp-addr-value','pp-addr-menu','pp-qr','pp-url','pp-hint','pp-status','pp-copy','dn-title','dn-close','dn-sub','dn-body','brand-title','demo-toast','toast','viewport','space','board','minimap','minimap-world','minimap-viewport','flow-bar','zoom-menu','phone-preview-dialog','design-dialog'];
-const EXPORT_DROP_IDS=['brand-rename','services','history','export-ui','shortcuts','annotate','annotate-point','annotate-box','comment-tools','open-comments','comment-count','history-banner','history-banner-rev','history-banner-meta','history-copy','history-back','history-menu','flow-copy-ref','comments','panel-comment-count','close-comments','bulk-all','comment-filter','copy-feedback','export','comment-more','bulk-count','bulk-clear','bulk-status','bulk-apply','bulk-delete','bulk-error','comment-list','shortcuts-dialog','shortcuts-title','close-shortcuts','bulk-confirm','bulk-dialog-title','bulk-confirm-label','bulk-dialog-error','bulk-cancel-delete','bulk-confirm-delete','editor','comment-form','cancel','selection-label','copy-element-address','layer-picker','layer-parent','comment-text','save-error','cancel-bottom','save','export-dialog','export-title','export-close','export-sub','export-versions','export-error','export-cancel','export-confirm','hist-link-dialog','hist-link-title','hist-link-close','hist-link-sub','hist-link-list','hist-link-status'];
+const EXPORT_DROP_IDS=['brand-rename','services','history','export-ui','shortcuts','annotate','annotate-point','annotate-box','comment-tools','open-comments','comment-count','history-banner','history-banner-rev','history-banner-meta','history-copy','history-back','history-menu','flow-copy-ref','comments','panel-comment-count','close-comments','bulk-all','comment-filter','copy-feedback','export','comment-more','bulk-count','bulk-clear','bulk-status','bulk-apply','bulk-delete','bulk-error','comment-list','shortcuts-dialog','shortcuts-title','close-shortcuts','bulk-confirm','bulk-dialog-title','bulk-confirm-label','bulk-dialog-error','bulk-cancel-delete','bulk-confirm-delete','editor','comment-form','cancel','selection-label','copy-element-address','layer-picker','layer-parent','comment-text','save-error','cancel-bottom','save','export-dialog','export-title','export-close','export-sub','export-versions','export-error','export-cancel','export-confirm','hist-link-dialog','hist-link-title','hist-link-close','hist-link-sub','hist-link-list','hist-link-status','hist-handoff-dialog','hist-handoff-title','hist-handoff-x','hist-handoff-url','hist-handoff-copy-link','hist-handoff-text','hist-handoff-copy-instruction','hist-handoff-back','hist-handoff-close','hist-handoff-status'];
 // </export-caps>
 // <m-page> The /m/ phone page: read-only, one frame at a time. Reads only GET endpoints (frames), never comments or snapshot writes.
 const IS_M_PAGE=location.pathname==='/m'||location.pathname.startsWith('/m/')||/\/c\/[^/]+\/m\/?$/.test(location.pathname)||/\/c\/[^/]+\/m\//.test(location.pathname);
@@ -1116,7 +1116,37 @@ document.addEventListener('visibilitychange',refreshLiveName);
 // First row of the History menu: the editable live canvas. Snapshot rows stay below it, including one whose directory name matches the live revision.
 const HIST_LINK_ICON='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
 const HIST_CHECK_ICON='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
-let histLinkTicket=0,histLinkRev='',histLinkBtn=null;
+let histLinkTicket=0,histLinkRev='',histLinkBtn=null,histLinkLive=false,histHandoffUrl='';
+function historyCopyIsLive(rev){
+ if(canvasIsArchived())return false;
+ const liveRev=(liveProject&&typeof liveProject.revision==='string'&&liveProject.revision)||revision||'';
+ return historyRevOk(rev)&&rev===liveRev;
+}
+function historyHandoffText(url){
+ if(histLinkLive){
+  const agent=String(location.origin||'').replace(/\/+$/,'')+'/agent.md';
+  return tr('c.handoffLive',{agent:agent,url:url});
+ }
+ return tr('c.handoffSnap',{url:url});
+}
+function histHandoffSay(text){const status=$('hist-handoff-status');status.hidden=!text;status.textContent=text||''}
+function closeHistoryHandoffDialog(){const dlg=$('hist-handoff-dialog');if(dlg&&dlg.open)dlg.close()}
+function openHistoryHandoff(url){
+ histHandoffUrl=String(url||'');
+ $('hist-handoff-url').textContent=histHandoffUrl;
+ $('hist-handoff-text').value=historyHandoffText(histHandoffUrl);
+ histHandoffSay('');
+ const dlg=$('hist-handoff-dialog');if(!dlg.open)dlg.showModal();
+ $('hist-handoff-text').focus();
+}
+async function copyHistoryHandoff(text, toastText){
+ const ok=await copyText(text);
+ if(!ok){toast(tr('c.copyFailed'));histHandoffSay(tr('c.copyFailed'));return}
+ toast(toastText);
+ histHandoffSay(toastText);
+ const src=histLinkBtn;
+ if(src){src.classList.add('copied');src.innerHTML=HIST_CHECK_ICON;clearTimeout(src._copyTimer);src._copyTimer=setTimeout(()=>{src.classList.remove('copied');src.innerHTML=HIST_LINK_ICON},1500)}
+}
 function historyLinkLabels(){return {current:tr('c.ppThisPage'),'local-only':tr('c.ppLocal'),lan:tr('c.ppLan'),tailscale:tr('c.ppTailscale'),explicit:tr('c.ppBound')}}
 function renderHistoryLinks(model, focusFirst, ready){
  const box=$('hist-link-list');box.replaceChildren();
@@ -1128,14 +1158,10 @@ function renderHistoryLinks(model, focusFirst, ready){
   const kind=document.createElement('span');kind.className='hl-kind';kind.textContent=view.kind;
   const url=document.createElement('span');url.className='hl-url';url.textContent=view.url;
   text.append(kind,url);b.append(text);
-  b.onclick=async e=>{
+  b.onclick=e=>{
    e.preventDefault();e.stopPropagation();
-   const ok=await copyText(choice.url);
-   if(!ok){toast(tr('c.copyFailed'));const status=$('hist-link-status');status.hidden=false;status.textContent=tr('c.copyFailed');return}
-   toast(tr('c.histLinkCopied',{rev:histLinkRev}));
-   const src=histLinkBtn;
-   if(src){src.classList.add('copied');src.innerHTML=HIST_CHECK_ICON;clearTimeout(src._copyTimer);src._copyTimer=setTimeout(()=>{src.classList.remove('copied');src.innerHTML=HIST_LINK_ICON},1500)}
    closeHistoryLinkDialog();
+   openHistoryHandoff(choice.url);
   };
   box.append(b);
  });
@@ -1149,8 +1175,9 @@ function renderHistoryLinks(model, focusFirst, ready){
 function closeHistoryLinkDialog(){const dlg=$('hist-link-dialog');if(dlg.open)dlg.close()}
 function openHistoryLinkDialog(rev, btn){
  if(!historyRevOk(rev))return;
- const ticket=++histLinkTicket;histLinkRev=rev;histLinkBtn=btn||null;
- const share={rev:rev,flow:flowMode,frame:flowMode?flow.cur:'',path:canvasHomePath(location.pathname)},page={origin:location.origin,path:canvasHomePath(location.pathname)};
+ const ticket=++histLinkTicket;histLinkRev=rev;histLinkBtn=btn||null;histLinkLive=historyCopyIsLive(rev);
+ const shareRev=histLinkLive?'':rev;
+ const share={rev:shareRev,flow:histLinkLive?false:flowMode,frame:(!histLinkLive&&flowMode)?flow.cur:'',path:canvasHomePath(location.pathname)},page={origin:location.origin,path:canvasHomePath(location.pathname)};
  $('hist-link-title').textContent=tr('c.histCopyLink',{rev:rev});
  $('hist-link-sub').textContent=tr('c.histLinkSub',{rev:rev});
  renderHistoryLinks(historyLinkChoices(page, null, share), true, false);
@@ -1244,13 +1271,22 @@ async function openHistoryMenu(){
  }catch(e){if(!histMenu.hidden&&seq===histOpenSeq){histMenu.replaceChildren(historyLiveItem(liveProject&&liveProject.revision));histMenu.append(Object.assign(document.createElement('p'),{className:'hm-empty',textContent:e.message}))}}
 }
 histBtn.onclick=e=>{e.stopPropagation();if(histMenu.hidden)openHistoryMenu();else closeHistoryMenu()};
-document.addEventListener('click',e=>{if(histMenu.hidden||e.target.closest('#history-menu')||e.target.closest('#history')||e.target.closest('#hist-link-dialog')||$('hist-link-dialog').open)return;closeHistoryMenu()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!histMenu.hidden&&!$('hist-link-dialog').open){closeHistoryMenu();histBtn.focus()}});
+document.addEventListener('click',e=>{if(histMenu.hidden||e.target.closest('#history-menu')||e.target.closest('#history')||e.target.closest('#hist-link-dialog')||e.target.closest('#hist-handoff-dialog')||$('hist-link-dialog').open||($('hist-handoff-dialog')&&$('hist-handoff-dialog').open))return;closeHistoryMenu()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!histMenu.hidden&&!$('hist-link-dialog').open&&!($('hist-handoff-dialog')&&$('hist-handoff-dialog').open)){closeHistoryMenu();histBtn.focus()}});
 $('hist-link-close').onclick=()=>closeHistoryLinkDialog();
 $('hist-link-dialog').addEventListener('close',()=>{histLinkTicket++});
 $('hist-link-dialog').addEventListener('click',e=>{
  const dlg=$('hist-link-dialog');if(e.target!==dlg)return;
  const r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeHistoryLinkDialog();
+});
+$('hist-handoff-copy-link').onclick=()=>copyHistoryHandoff(histHandoffUrl,tr('c.histLinkCopied',{rev:histLinkRev}));
+$('hist-handoff-copy-instruction').onclick=()=>copyHistoryHandoff($('hist-handoff-text').value,tr('l.agentCopied'));
+$('hist-handoff-back').onclick=()=>{closeHistoryHandoffDialog();openHistoryLinkDialog(histLinkRev, histLinkBtn)};
+$('hist-handoff-close').onclick=()=>closeHistoryHandoffDialog();
+$('hist-handoff-x').onclick=()=>closeHistoryHandoffDialog();
+$('hist-handoff-dialog').addEventListener('click',e=>{
+ const dlg=$('hist-handoff-dialog');if(e.target!==dlg)return;
+ const r=dlg.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeHistoryHandoffDialog();
 });
 async function openHistory(rev){
  const base=canvasApi('/api/snapshots/'+encodeURIComponent(rev));

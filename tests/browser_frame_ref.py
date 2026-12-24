@@ -18,6 +18,9 @@ from urllib.parse import urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_server  # noqa: E402
 
+ROOT = Path(__file__).resolve().parents[1]
+DICT = json.loads((ROOT / 'assets' / 'i18n.json').read_text(encoding='utf-8'))
+
 try:
     from playwright.sync_api import sync_playwright
 except ImportError:
@@ -106,11 +109,14 @@ class FrameRef(test_server.ServerTest):
         return page.evaluate('window.__copied[%d]' % (count - 1))
 
     def pick_history_link(self, page, row):
-        """Open History, click a row's copy button, then copy the open page's address from the dialog."""
+        """Open History, click a row's copy button, pick the first address, then copy the bare link."""
         row.locator('.hm-copy').click()
         page.wait_for_selector('#hist-link-dialog[open] #hist-link-list[data-ready="1"] button')
         page.locator('#hist-link-list button').first.click()
-        page.wait_for_function("!document.getElementById('hist-link-dialog').open")
+        page.wait_for_selector('#hist-handoff-dialog[open]')
+        page.locator('#hist-handoff-copy-link').click()
+        page.locator('#hist-handoff-close').click()
+        page.wait_for_function("!document.getElementById('hist-handoff-dialog').open")
 
     def expected(self, url, cid, rev, frame, title, history=False):
         # the snapshot line is always there when there is a snapshot; the link carries &rev only for a history version
@@ -143,7 +149,7 @@ class FrameRef(test_server.ServerTest):
         copy_btn.click()
         self.assertEqual(self.copied(page), self.expected(self.url, self.cid, 'r2', 'f02', '02 Next'))  # r2 = newest snapshot, not the live r3
         self.assertEqual(page.inner_text('#toast'), 'Frame reference copied')
-        self.assertEqual(page.locator('textarea:not(#comment-text)').count(), 0)  # helper textarea removed
+        self.assertEqual(page.locator('textarea:not(#comment-text):not(#hist-handoff-text)').count(), 0)  # helper textarea removed
         self.assertEqual(page.errors, [])
 
     def test_comment_mode_ignores_the_button(self):
@@ -468,22 +474,23 @@ class FrameRef(test_server.ServerTest):
             r3_row = page.locator('#history-menu .hm-row', has_text='r3')
             self.pick_history_link(page, r3_row)
             live_link = self.copied(page, 2)
-            self.assertEqual(live_link, self.url + '/?rev=r3')
+            self.assertEqual(live_link, self.url + '/')
             self.assertEqual(page.inner_text('#toast'), 'Copied link for r3')
             self.assertFalse(page.evaluate("document.getElementById('history-menu').hidden"))
             page.keyboard.press('Escape')
             page.wait_for_function("document.getElementById('history-menu').hidden")
 
-            # Opening ?rev=r3 before snapshots/r3 exists loads r3 read-only from live files cleanly.
+            # The live-version copy opens the editable canvas, not a read-only ?rev= pin.
             opened_live = self.open(live_link)
-            opened_live.wait_for_function("document.body.classList.contains('history-mode')&&document.getElementById('history-banner-rev').textContent==='r3'")
-            self.assertTrue(opened_live.locator('#annotate').is_disabled())
-            self.assertEqual(opened_live.evaluate('location.search'), '?rev=r3')
-            self.assertEqual(opened_live.inner_text('#toast'), '')
-            opened_live.click('#history-back')
-            opened_live.wait_for_function("!document.body.classList.contains('history-mode')")
+            opened_live.wait_for_selector('#board>.frame .frame-ref', state='attached')
+            self.assertFalse(opened_live.evaluate("document.body.classList.contains('history-mode')"))
             self.assertFalse(opened_live.locator('#annotate').is_disabled())
             self.assertEqual(opened_live.evaluate('location.search'), '')
+
+            # Opening ?rev=r3 before snapshots/r3 exists still loads r3 read-only from live files.
+            pinned_live = self.open(self.url + '/?rev=r3')
+            pinned_live.wait_for_function("document.body.classList.contains('history-mode')&&document.getElementById('history-banner-rev').textContent==='r3'")
+            self.assertTrue(pinned_live.locator('#annotate').is_disabled())
 
             # Phone preview /m/?rev=r3 also opens r3 read-only without 404 when un-snapshotted, and jumps work.
             mctx = self.browser.new_context(locale='en-US', viewport={'width': 390, 'height': 800})
@@ -505,10 +512,10 @@ class FrameRef(test_server.ServerTest):
             page.wait_for_selector('#history-menu .hm-row .hm-copy')
             self.pick_history_link(page, page.locator('#history-menu .hm-row', has_text='r3'))
             flow_live_link = self.copied(page, 3)
-            self.assertEqual(flow_live_link, self.url + '/?rev=r3#view=flow&frame=f02&rev=r3')
+            self.assertEqual(flow_live_link, self.url + '/')
             opened_flow = self.open(flow_live_link)
-            opened_flow.wait_for_function("document.body.classList.contains('history-mode')&&document.body.classList.contains('flow-mode')&&document.getElementById('flow-frame-id').textContent==='f02'")
-            self.assertEqual(opened_flow.inner_text('#history-banner-rev').strip(), 'r3')
+            opened_flow.wait_for_selector('#board>.frame .frame-ref', state='attached')
+            self.assertFalse(opened_flow.evaluate("document.body.classList.contains('history-mode')"))
 
             # Single-version canvas (0 snapshots): still shows r1 read-only row and copy-link button.
             bare = self.open(self.bare_url)
@@ -517,7 +524,7 @@ class FrameRef(test_server.ServerTest):
             self.assertEqual(bare.locator('#history-menu .hm-row').count(), 1)
             bare_row = bare.locator('#history-menu .hm-row', has_text='r1')
             self.pick_history_link(bare, bare_row)
-            self.assertEqual(self.copied(bare), self.bare_url + '/?rev=r1')
+            self.assertEqual(self.copied(bare), self.bare_url + '/')
             bare_row.locator('.hm-item').click()
             bare.wait_for_function("document.body.classList.contains('history-mode')&&document.getElementById('history-banner-rev').textContent==='r1'")
             bare.click('#history-back')
@@ -538,11 +545,11 @@ class FrameRef(test_server.ServerTest):
             page.locator('#history-live').click()
             page.wait_for_function("document.querySelector('.brand p').textContent.includes('r4')")
 
-            pinned = self.open(live_link)
+            pinned = self.open(self.url + '/?rev=r3')
             pinned.wait_for_function("document.body.classList.contains('history-mode')&&document.getElementById('history-banner-rev').textContent==='r3'")
             self.assertTrue(pinned.locator('#annotate').is_disabled())
 
-            for p in (page, opened_live, opened_flow, bare, pinned):
+            for p in (page, opened_live, pinned_live, opened_flow, bare, pinned):
                 self.assertEqual(p.errors, [])
         finally:
             shutil.rmtree(snap, ignore_errors=True)
@@ -621,8 +628,11 @@ class FrameRef(test_server.ServerTest):
             row.locator('.hm-copy').click()
             page.wait_for_selector('#hist-link-dialog[open] #hist-link-list[data-ready="1"] button')
             page.locator('#hist-link-list button[data-url="%s"]' % lan).click()
-            page.wait_for_function("!document.getElementById('hist-link-dialog').open")
+            page.wait_for_selector('#hist-handoff-dialog[open]')
+            page.locator('#hist-handoff-copy-link').click()
             self.assertEqual(self.copied(page), lan)
+            page.locator('#hist-handoff-close').click()
+            page.wait_for_function("!document.getElementById('hist-handoff-dialog').open")
             self.assertEqual(page.inner_text('#toast'), 'Copied link for r1')
             self.assertFalse(page.evaluate("document.getElementById('history-menu').hidden"))
             self.assertFalse(page.evaluate("document.body.classList.contains('history-mode')"))
@@ -640,7 +650,11 @@ class FrameRef(test_server.ServerTest):
             page.wait_for_selector('#hist-link-dialog[open] #hist-link-list[data-ready="1"] button')
             flow_tail = 'http://100.64.8.8:%d/c/%s/?rev=r1#view=flow&frame=f02&rev=r1' % (port, self.cid)
             page.locator('#hist-link-list button[data-url="%s"]' % flow_tail).click()
+            page.wait_for_selector('#hist-handoff-dialog[open]')
+            page.locator('#hist-handoff-copy-link').click()
             self.assertEqual(self.copied(page, 2), flow_tail)
+            page.locator('#hist-handoff-close').click()
+            page.wait_for_function("!document.getElementById('hist-handoff-dialog').open")
             page.keyboard.press('Escape')
             page.wait_for_function("document.getElementById('history-menu').hidden")
 
@@ -653,7 +667,11 @@ class FrameRef(test_server.ServerTest):
             self.assertEqual(page.locator('#hist-link-list button').count(), 1)
             self.assertEqual(page.locator('#hist-link-list button').get_attribute('data-url'), origin)
             page.locator('#hist-link-list button').click()
+            page.wait_for_selector('#hist-handoff-dialog[open]')
+            page.locator('#hist-handoff-copy-link').click()
             self.assertEqual(self.copied(page, 3), origin)
+            page.locator('#hist-handoff-close').click()
+            page.wait_for_function("!document.getElementById('hist-handoff-dialog').open")
             page.keyboard.press('Escape')
             page.wait_for_function("document.getElementById('history-menu').hidden")
 
@@ -693,11 +711,89 @@ class FrameRef(test_server.ServerTest):
             self.assertIn(shown['tail'], zh)
             self.assertNotEqual(shown['lan'], 'LAN')
             page.locator('#hist-link-list button[data-url="%s"]' % lan).click()
+            page.wait_for_selector('#hist-handoff-dialog[open]')
+            page.locator('#hist-handoff-copy-link').click()
             self.assertEqual(self.copied(page), lan)
             self.assertEqual(page.inner_text('#toast'), shown['copied'])
+            self.assertNotIn('/agent.md', page.locator('#hist-handoff-text').input_value())
+            self.assertIn('DESIGN.md', page.locator('#hist-handoff-text').input_value())
             self.assertEqual(page.errors, [])
         finally:
             self.cli('lang', 'auto')
+
+    def test_history_handoff_modal_live_and_snapshot(self):
+        self.cli('lang', 'en')
+        page = self.open()
+        page.click('#history')
+        page.wait_for_selector('#history-menu .hm-row .hm-copy')
+        page.locator('#history-menu .hm-row', has_text='r3').locator('.hm-copy').click()
+        page.wait_for_selector('#hist-link-dialog[open] #hist-link-list[data-ready="1"] button')
+        live_url = page.locator('#hist-link-list button').first.get_attribute('data-url')
+        self.assertEqual(live_url, self.url + '/')
+        page.locator('#hist-link-list button').first.click()
+        page.wait_for_selector('#hist-handoff-dialog[open]')
+        self.assertEqual(page.locator('#hist-handoff-url').inner_text().strip(), live_url)
+        live_text = page.locator('#hist-handoff-text').input_value()
+        origin = self.url.split('/c/')[0]
+        self.assertIn(origin + '/agent.md', live_text)
+        self.assertIn(live_url, live_text)
+        page.locator('#hist-handoff-copy-link').click()
+        self.assertEqual(self.copied(page), live_url)
+        edited = 'Edited live handoff ' + live_url
+        page.locator('#hist-handoff-text').fill(edited)
+        page.locator('#hist-handoff-copy-instruction').click()
+        self.assertEqual(self.copied(page, 2), edited)
+        page.locator('#hist-handoff-back').click()
+        page.wait_for_selector('#hist-link-dialog[open] #hist-link-list button')
+        page.locator('#hist-link-close').click()
+        page.wait_for_function("!document.getElementById('hist-link-dialog').open")
+        page.keyboard.press('Escape')
+        page.wait_for_function("document.getElementById('history-menu').hidden")
+        page.click('#history')
+        page.wait_for_selector('#history-menu .hm-row .hm-copy')
+        page.locator('#history-menu .hm-row', has_text='r1').locator('.hm-copy').click()
+        page.wait_for_selector('#hist-link-dialog[open] #hist-link-list[data-ready="1"] button')
+        snap_url = page.locator('#hist-link-list button').first.get_attribute('data-url')
+        self.assertEqual(snap_url, self.url + '/?rev=r1')
+        page.locator('#hist-link-list button').first.click()
+        page.wait_for_selector('#hist-handoff-dialog[open]')
+        snap_text = page.locator('#hist-handoff-text').input_value()
+        self.assertNotIn('/agent.md', snap_text)
+        self.assertIn('DESIGN.md', snap_text)
+        self.assertIn(snap_url, snap_text)
+        page.locator('#hist-handoff-copy-instruction').click()
+        self.assertEqual(self.copied(page, 3), snap_text)
+        page.locator('#hist-handoff-close').click()
+        self.assertEqual(page.errors, [])
+
+        self.cli('lang', 'zh')
+        self.addCleanup(self.cli, 'lang', 'en')
+        zh = self.open(locale='zh-CN')
+        zh.click('#history')
+        zh.wait_for_selector('#history-menu .hm-row .hm-copy')
+        zh.locator('#history-menu .hm-row', has_text='r3').locator('.hm-copy').click()
+        zh.wait_for_selector('#hist-link-dialog[open] #hist-link-list[data-ready="1"] button')
+        zh.locator('#hist-link-list button').first.click()
+        zh.wait_for_selector('#hist-handoff-dialog[open]')
+        zh_live = zh.locator('#hist-handoff-text').input_value()
+        self.assertIn('/agent.md', zh_live)
+        zh_live_url = zh.locator('#hist-handoff-url').inner_text().strip()
+        zh_origin = self.url.split('/c/')[0]
+        self.assertEqual(zh_live, DICT['zh']['c.handoffLive'].replace('{agent}', zh_origin + '/agent.md').replace('{url}', zh_live_url))
+        zh.locator('#hist-handoff-close').click()
+        zh.wait_for_function("!document.getElementById('hist-handoff-dialog').open")
+        zh.keyboard.press('Escape')
+        zh.wait_for_function("document.getElementById('history-menu').hidden")
+        zh.click('#history')
+        zh.wait_for_selector('#history-menu .hm-row .hm-copy')
+        zh.locator('#history-menu .hm-row', has_text='r1').locator('.hm-copy').click()
+        zh.wait_for_selector('#hist-link-dialog[open] #hist-link-list[data-ready="1"] button')
+        zh.locator('#hist-link-list button').first.click()
+        zh.wait_for_selector('#hist-handoff-dialog[open]')
+        zh_snap = zh.locator('#hist-handoff-text').input_value()
+        self.assertNotIn('/agent.md', zh_snap)
+        self.assertIn('DESIGN.md', zh_snap)
+        self.assertEqual(zh.errors, [])
 
     def test_phone_page_is_unchanged(self):
         context = self.browser.new_context(locale='en-US', viewport={'width': 390, 'height': 800})
