@@ -118,6 +118,43 @@ function previewHintCode(choice, choices){
  return '';
 }
 // </preview-hosts>
+// <clipboard> navigator.clipboard exists only in a secure context (https / localhost). Plain HTTP on a LAN
+// or Tailscale address falls back to a textarea + execCommand('copy'), which must run in the click.
+// The textarea has to sit in the open modal <dialog>: a closed dialog and document.body are inert
+// while showModal() is up, focus/select fail, and execCommand('copy') can still return true after
+// copying nothing. The field is left editable (no readonly) so Safari can select it.
+function copyTextHost(){
+ const open=document.querySelectorAll('dialog[open]');
+ for(let i=open.length-1;i>=0;i--){
+  const dlg=open[i];
+  try{if(dlg.matches(':modal'))return dlg}catch(e){}
+ }
+ return open.length?open[open.length-1]:document.body;
+}
+function copyTextFallback(text){
+ text=String(text==null?'':text);
+ const prev=document.activeElement,area=document.createElement('textarea');
+ area.value=text;area.setAttribute('aria-hidden','true');area.tabIndex=-1;
+ area.style.cssText='position:fixed;top:0;left:0;width:1px;height:1px;padding:0;margin:0;border:0;outline:none;opacity:0.01;';
+ copyTextHost().append(area);
+ try{area.focus({preventScroll:true})}catch(e){try{area.focus()}catch(e2){}}
+ area.select();try{area.setSelectionRange(0,area.value.length)}catch(e){}
+ const selected=document.activeElement===area&&area.selectionStart===0&&area.selectionEnd===area.value.length&&area.value===text;
+ let ok=false,saw=false,payload='';
+ const onCopy=e=>{saw=true;const t=e.target;payload=t&&typeof t.value==='string'?t.value.slice(t.selectionStart||0,t.selectionEnd||0):String(window.getSelection())};
+ document.addEventListener('copy',onCopy,true);
+ if(selected){try{ok=!!document.execCommand('copy')}catch(e){ok=false}}
+ document.removeEventListener('copy',onCopy,true);
+ if(ok&&saw&&payload!==text)ok=false;
+ area.remove();
+ if(prev&&prev!==document.body&&typeof prev.focus==='function')try{prev.focus({preventScroll:true})}catch(e){}
+ return ok;
+}
+async function copyText(text){
+ if(navigator.clipboard&&window.isSecureContext){try{await navigator.clipboard.writeText(text);return true}catch(e){}}
+ return copyTextFallback(text);
+}
+// </clipboard>
 // <phone-preview-dialog> One dialog. The address this page was opened with is first and selected.
 // Other rows are concrete binds from GET /api/preview-hosts (refreshed on open).
 function bindPhonePreviewDialog(){
@@ -222,9 +259,8 @@ function openPreview(frame){
 }
 let copyTimer=0;
 $('pp-copy').onclick=async()=>{
- const input=$('pp-url'),url=input.value;if(!url)return;let ok=false;
- try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(url);ok=true}}catch{}
- if(!ok){input.focus();input.select();input.setSelectionRange(0,url.length);try{ok=document.execCommand('copy')}catch{}}
+ const input=$('pp-url'),url=input.value;if(!url)return;
+ const ok=await copyText(url);
  $('pp-copy').textContent=ok?tr('c.copied1'):tr('c.copyManual');clearTimeout(copyTimer);copyTimer=setTimeout(()=>{$('pp-copy').textContent=tr('h.copy_preview_link')},1500);
 };
 if(typeof $('pp-addr-menu').showPopover!=='function')$('pp-addr-menu').hidden=true;

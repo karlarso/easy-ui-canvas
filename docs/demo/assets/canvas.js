@@ -412,8 +412,8 @@ $('copy-feedback').onclick=async()=>{
  $('comment-more').open=false;const rows=selectedComments();if(!rows.length||copyingFeedback)return;
  const text=feedback(rows);copyingFeedback=true;refreshBulk();let copied=false;
  try{
-  try{if(navigator.clipboard){await navigator.clipboard.writeText(text);copied=true}}catch{}
-  if(!copied){const area=document.createElement('textarea');area.value=text;area.style.position='fixed';area.style.top='0';area.style.left='0';document.body.append(area);area.select();try{copied=document.execCommand('copy')}catch{}finally{area.remove()}}
+  try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text);copied=true}}catch{}
+  if(!copied){const prev=document.activeElement,area=document.createElement('textarea');area.value=text;area.setAttribute('aria-hidden','true');area.tabIndex=-1;area.style.cssText='position:fixed;top:0;left:0;width:1px;height:1px;padding:0;margin:0;border:0;outline:none;opacity:0.01;';const open=document.querySelectorAll('dialog[open]');const host=open.length?open[open.length-1]:document.body;host.append(area);try{area.focus({preventScroll:true})}catch(e){area.focus()}area.select();try{area.setSelectionRange(0,area.value.length)}catch(e){}const selected=document.activeElement===area&&area.selectionStart===0&&area.selectionEnd===area.value.length;if(selected){try{copied=!!document.execCommand('copy')}catch(e){copied=false}}area.remove();if(prev&&prev!==document.body&&prev.focus)try{prev.focus({preventScroll:true})}catch(e){}}
   if(copied)toast(tr('c.copied',{n:rows.length}));
   else{download(new Blob([text],{type:'text/plain;charset=utf-8'}),'ui-feedback.txt');toast(tr('c.downloaded',{n:rows.length}))}
  }catch(e){toast(tr('c.copyFailed'))}finally{copyingFeedback=false;refreshBulk()}
@@ -688,7 +688,7 @@ let copyTimer=0;
 $('pp-copy').onclick=async()=>{
  const input=$('pp-url'),url=input.value;let ok=false;
  try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(url);ok=true}}catch{}
- if(!ok){input.focus();input.select();input.setSelectionRange(0,url.length);try{ok=document.execCommand('copy')}catch{}}
+ if(!ok){const was=input.readOnly;input.readOnly=false;input.focus();input.select();input.setSelectionRange(0,url.length);try{ok=document.activeElement===input&&input.selectionStart===0&&input.selectionEnd===url.length&&document.execCommand('copy')}catch{ok=false}input.readOnly=was}
  $('pp-copy').textContent=ok?tr('c.copied1'):tr('c.copyManual');clearTimeout(copyTimer);copyTimer=setTimeout(()=>{$('pp-copy').textContent=tr('h.copy_preview_link')},1500);
 };
 $('phone-preview').onclick=openPreview;$('pp-close').onclick=()=>ppDialog.close();

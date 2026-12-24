@@ -687,18 +687,7 @@ function agentCopyChoices(page, report){
   }
   return {choices:choices,discoveryFailed:!!(report&&report.discovery==='failed'),empty:choices.length===0};
 }
-async function copyAgentText(text){
-  var ok=false;
-  try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text);ok=true}}catch(e){}
-  if(!ok){
-    var area=document.createElement('textarea');
-    area.value=text;area.setAttribute('readonly','');area.style.position='fixed';area.style.top='0';area.style.left='0';area.style.opacity='0';
-    agentCopyDialog.append(area);area.focus();area.select();
-    try{ok=document.execCommand('copy')}catch(e){}
-    area.remove();
-  }
-  return ok;
-}
+async function copyAgentText(text){return copyText(text)}
 function renderAgentCopyChoices(model){
   var labels=agentCopyLabels();
   agentCopyList.textContent='';

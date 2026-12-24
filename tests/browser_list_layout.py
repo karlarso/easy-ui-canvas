@@ -114,7 +114,7 @@ class ListLayoutBrowser(ServerTest):
 
     def assert_app_version(self, page):
         page.wait_for_selector('#app-version:not([hidden])')
-        self.assertEqual(page.locator('#app-version').inner_text().strip(), 'v1.1.0')
+        self.assertEqual(page.locator('#app-version').inner_text().strip(), 'v1.1.1')
         layout = page.evaluate('''() => {
           const brand = document.querySelector('.brand').getBoundingClientRect();
           const title = document.querySelector('h1').getBoundingClientRect();
