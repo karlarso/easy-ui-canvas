@@ -22,6 +22,7 @@ from urllib.request import Request, build_opener
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import canvas as canvas_mod  # noqa: E402
+DICT = json.loads((ROOT / 'assets' / 'i18n.json').read_text(encoding='utf-8'))
 
 CANVAS = ROOT / 'scripts' / 'canvas.py'
 IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148'
@@ -190,6 +191,10 @@ def main():
         assert live_boot['project']['columns'] == 3
         assert live_boot['design'] == 'DESIGN-LIVE'
         assert 'DESIGN-LIVE' in live_zip.read('DESIGN.md').decode('utf-8')
+        live_handoff = live_zip.read('HANDOFF.md').decode('utf-8')
+        assert DICT['en']['x.agentHandoff'] in live_handoff
+        assert 'HANDOFF.md, project.json, frames/' in live_handoff
+        assert 'DESIGN.md' in live_handoff
         assert live_zip.read('media/dot.png') == b'new-media'
         assert 'comments.json' not in live_zip.namelist()
         assert not any(name.startswith('snapshots/') for name in live_zip.namelist())
@@ -209,6 +214,9 @@ def main():
         assert old_zip.read('media/dot.png') == b'old-media'
         assert [f['id'] for f in mobile_boot(old_zip.read('m/index.html').decode('utf-8'))['frames']] == ['home', 'side']
         assert 'window.UIC_LANG="zh"' in old_index
+        zh_handoff = old_zip.read('HANDOFF.md').decode('utf-8')
+        assert DICT['zh']['x.agentHandoff'] in zh_handoff
+        assert 'DESIGN.md' in zh_handoff
         print('zip ok')
         browser(base, root, live_zip, old_index, live_boot['project'])
         print('browser ok')

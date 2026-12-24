@@ -153,7 +153,16 @@ body.dark #pp-addr-menu{box-shadow:0 6px 18px #00000059}
 #export-versions .ex-meta{display:block;color:var(--muted);font-size:11px;line-height:16px;font-weight:400}
 #export-dialog .editor-actions{justify-content:flex-end;margin-top:14px}
 #export-error:empty{display:none}
-#hist-link-dialog{width:min(520px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;text-align:left}
+#hist-link-dialog,#hist-handoff-dialog{width:min(520px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;text-align:left}
+#hist-handoff-dialog .handoff-block{margin:14px 0 0}
+#hist-handoff-dialog .handoff-label{display:block;margin:0 0 6px;font-size:12px;font-weight:600;color:var(--muted)}
+#hist-handoff-dialog .handoff-url{display:block;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--soft);color:var(--fg);font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-wrap:break-word;user-select:all}
+#hist-handoff-dialog textarea{width:100%;min-height:120px;resize:vertical;margin:0;padding:8px 10px;border:1px solid var(--border);border-radius:8px;color:var(--fg);background:var(--bg);font:13px/1.5 inherit}
+#hist-handoff-dialog .handoff-block button,#hist-handoff-dialog .handoff-actions button{font:inherit;font-size:13px;min-height:36px;padding:6px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--fg);cursor:pointer}
+#hist-handoff-dialog .handoff-block button.primary{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:600}
+#hist-handoff-dialog .handoff-block button{margin-top:8px}
+#hist-handoff-dialog .handoff-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin:16px 0 0}
+#hist-handoff-status:empty,#hist-handoff-status[hidden]{display:none}
 #hist-link-dialog .pp-sub{font-size:12px;line-height:19px;color:var(--muted);margin:8px 0 0}
 #hist-link-list{margin:12px 0 0;max-height:min(320px,50vh);overflow:auto;border:1px solid var(--border);border-radius:10px;padding:4px}
 #hist-link-list .hl-kind{display:block;font-weight:600}

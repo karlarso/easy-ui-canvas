@@ -208,6 +208,7 @@ def build_export(root, bundle, tr=None, lang='en'):
         write_mobile_preview(stage, config, pages, bundle, tr, lang)
         (stage / 'index.html').write_text(canvas_shell_html(bundle, config, by_path, design, lang), encoding='utf-8')
         handoff = (f"# {config['name']} · " + tr('x.handoffTitle') + "\n\n"
+                   + tr('x.agentHandoff') + "\n\n"
                    + tr('x.meta', id=config['id'], revision=config['revision'], stamp=stamp) + "\n\n"
                    + tr('x.howTo') + "\n\n## " + tr('x.allPages') + "\n\n"
                    + '| ' + tr('x.colPage') + ' | ' + tr('x.colId') + ' | ' + tr('x.colSize') + ' | ' + tr('x.colState') + ' |\n|---|---|---|---|\n'

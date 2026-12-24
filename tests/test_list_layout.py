@@ -111,7 +111,12 @@ class ListLayoutMarkupTest(unittest.TestCase):
         self.assertIn('id="agent-copy-dialog"', HTML)
         self.assertIn("'/api/preview-hosts'", HTML)
         self.assertIn("'/agent.md'", HTML)
-        self.assertIn("tr('l.agentCopyPrompt',{url:choice.url})", HTML)
+        self.assertIn('id="agent-handoff-dialog"', HTML)
+        self.assertIn('id="agent-handoff-copy-link"', HTML)
+        self.assertIn('id="agent-handoff-copy-instruction"', HTML)
+        self.assertIn('id="agent-handoff-text"', HTML)
+        self.assertIn("tr('l.agentCopyPrompt',{url:agentHandoffLink})", HTML)
+        self.assertIn('openAgentHandoff(choice.url)', HTML)
         self.assertIn('l.agentHint', HTML)
         self.assertLess(HTML.index('class="agent-entry"'), HTML.index('<main'))
 

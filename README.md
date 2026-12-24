@@ -50,63 +50,56 @@ A small local web canvas for **exploring UI designs**: put several HTML screens 
 
 ## 💬 Usage examples
 
-Once Easy UI Canvas is running, give your assistant the “Already running” prompt above (or tell it to fetch `<list-origin>/agent.md`). One plain sentence is then enough: the guide already says how to create a canvas or continue an existing one, write the frames, make elements commentable, link the screens and hand you the URL. Five typical situations:
+Once Easy UI Canvas is running, start from the list page: click **Copy** beside **Agent Guide**, pick an address, optionally edit the instruction, then paste it into your AI assistant with the design request. You can also drop an exported UI handoff ZIP on the assistant. Four typical situations:
 
-### 1. Design an app component library
+### 1. Start from scratch
+
+On the list page, click **Copy** beside **Agent Guide**, choose an address, and paste the instruction into your assistant. Add what you want designed.
 
 ```text
-Use Easy UI Canvas to design a component library for a
-bookkeeping app: buttons, inputs, cards and list items.
+First fetch and follow the Easy UI Canvas instructions at <URL>, then complete my request.
+
+Design a component library for a bookkeeping app: buttons, inputs, cards and list items.
 ```
 
-> What happens next: the assistant gives you a canvas link. Click elements on the canvas to write comments; the assistant reads them and keeps revising.
+> What happens next: the assistant reads `/agent.md`, creates a canvas and gives you the link. Click elements to comment; the assistant reads them and keeps revising.
 
-### 2. Improve a page of your own project
+### 2. Improve a page already in your project
 
-Replace the placeholder with a page from your own repository (for example the pricing page).
+Same list-page copy flow. Ask the assistant to draw the current page and propose alternatives. Replace the placeholder with a page from your repository.
 
 ```text
-Use Easy UI Canvas to draw the current state of
-<a page in my repo, e.g. the pricing page>,
+First fetch and follow the Easy UI Canvas instructions at <URL>, then complete my request.
+
+Draw the current state of <a page in my repo, e.g. the pricing page>,
 then give me two improved versions next to it to compare.
 ```
 
-> What happens next: the assistant gives you a canvas link. Click elements on the canvas to write comments; the assistant reads them and keeps revising.
+> What happens next: the assistant draws the current page on a canvas and puts alternatives beside it. Comment on the elements you want changed.
 
-### 3. Design a new feature
+### 3. Hand an existing canvas to someone else, or to another agent
 
-```text
-Use Easy UI Canvas to design the screens for a "shared team album"
-feature: create album, invite members and browse.
-```
-
-> What happens next: the assistant gives you a canvas link. Click elements on the canvas to write comments; the assistant reads them and keeps revising.
-
-### 4. Continue an existing canvas
-
-Name the canvas, give its number (`#1`, `#2`, …), or paste its link.
+On the canvas, open History and use **Copy `{rev}` link**. Pick an address, then copy the live-version instruction to keep editing, or copy a read-only snapshot instruction when the other person should read the frames and `DESIGN.md`.
 
 ```text
-Use Easy UI Canvas to take over my existing canvas
-<name or link> and keep working on it. Read the frames
-and the comments first, then continue from there.
+First fetch and follow the Easy UI Canvas instructions at <origin>/agent.md, then take over this canvas (read its frames, comments, and design doc first): <canvas-url>
 ```
 
-> What happens next: the assistant finds that canvas (and asks if more than one matches), reads its frames and the comments with their status, and continues on that same canvas. It gives you the `/c/<id>/` link on the list port.
+> What happens next: the assistant reads the guide, then the live canvas frames, comments and design notes, and continues on that same canvas. For a snapshot, it reads the read-only frames and `DESIGN.md` instead of editing.
 
-### 5. Continue from an exported UI hand-off
+### 4. Continue from someone else's exported UI handoff ZIP
 
-Point the assistant at a ZIP from "Export UI handoff" (offline pages, screenshots, assets and `HANDOFF.md`). The assistant unpacks it and creates a new canvas from the exported frames; there is no one-step import command.
+Drop the ZIP from **Export UI handoff** on the assistant. `HANDOFF.md` inside the ZIP already includes a default handoff instruction.
 
 ```text
-Use Easy UI Canvas to open a new canvas from this
-exported UI hand-off ZIP <path to the zip>
-and continue the design there.
+Continue from this exported UI handoff ZIP <path to the zip>.
+Read HANDOFF.md first, then either keep designing in Easy UI Canvas
+or implement from the package.
 ```
 
-> What happens next: the assistant unpacks the ZIP, reads `HANDOFF.md`, and creates a new canvas from the exported frames and `project.json`. It gives you that canvas's link. The ZIP does not contain comments, so the new canvas has none.
+> What happens next: the assistant unpacks the ZIP, reads `HANDOFF.md`, `project.json`, `frames/` and `DESIGN.md` if present, then either builds a new canvas from those files or implements from the package. The ZIP does not contain comments.
 
-Frame structure, element ids, tap-through links, the phone preview and how to answer comments are in that guide (`/agent.md` on the list; people can open `/agent` from the list page). The phone preview needs a phone that can reach the canvas address, which needs a non-local bind (see [DEPLOY.md](DEPLOY.md)).
+Frame structure, element ids, tap-through links, the phone preview and how to answer comments are in `/agent.md` on the list; people can open `/agent` from the list page. The phone preview needs a phone that can reach the canvas address, which needs a non-local bind (see [DEPLOY.md](DEPLOY.md)).
 
 ## 🖼️ Screenshots
 
@@ -142,7 +135,7 @@ Real captures from a running instance, using the bundled example project (a thre
 - 🔗 **Copy frame reference**: one click on a frame's title bar (or in the Flow view) copies its canvas address, snapshot, frame id and title and a direct link, ready to paste into a chat or an AI conversation.
 - 🕘 **Snapshots**: keep earlier revisions with their comments and look back at them read-only.
 - 📋 **Many canvases, one list page**: one process serves the list and every canvas on the same port.
-- 🤖 **Agent guide on the list**: “For agents” opens `/agent`. The same text is plain Markdown at `/agent.md`, so an assistant can fetch it. Paths are relative to the list origin (Tailscale and LAN both work).
+- 🤖 **Agent guide on the list**: “Agent Guide” opens `/agent`. “Copy” lets you pick a bound address, then copy the `/agent.md` link or a ready-to-paste handoff instruction. The same guide is plain Markdown at `/agent.md`. Paths are relative to the list origin (Tailscale and LAN both work).
 - 📤 **UI hand-off export**: one ZIP with offline pages, screenshots, assets and a `HANDOFF.md` (needs optional tools, see below).
 - 🌐 **English and Chinese UI**, switchable on the list page; also for server errors and CLI output.
 - 🪶 **No build step, no CDN, no third-party Python packages.**
