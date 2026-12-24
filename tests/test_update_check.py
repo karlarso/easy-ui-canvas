@@ -57,7 +57,7 @@ class UpdateCheckUnitTest(unittest.TestCase):
             payload = canvas_mod.update_check_payload()
         fetch.assert_not_called()
         self.assertEqual(payload, {
-            'current': '1.0.0', 'latest': None, 'has_update': False,
+            'current': '1.0.1', 'latest': None, 'has_update': False,
             'release_url': None, 'checked_at': None,
         })
 
@@ -72,7 +72,7 @@ class UpdateCheckUnitTest(unittest.TestCase):
         with mock.patch.object(canvas_mod.time, 'monotonic', lambda: clock['now']), \
                 mock.patch.object(canvas_mod, 'fetch_latest_release', fake_fetch):
             first = wait_payload()
-            self.assertEqual(first['current'], '1.0.0')
+            self.assertEqual(first['current'], '1.0.1')
             self.assertEqual(first['latest'], '1.1.0')
             self.assertTrue(first['has_update'])
             self.assertEqual(first['release_url'], 'https://github.com/karlarso/easy-ui-canvas/releases/tag/v1.1.0')
@@ -115,9 +115,9 @@ class UpdateCheckUnitTest(unittest.TestCase):
 
     def test_same_version_is_not_an_update(self):
         with mock.patch.object(canvas_mod, 'fetch_latest_release',
-                               return_value=('1.0.0', 'https://github.com/karlarso/easy-ui-canvas/releases/tag/v1.0.0')):
+                               return_value=('1.0.1', 'https://github.com/karlarso/easy-ui-canvas/releases/tag/v1.0.1')):
             payload = wait_payload()
-        self.assertEqual(payload['latest'], '1.0.0')
+        self.assertEqual(payload['latest'], '1.0.1')
         self.assertFalse(payload['has_update'])
         self.assertIsNone(payload['release_url'])
 
@@ -152,7 +152,7 @@ class UpdateCheckEndpointTest(unittest.TestCase):
         with urllib.request.urlopen(self.base + '/api/update-check', timeout=5) as response:
             payload = json.loads(response.read().decode())
         self.assertEqual(sorted(payload), ['checked_at', 'current', 'has_update', 'latest', 'release_url'])
-        self.assertEqual(payload['current'], '1.0.0')
+        self.assertEqual(payload['current'], '1.0.1')
         self.assertIsNone(payload['latest'])
         self.assertFalse(payload['has_update'])
         self.assertIsNone(payload['release_url'])

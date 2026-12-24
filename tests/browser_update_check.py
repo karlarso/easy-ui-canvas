@@ -86,11 +86,14 @@ class UpdateCheckBrowser(ServerTest):
           const version = document.querySelector('#app-version').getBoundingClientRect();
           const update = badge.getBoundingClientRect();
           const lang = document.querySelector('.lang').getBoundingClientRect();
+          const repo = document.querySelector('#github-repo').getBoundingClientRect();
           const sameLine = Math.abs((version.top + version.height / 2) - (update.top + update.height / 2)) < 10;
           const afterVersion = update.left >= version.right - 1;
           const clearOfLang = update.bottom <= lang.top + 0.5 || lang.bottom <= update.top + 0.5
             || update.right <= lang.left + 0.5 || lang.right <= update.left + 0.5;
-          return {sameLine, afterVersion, clearOfLang, hidden: badge.hidden,
+          const clearOfRepo = update.bottom <= repo.top + 0.5 || repo.bottom <= update.top + 0.5
+            || update.right <= repo.left + 0.5 || repo.right <= update.left + 0.5;
+          return {sameLine, afterVersion, clearOfLang, clearOfRepo, hidden: badge.hidden,
                   target: badge.getAttribute('target'), rel: badge.getAttribute('rel'),
                   href: badge.getAttribute('href'), text: badge.innerText.trim()};
         }''')
@@ -98,6 +101,7 @@ class UpdateCheckBrowser(ServerTest):
         self.assertTrue(layout['sameLine'], 'update badge should stay on the version line')
         self.assertTrue(layout['afterVersion'], 'update badge should sit beside the version')
         self.assertTrue(layout['clearOfLang'], 'update badge overlaps the language control')
+        self.assertTrue(layout['clearOfRepo'], 'update badge overlaps the GitHub link')
         self.assertEqual(layout['target'], '_blank')
         self.assertIn('noopener', layout['rel'])
         self.assertIn('noreferrer', layout['rel'])

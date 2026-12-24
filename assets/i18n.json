@@ -487,10 +487,12 @@
   "l.agentGuide": "Agent 指令",
   "l.agentGuideGroup": "Agent 指令",
   "l.agentCopy": "复制",
-  "l.agentCopyHint": "复制本列表的 /agent.md 地址",
-  "l.agentCopyTitle": "复制 agent.md 链接",
-  "l.agentCopySub": "选择一个已绑定的地址。复制的是该地址上的 /agent.md。",
-  "l.agentCopied": "已复制 /agent.md 链接"
+  "l.agentCopyHint": "复制一段可直接粘贴的提示，内含所选地址的 /agent.md",
+  "l.agentCopyTitle": "复制 Agent 提示",
+  "l.agentCopySub": "选择一个已绑定的地址。复制的提示会带上该地址的 /agent.md。",
+  "l.agentCopied": "已复制 Agent 提示",
+  "l.agentCopyPrompt": "请先读取 {url} 中的 Easy UI Canvas 操作指令并严格按其规范操作画布，再完成我的需求。",
+  "l.githubRepo": "GitHub 仓库"
  },
  "en": {
   "c.annHist": "History versions are read-only; comments cannot be added",
@@ -980,9 +982,11 @@
   "l.agentGuide": "Agent Guide",
   "l.agentGuideGroup": "Agent guide",
   "l.agentCopy": "Copy",
-  "l.agentCopyHint": "Copy this list's /agent.md URL",
-  "l.agentCopyTitle": "Copy agent.md link",
-  "l.agentCopySub": "Choose a bound address. The copied link is that address's /agent.md.",
-  "l.agentCopied": "Copied the /agent.md link"
+  "l.agentCopyHint": "Copy a ready-to-paste prompt with this list's /agent.md URL",
+  "l.agentCopyTitle": "Copy agent prompt",
+  "l.agentCopySub": "Choose a bound address. The copied prompt includes that address's /agent.md.",
+  "l.agentCopied": "Copied the agent prompt",
+  "l.agentCopyPrompt": "First fetch and follow the Easy UI Canvas instructions at {url}, then complete my request.",
+  "l.githubRepo": "GitHub repository"
  }
 }

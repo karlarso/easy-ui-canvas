@@ -67,13 +67,54 @@ class ListLayoutBrowser(ServerTest):
         overlap = page.evaluate('''() => {
           const h1 = document.querySelector('h1').getBoundingClientRect();
           const lang = document.querySelector('.lang').getBoundingClientRect();
-          return !(h1.bottom <= lang.top + 0.5 || lang.bottom <= h1.top + 0.5 || h1.right <= lang.left + 0.5 || lang.right <= h1.left + 0.5);
+          const repo = document.querySelector('#github-repo').getBoundingClientRect();
+          const tools = document.querySelector('.head-tools').getBoundingClientRect();
+          const overlaps = (a, b) => !(a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5 || a.right <= b.left + 0.5 || b.right <= a.left + 0.5);
+          return overlaps(h1, lang) || overlaps(h1, repo) || overlaps(lang, repo)
+            || repo.left < tools.left - 1 || repo.right > tools.right + 1
+            || Math.abs((lang.top + lang.height / 2) - (repo.top + repo.height / 2)) > 8;
         }''')
-        self.assertFalse(overlap, 'language control overlaps the title')
+        self.assertFalse(overlap, 'header title, language control and GitHub link overlap or wrap')
+        self.assert_github_link(page)
+
+    def assert_github_link(self, page):
+        link = page.locator('#github-repo')
+        self.assertEqual(link.get_attribute('href'), 'https://github.com/karlarso/easy-ui-canvas')
+        self.assertEqual(link.get_attribute('target'), '_blank')
+        self.assertEqual(link.get_attribute('rel'), 'noopener noreferrer')
+        self.assertEqual(link.locator('svg').count(), 1)
+        label = DICT['zh' if page.evaluate('() => document.documentElement.lang') == 'zh-CN' else 'en']['l.githubRepo']
+        self.assertEqual(link.get_attribute('aria-label'), label)
+        self.assertEqual(link.get_attribute('title'), label)
+        layout = page.evaluate('''() => {
+          const repo = document.querySelector('#github-repo').getBoundingClientRect();
+          const lang = document.querySelector('.lang').getBoundingClientRect();
+          const select = document.querySelector('#lang-select').getBoundingClientRect();
+          const bar = document.querySelector('.head-bar').getBoundingClientRect();
+          const version = document.querySelector('#app-version');
+          const update = document.querySelector('#app-update');
+          const versionBox = version && !version.hidden ? version.getBoundingClientRect() : null;
+          const updateBox = update && !update.hidden ? update.getBoundingClientRect() : null;
+          const overlaps = (a, b) => !(a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5 || a.right <= b.left + 0.5 || b.right <= a.left + 0.5);
+          return {
+            afterLang: repo.left >= lang.right - 1,
+            sameRow: Math.abs((select.top + select.height / 2) - (repo.top + repo.height / 2)) < 8,
+            heightMatch: Math.abs(repo.height - select.height) < 6,
+            insideBar: repo.right <= bar.right + 1 && repo.left >= bar.left - 1,
+            clearVersion: !versionBox || !overlaps(repo, versionBox),
+            clearUpdate: !updateBox || !overlaps(repo, updateBox)
+          };
+        }''')
+        self.assertTrue(layout['afterLang'], layout)
+        self.assertTrue(layout['sameRow'], layout)
+        self.assertTrue(layout['heightMatch'], layout)
+        self.assertTrue(layout['insideBar'], layout)
+        self.assertTrue(layout['clearVersion'], layout)
+        self.assertTrue(layout['clearUpdate'], layout)
 
     def assert_app_version(self, page):
         page.wait_for_selector('#app-version:not([hidden])')
-        self.assertEqual(page.locator('#app-version').inner_text().strip(), 'v1.0.0')
+        self.assertEqual(page.locator('#app-version').inner_text().strip(), 'v1.0.1')
         layout = page.evaluate('''() => {
           const brand = document.querySelector('.brand').getBoundingClientRect();
           const title = document.querySelector('h1').getBoundingClientRect();
@@ -157,6 +198,7 @@ class ListLayoutBrowser(ServerTest):
         self.assertTrue(smoke_row.locator('.menu').is_hidden())
         self.assert_no_overflow(page)
         self.assert_app_version(page)
+        self.assert_github_link(page)
         self.assertEqual(page.errors, [])
 
         page.set_viewport_size({'width': 390, 'height': 844})
@@ -362,7 +404,9 @@ class ListLayoutBrowser(ServerTest):
         first.click()
         page.wait_for_function('() => !document.getElementById("agent-copy-dialog").open')
         copied = page.evaluate('() => navigator.clipboard.readText()')
-        self.assertEqual(copied, url)
+        self.assertEqual(copied, DICT['en']['l.agentCopyPrompt'].replace('{url}', url))
+        self.assertIn(url, copied)
+        self.assertNotEqual(copied, url)
         self.assertIn('Copied', page.locator('#msg').inner_text())
         self.assertEqual(page.locator('#agent-copy-dialog[open]').count(), 0)
         page.set_viewport_size({'width': 390, 'height': 844})
@@ -372,6 +416,33 @@ class ListLayoutBrowser(ServerTest):
         page.locator('#agent-copy-close').click()
         page.wait_for_function('() => !document.getElementById("agent-copy-dialog").open')
         self.assertEqual(page.errors, [])
+
+        self.set_lang('zh')
+        self.addCleanup(self.set_lang, 'en')
+        zh_context = self.browser.new_context(locale='zh-CN', viewport={'width': 1100, 'height': 800})
+        zh_context.grant_permissions(['clipboard-read', 'clipboard-write'])
+        zh_page = zh_context.new_page()
+        zh_page.errors = []
+        zh_page.on('pageerror', lambda error: zh_page.errors.append(str(error)))
+        zh_page.on('console', lambda msg: zh_page.errors.append(msg.text) if msg.type == 'error' else None)
+        self.addCleanup(zh_context.close)
+        zh_page.goto(self.list_url + '/', wait_until='networkidle')
+        zh_page.wait_for_selector('#rows tr[data-id]', state='attached')
+        zh_page.locator('#agent-copy').click()
+        zh_page.locator('#agent-copy-dialog').wait_for(state='visible')
+        zh_page.wait_for_function('() => document.querySelectorAll("#agent-copy-list button").length > 0')
+        zh_first = zh_page.locator('#agent-copy-list button').first
+        zh_url = zh_first.locator('.agent-copy-url').inner_text().strip()
+        self.assertTrue(zh_url.endswith('/agent.md'), zh_url)
+        self.assertEqual(zh_first.locator('.agent-copy-url').inner_text().strip(), zh_url)
+        zh_first.click()
+        zh_page.wait_for_function('() => !document.getElementById("agent-copy-dialog").open')
+        zh_copied = zh_page.evaluate('() => navigator.clipboard.readText()')
+        self.assertEqual(zh_copied, DICT['zh']['l.agentCopyPrompt'].replace('{url}', zh_url))
+        self.assertIn(zh_url, zh_copied)
+        self.assertNotEqual(zh_copied, zh_url)
+        self.assertIn(DICT['zh']['l.agentCopied'], zh_page.locator('#msg').inner_text())
+        self.assertEqual(zh_page.errors, [])
 
     def test_additional_instructions_editor(self):
         note = 'Ship the review button on the first screen.'

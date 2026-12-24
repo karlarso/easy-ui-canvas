@@ -1029,7 +1029,7 @@ SERVE_MARKER = 'ui-canvas-serve'
 DEFAULT_LIST_PORT = 4042
 # SemVer 2.0.0 of this program. Distinct from bundle_version() (the 12-char content hash
 # stored in runtime/app/VERSION). Copied with this file by sync_app and pin_app.
-APP_VERSION = '1.0.0'
+APP_VERSION = '1.0.1'
 SEMVER_RE = re.compile(
     r'^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)'
     r'(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?'
