@@ -55,6 +55,9 @@ MARKERS = (
     'uic ping --server <origin>',
     'uic create',
     'uic files <canvas-url>',
+    'curl -fsSL <origin>/uic.py',
+    '~/.config/easy-ui-canvas/config.json',
+    'uic config set <name> --url <origin> --token <token> --default',
     '/c/<id>/',
 )
 
@@ -93,6 +96,7 @@ class AgentGuideTest(unittest.TestCase):
         self.assertNotIn("previewControl(c,'for-agents')", LIST)
         handler = (ROOT / 'scripts' / 'canvas.py').read_text(encoding='utf-8')
         self.assertIn("path == '/agent.md'", handler)
+        self.assertIn("path == '/uic.py'", handler)
         self.assertIn("'/agent'", handler)
         self.assertIn('text/markdown', handler)
         self.assertIn("'/api/agent-custom'", LIST)

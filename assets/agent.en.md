@@ -40,6 +40,18 @@ If the user gives you a local directory, operate on that directory with the same
 
 `uic` reads tokens from the client config. Never print a token, and never ask the user to paste one into chat.
 
+If `uic` is not installed on this machine, download it from the running list (read-only, no token):
+
+```bash
+curl -fsSL <origin>/uic.py -o ~/.local/bin/uic && chmod +x ~/.local/bin/uic
+```
+
+Or save it as `~/uic.py` and run `python3 ~/uic.py`. Client config lives at `~/.config/easy-ui-canvas/config.json` (mode `0600`). The user runs this themselves:
+
+```bash
+uic config set <name> --url <origin> --token <token> --default
+```
+
 ```bash
 uic ping --server <origin>
 uic list --server <origin>

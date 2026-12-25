@@ -417,6 +417,66 @@ class LocalCliTest(unittest.TestCase):
         self.assertTrue((self.canvas / 'snapshots' / project['revision'] / 'project.json').is_file())
 
 
+class DownloadUicTest(unittest.TestCase):
+    """GET /uic.py is the running scripts/uic.py, open like /agent.md, and runs alone."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.fx = ListFixture().start({})
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.fx.stop()
+
+    def fetch(self, url):
+        request = urllib.request.Request(url, method='GET')
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return response.status, response.headers, response.read()
+
+    def test_list_serves_exact_uic_bytes_and_download_runs(self):
+        expected = Path(UIC).read_bytes()
+        synced = Path(self.fx.tmp) / 'app' / 'scripts' / 'uic.py'
+        self.assertTrue(synced.is_file(), 'sync_app must copy scripts/uic.py into runtime/app')
+        self.assertEqual(synced.read_bytes(), expected)
+
+        status, headers, body = self.fetch(self.fx.base + '/uic.py')
+        self.assertEqual(status, 200)
+        self.assertEqual(body, expected)
+        content_type = headers.get('Content-Type', '')
+        self.assertTrue(
+            content_type.startswith('text/x-python') or content_type.startswith('text/plain'),
+            content_type)
+        self.assertIn('charset=utf-8', content_type.replace(' ', '').lower())
+        self.assertEqual(headers.get('Cache-Control'), 'no-store')
+
+        created = json.loads(subprocess.run(
+            [sys.executable, SCRIPT, 'new', '--name', 'Download canvas'],
+            env=self.fx.env, capture_output=True, text=True, timeout=60, check=True).stdout)
+        canvas_status, canvas_headers, canvas_body = self.fetch(
+            self.fx.base + '/c/%s/uic.py' % created['id'])
+        self.assertEqual(canvas_status, 200)
+        self.assertEqual(canvas_body, expected)
+        self.assertEqual(canvas_headers.get('Cache-Control'), 'no-store')
+
+        tmp = Path(tempfile.mkdtemp(prefix='uic-download-'))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        downloaded = tmp / 'uic.py'
+        downloaded.write_bytes(body)
+        env = dict(os.environ, LC_ALL='C', LANG='C')
+        env.pop('UI_CANVAS_TOKEN', None)
+        env['UI_CANVAS_CONFIG'] = str(tmp / 'config.json')
+        help_run = subprocess.run([sys.executable, str(downloaded), '--help'], cwd=str(tmp), env=env,
+                                  capture_output=True, timeout=30)
+        self.assertEqual(help_run.returncode, 0, help_run.stderr)
+        ping = subprocess.run(
+            [sys.executable, str(downloaded), 'ping', '--server', self.fx.base],
+            cwd=str(tmp), env=env, capture_output=True, timeout=30)
+        self.assertEqual(ping.returncode, 0, ping.stderr)
+        health = json.loads(ping.stdout)
+        self.assertEqual(health['service'], 'ui-canvas-list')
+        self.assertEqual(list(tmp.glob('canvas.py')), [])
+
+
 class StandaloneTest(unittest.TestCase):
     def test_copied_uic_runs_without_the_repository(self):
         tmp = Path(tempfile.mkdtemp(prefix='uic-standalone-'))
