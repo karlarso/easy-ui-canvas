@@ -30,7 +30,39 @@ GET <origin>/healthz
 - `bind` is what this process was given (`127.0.0.1`, `auto`, `0.0.0.0`, or a comma-separated list). Copy it onto `new`. Omitting `--bind` falls back to `127.0.0.1` unless `UI_CANVAS_BIND` is set, which hides the list from the phone and from other devices.
 - `id_schemes` includes `number` on a current list. `routing` is `path` when canvases are served at `/c/<id>/` on this same port. If either field is missing, this list is an older process. Do not paper over that by killing the process. Tell the user. `new` restarts such a list once, without `--restart-if-outdated`, and keeps the bind from healthz.
 
-There is no login. Anyone who can reach a port can read and change canvases. Do not widen `bind`.
+There is no login for the pages. Anyone who can reach a port can read canvases and use the browser UI. Remote CLI writes need a configured `UI_CANVAS_TOKEN`. Do not widen `bind`.
+
+## Client-only use with `uic`
+
+If the user gives you a remote canvas URL (`http://` or `https://` with `/c/<id>/`), or asks you to create a canvas on a shared server, operate on that server with `uic`. Do not pull or mirror the canvas onto this machine.
+
+If the user gives you a local directory, operate on that directory with the same `uic` commands.
+
+`uic` reads tokens from the client config. Never print a token, and never ask the user to paste one into chat.
+
+If `uic` is not installed on this machine, download it from the running list (read-only, no token):
+
+```bash
+curl -fsSL <origin>/uic.py -o ~/.local/bin/uic && chmod +x ~/.local/bin/uic
+```
+
+Or save it as `~/uic.py` and run `python3 ~/uic.py`. Client config lives at `~/.config/easy-ui-canvas/config.json` (mode `0600`). The user runs this themselves:
+
+```bash
+uic config set <name> --url <origin> --token <token> --default
+```
+
+```bash
+uic ping --server <origin>
+uic list --server <origin>
+uic create 'Name' --server <origin>
+uic files <canvas-url>
+uic get <canvas-url> project.json
+uic put <canvas-url> frames/home.html --file frames/home.html
+uic comments <canvas-url>
+uic reply <canvas-url> <comment_id> 'what changed'
+uic snapshot <canvas-url>
+```
 
 The command-line tool on this machine is `<runtime>/app/scripts/canvas.py`. Pass the healthz values every time:
 
@@ -117,7 +149,13 @@ Hand the user `display_id` and every URL in `urls`. The canvas is already served
 
 ## Create a canvas
 
-There is no HTTP create. On the machine that holds `runtime`:
+On the machine that holds `runtime`, create with the local CLI. A client-only teammate creates on a shared server with `uic create` when remote writes are enabled:
+
+```bash
+uic create 'My canvas' --server <origin>
+```
+
+Local create on the runtime machine:
 
 ```bash
 python3 "<runtime>/app/scripts/canvas.py" new --name 'My canvas' --runtime-dir "<runtime>" --list-port <port> --bind "<bind>"

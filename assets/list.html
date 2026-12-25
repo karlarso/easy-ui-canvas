@@ -726,10 +726,25 @@ var agentHandoffText=document.getElementById('agent-handoff-text');
 var agentHandoffStatus=document.getElementById('agent-handoff-status');
 var agentHandoffLink='';
 function agentHandoffSay(text,ok){agentHandoffStatus.hidden=!text;agentHandoffStatus.className=ok?'':'err';agentHandoffStatus.textContent=text||''}
-function openAgentHandoff(url){
+var remoteWriteEnabled=false;
+function agentHandoffPrompt(url){
+  var text=tr('l.agentCopyPrompt',{url:url});
+  if(!remoteWriteEnabled)return text;
+  var origin=String(url||'').replace(/\/agent\.md\/?$/,'');
+  return text+' '+tr('l.agentCopyUic',{url:origin||url});
+}
+async function refreshRemoteWriteFlag(){
+  try{
+    var res=await fetch('/healthz',{cache:'no-store'});
+    var data=await res.json();
+    remoteWriteEnabled=!!(data&&data.remote_write_enabled);
+  }catch(e){remoteWriteEnabled=false}
+}
+async function openAgentHandoff(url){
   agentHandoffLink=String(url||'');
   agentHandoffUrl.textContent=agentHandoffLink;
-  agentHandoffText.value=tr('l.agentCopyPrompt',{url:agentHandoffLink});
+  await refreshRemoteWriteFlag();
+  agentHandoffText.value=agentHandoffPrompt(agentHandoffLink);
   agentHandoffSay('');
   if(!agentHandoffDialog.open)agentHandoffDialog.showModal();
   agentHandoffText.focus();

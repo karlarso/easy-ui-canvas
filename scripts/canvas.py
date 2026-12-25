@@ -23,6 +23,7 @@ for a legacy trash directory also moves it back into canvases/<id>/.
 The list and each canvas serve the same agent guide at /agent (HTML) and /agent.md
 (plain Markdown). A non-empty AGENT.custom.md in the runtime root is appended to both
 languages under "## Additional instructions". A canvas does not write that file.
+The list and each canvas also serve the standalone CLI at /uic.py (read-only, no token).
 The list's /healthz advertises id_schemes and routing "path". A list that lacks either
 is an older process: ensure-list (and new, before it allocates) restarts it once.
 Servers listen on 127.0.0.1 only unless --bind/--host or $UI_CANVAS_BIND says otherwise (there is no authentication).
@@ -31,6 +32,7 @@ import argparse
 import errno
 import gzip
 import hashlib
+import hmac
 import http.client
 import ipaddress
 import json
@@ -1019,6 +1021,14 @@ class RequestMixin:
         page = inject_i18n(page, self.lang_runtime())
         self.send_body(200, page.encode('utf-8'), 'text/html; charset=utf-8',
                        ('Cache-Control', 'no-store'), ('Content-Language', lang))
+    def send_uic_py(self):
+        """GET /uic.py: the standalone CLI from this running app copy. Read-only, no token."""
+        path = BUNDLE / 'scripts' / 'uic.py'
+        if not path.is_file():
+            return self.send_error(404)
+        self.send_body(200, path.read_bytes(), 'text/x-python; charset=utf-8',
+                       ('Cache-Control', 'no-store'),
+                       ('X-Content-Type-Options', 'nosniff'))
 
 # ---------------------------------------------------------------------------
 # Runtime layout, configuration
@@ -1029,7 +1039,7 @@ SERVE_MARKER = 'ui-canvas-serve'
 DEFAULT_LIST_PORT = 4042
 # SemVer 2.0.0 of this program. Distinct from bundle_version() (the 12-char content hash
 # stored in runtime/app/VERSION). Copied with this file by sync_app and pin_app.
-APP_VERSION = '1.1.1'
+APP_VERSION = '1.2.0'
 SEMVER_RE = re.compile(
     r'^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)'
     r'(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?'
@@ -1075,7 +1085,7 @@ APP_PIN = 'app-pin'
 MAX_CANVAS_NUMBER = 10**15 - 1  # 15 digits; keeps directory names short even if the counter file is corrupt
 EXIT_PORT_IN_USE = 98
 LAUNCH_LABEL = 'com.easy-ui-canvas.list'
-APP_FILES = ('scripts/canvas.py', 'scripts/export_ui.py', 'scripts/export-ui.cjs', 'scripts/ui-canvas-list.plist.template')
+APP_FILES = ('scripts/canvas.py', 'scripts/uic.py', 'scripts/export_ui.py', 'scripts/export-ui.cjs', 'scripts/ui-canvas-list.plist.template')
 APP_DIRS = ('assets', 'examples')
 # List-wide notes appended to /agent and /agent.md on the list and on each canvas.
 # One file, both languages, fixed name in the runtime root (never a caller-supplied path).
@@ -1108,6 +1118,426 @@ def list_port_value(value=None):
     if not 1 <= port <= 65535:
         raise CanvasError(tr('s.listPortBad'))
     return port
+
+# Optional remote-write token. Process env UI_CANVAS_TOKEN wins over a .env file.
+# Empty or whitespace-only values count as unconfigured. The raw token is never logged.
+WRITE_TOKEN_ENV = 'UI_CANVAS_TOKEN'
+ENV_FILE_ENV = 'UI_CANVAS_ENV_FILE'
+_ENV_ASSIGN_RE = re.compile(r'^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$')
+
+
+def parse_env_text(text):
+    """Parse a minimal .env document. Comments, blank lines, export, and quotes."""
+    values = {}
+    if text.startswith('\ufeff'):
+        text = text[1:]
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith('#'):
+            continue
+        match = _ENV_ASSIGN_RE.match(line)
+        if not match:
+            continue
+        key, rest = match.group(1), match.group(2).strip()
+        values[key] = _env_value(rest)
+    return values
+
+
+def _env_value(rest):
+    if not rest:
+        return ''
+    quote = rest[0]
+    if quote in ('"', "'"):
+        end = rest.find(quote, 1)
+        return rest[1:] if end == -1 else rest[1:end]
+    if ' #' in rest:
+        rest = rest.split(' #', 1)[0].rstrip()
+    return rest
+
+
+def env_file_paths():
+    """Lookup order: $UI_CANVAS_ENV_FILE, then cwd, runtime dir, and the install root."""
+    explicit = os.environ.get(ENV_FILE_ENV, '').strip()
+    if explicit:
+        return [Path(explicit).expanduser()]
+    found = []
+    for path in (Path.cwd() / '.env', runtime_dir() / '.env', BUNDLE / '.env'):
+        if path not in found:
+            found.append(path)
+    return found
+
+
+def load_env_file():
+    """Read the first existing .env candidate. Missing or unreadable files yield {}."""
+    for path in env_file_paths():
+        try:
+            if path.is_file():
+                return parse_env_text(path.read_text(encoding='utf-8'))
+        except OSError:
+            continue
+    return {}
+
+
+def _normalize_write_token(value):
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def configured_write_token():
+    """Non-empty write token, or None. Process env wins over .env, including an empty env value."""
+    if WRITE_TOKEN_ENV in os.environ:
+        return _normalize_write_token(os.environ.get(WRITE_TOKEN_ENV))
+    return _normalize_write_token(load_env_file().get(WRITE_TOKEN_ENV))
+
+
+def remote_write_enabled():
+    return configured_write_token() is not None
+
+
+def _write_tokens_equal(provided, expected):
+    """Constant-time compare. Hash first so unequal lengths stay safe on Python 3.9."""
+    left = hashlib.sha256(provided.encode('utf-8')).digest()
+    right = hashlib.sha256(expected.encode('utf-8')).digest()
+    return hmac.compare_digest(left, right)
+
+
+def bearer_token_from_headers(headers):
+    """Return the Bearer credential, or None when the header is missing or malformed."""
+    raw = headers.get('Authorization') if headers is not None else None
+    if not isinstance(raw, str):
+        return None
+    parts = raw.split(None, 1)
+    if len(parts) != 2 or parts[0].lower() != 'bearer':
+        return None
+    token = parts[1].strip()
+    return token or None
+
+
+def remote_write_auth_failure(headers):
+    """None when the remote-write request is authorized.
+
+    Otherwise (status, payload) for a JSON error reply. 403 when no token is
+    configured; 401 when the Bearer credential is missing, malformed, or wrong.
+    The payload never includes the configured token.
+    """
+    expected = configured_write_token()
+    if expected is None:
+        return 403, {'error': tr('s.remoteWriteDisabled')}
+    provided = bearer_token_from_headers(headers)
+    if provided is None or not _write_tokens_equal(provided, expected):
+        return 401, {'error': tr('s.remoteWriteUnauthorized')}
+    return None
+
+# Remote canvas content API. Reads stay open like the other list/canvas GETs.
+# Writes require remote_write_auth_failure() and never use the browser Origin check.
+REMOTE_FILE_LIMIT = 8 * 1024 * 1024
+REMOTE_JSON_LIMIT = 8000
+REMOTE_ROOT_FILES = ('project.json', 'DESIGN.md')
+REMOTE_CONTENT_DIRS = ('frames', 'media')
+REMOTE_FORBIDDEN_NAMES = ('canvas.json', 'comments.json', 'snapshots', 'runtime', 'logs', '.env')
+REMOTE_DEFAULT_NAME = 'Untitled canvas'
+REMOTE_FILES_RE = re.compile(r'^/api/canvases/([^/]+)/files(?:/(.*))?$')
+REMOTE_REPLY_RE = re.compile(r'^/api/canvases/([^/]+)/comments/([^/]+)/reply/?$')
+REMOTE_SNAPSHOT_RE = re.compile(r'^/api/canvases/([^/]+)/snapshots/?$')
+
+
+def read_optional_json_body(handler, limit):
+    """JSON object from a request body. An empty body is {}."""
+    try:
+        length = int(handler.headers.get('Content-Length', '0'))
+    except ValueError:
+        raise CanvasError(tr('s.badSize'))
+    if length < 0:
+        raise CanvasError(tr('s.badSize'))
+    if length == 0:
+        return {}
+    if length > limit:
+        drain_request_body(handler, length)
+        raise CanvasError(tr('s.badSize'), 413)
+    try:
+        data = json.loads(handler.rfile.read(length))
+    except ValueError:
+        raise CanvasError(tr('s.bodyObject'))
+    if not isinstance(data, dict):
+        raise CanvasError(tr('s.bodyObject'))
+    return data
+
+
+def read_raw_body(handler, limit):
+    """Raw request bytes. Empty is allowed. Over `limit` is 413."""
+    try:
+        length = int(handler.headers.get('Content-Length', '0'))
+    except ValueError:
+        raise CanvasError(tr('s.badSize'))
+    if length < 0:
+        raise CanvasError(tr('s.badSize'))
+    if length > limit:
+        drain_request_body(handler, length)
+        raise CanvasError(tr('s.fileTooBig'), 413)
+    if length == 0:
+        return b''
+    data = handler.rfile.read(length)
+    if len(data) != length:
+        raise CanvasError(tr('s.badSize'))
+    return data
+
+
+def write_bytes_atomic(path, data):
+    """Write bytes through a sibling temp file, then replace."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name('.' + path.name + '.tmp-' + str(os.getpid()) + '-' + secrets.token_hex(3))
+    try:
+        tmp.write_bytes(data)
+        os.replace(str(tmp), str(path))
+    except Exception:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def normalize_remote_relpath(raw):
+    """Allow only project.json, DESIGN.md, frames/<subpath>, and media/<subpath>."""
+    if not isinstance(raw, str) or not raw:
+        raise CanvasError(tr('s.remotePathDenied'), 400)
+    if '\x00' in raw or '\\' in raw or raw.startswith('/') or raw.startswith('\\'):
+        raise CanvasError(tr('s.remotePathDenied'), 400)
+    parts = raw.split('/')
+    if any((not part) or part in ('.', '..') or part.startswith('.') for part in parts):
+        raise CanvasError(tr('s.remotePathDenied'), 400)
+    if raw in REMOTE_ROOT_FILES:
+        return raw
+    if parts[0] in REMOTE_CONTENT_DIRS and len(parts) >= 2:
+        return '/'.join(parts)
+    if parts[0] in REMOTE_FORBIDDEN_NAMES or raw in REMOTE_FORBIDDEN_NAMES:
+        raise CanvasError(tr('s.remotePathDenied'), 403)
+    raise CanvasError(tr('s.remotePathDenied'), 403)
+
+
+def _remote_mtime(path):
+    stamp = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat()
+    return stamp
+
+
+def _remote_walk_ok(path):
+    try:
+        return (not path.is_symlink()) and path.is_file()
+    except OSError:
+        return False
+
+
+def list_remote_files(cdir):
+    """Allowed content files under a canvas: relative path, size, and mtime."""
+    cdir = Path(cdir)
+    found = []
+    for name in REMOTE_ROOT_FILES:
+        path = cdir / name
+        if _remote_walk_ok(path):
+            found.append({'path': name, 'size': path.stat().st_size, 'mtime': _remote_mtime(path)})
+    for folder in REMOTE_CONTENT_DIRS:
+        base = cdir / folder
+        if base.is_symlink() or not base.is_dir():
+            continue
+        for dirpath, dirnames, filenames in os.walk(str(base), followlinks=False):
+            dirnames[:] = [name for name in dirnames
+                           if name and not name.startswith('.') and not (Path(dirpath) / name).is_symlink()]
+            for name in filenames:
+                if not name or name.startswith('.'):
+                    continue
+                path = Path(dirpath) / name
+                if not _remote_walk_ok(path):
+                    continue
+                rel = path.relative_to(cdir).as_posix()
+                try:
+                    normalize_remote_relpath(rel)
+                except CanvasError:
+                    continue
+                found.append({'path': rel, 'size': path.stat().st_size, 'mtime': _remote_mtime(path)})
+    found.sort(key=lambda item: item['path'])
+    return found
+
+
+def remote_content_path(cdir, relpath, create_parents=False):
+    """Resolved path for an allowed content file. Symlinks on the way are refused."""
+    relpath = normalize_remote_relpath(relpath)
+    cdir = Path(cdir)
+    if cdir.is_symlink() or not cdir.is_dir():
+        raise CanvasError(tr('s.badCanvasDir', name=cdir.name), 400)
+    current = cdir
+    parts = relpath.split('/')
+    for index, part in enumerate(parts):
+        current = current / part
+        last = index == len(parts) - 1
+        if current.is_symlink():
+            raise CanvasError(tr('s.remotePathDenied'), 400)
+        if last:
+            break
+        if current.exists():
+            if not current.is_dir() or current.is_symlink():
+                raise CanvasError(tr('s.remotePathDenied'), 400)
+        elif create_parents:
+            current.mkdir(parents=False, exist_ok=False)
+        else:
+            raise CanvasError(tr('s.noFile'), 404)
+    try:
+        resolved_root = cdir.resolve()
+        resolved = current.resolve() if current.exists() else (current.parent.resolve() / current.name)
+    except OSError:
+        raise CanvasError(tr('s.remotePathDenied'), 400)
+    if not resolved.is_relative_to(resolved_root):
+        raise CanvasError(tr('s.pathOutside'), 400)
+    return current, relpath
+
+
+def read_remote_file(cdir, relpath):
+    target, relpath = remote_content_path(cdir, relpath, create_parents=False)
+    if target.is_symlink() or not target.is_file():
+        raise CanvasError(tr('s.noFile'), 404)
+    if target.stat().st_size > REMOTE_FILE_LIMIT:
+        raise CanvasError(tr('s.fileTooBig'), 413)
+    return relpath, target.read_bytes()
+
+
+def _validate_remote_project_bytes(data):
+    try:
+        text = data.decode('utf-8')
+        project = json.loads(text)
+    except (UnicodeDecodeError, ValueError):
+        raise CanvasError(tr('s.projectJsonInvalid'), 400)
+    if not isinstance(project, dict):
+        raise CanvasError(tr('s.projectJsonInvalid'), 400)
+    for key in ('id', 'name', 'revision'):
+        if not isinstance(project.get(key), str) or not project[key].strip():
+            raise CanvasError(tr('s.cfgMissing', key=key), 400)
+    normalize_display_name(project['name'])
+    return project
+
+
+def write_remote_file(cdir, relpath, data):
+    """Atomically write an allowed content file. project.json name stays dual-written."""
+    refuse_if_archived(cdir)
+    if not isinstance(data, (bytes, bytearray)):
+        raise CanvasError(tr('s.badSize'))
+    if len(data) > REMOTE_FILE_LIMIT:
+        raise CanvasError(tr('s.fileTooBig'), 413)
+    target, relpath = remote_content_path(cdir, relpath, create_parents=True)
+    if target.exists() and (target.is_symlink() or not target.is_file()):
+        raise CanvasError(tr('s.remotePathDenied'), 400)
+    if relpath == 'project.json':
+        return _write_remote_project(cdir, target, bytes(data))
+    write_bytes_atomic(target, bytes(data))
+    return {'path': relpath, 'size': len(data), 'written': True}
+
+
+def _write_remote_project(cdir, target, data):
+    project = _validate_remote_project_bytes(data)
+    name = normalize_display_name(project['name'])
+    canvas_path = Path(cdir) / 'canvas.json'
+    try:
+        meta = _read_json_file(canvas_path)
+    except (OSError, ValueError):
+        raise CanvasError(tr('s.canvasJsonBad'), 409)
+    if not isinstance(meta, dict):
+        raise CanvasError(tr('s.canvasJsonBad'), 409)
+    previous = target.read_bytes() if target.is_file() and not target.is_symlink() else None
+    previous_meta = canvas_path.read_bytes() if canvas_path.is_file() and not canvas_path.is_symlink() else None
+    write_bytes_atomic(target, data)
+    try:
+        read_project_config(cdir)
+    except (ValueError, KeyError, OSError, TypeError) as error:
+        if previous is None:
+            try:
+                target.unlink()
+            except OSError:
+                pass
+        else:
+            write_bytes_atomic(target, previous)
+        raise CanvasError(tr('s.projectJsonInvalid') + ': ' + str(error), 400)
+    if meta.get('name') != name:
+        updated = dict(meta)
+        updated['name'] = name
+        try:
+            write_json_atomic(canvas_path, updated)
+        except OSError:
+            if previous is not None:
+                write_bytes_atomic(target, previous)
+            if previous_meta is not None:
+                try:
+                    canvas_path.write_bytes(previous_meta)
+                except OSError:
+                    pass
+            raise CanvasError(tr('s.canvasJsonBad'), 500)
+    return {'path': 'project.json', 'size': len(data), 'written': True, 'name': name}
+
+
+def delete_remote_file(cdir, relpath):
+    refuse_if_archived(cdir)
+    target, relpath = remote_content_path(cdir, relpath, create_parents=False)
+    if relpath == 'project.json':
+        raise CanvasError(tr('s.keepProjectJson'), 409)
+    if target.is_symlink() or not target.is_file():
+        raise CanvasError(tr('s.noFile'), 404)
+    target.unlink()
+    return {'path': relpath, 'deleted': True}
+
+
+def reply_to_comment(root, comment_id, text, status='changed'):
+    """Append a reply the same way `canvas.py reply` does. Schema stays unchanged."""
+    if not isinstance(comment_id, str) or not comment_id.strip():
+        raise CanvasError(tr('s.noComment'), 404)
+    if status not in STATES:
+        raise CanvasError(tr('s.badStatus'))
+    if not isinstance(text, str):
+        raise CanvasError(tr('s.commentLen'))
+    con = database(root)
+    try:
+        with con:
+            row = con.execute('SELECT payload FROM comments WHERE id=?', (comment_id,)).fetchone()
+            if not row:
+                raise CanvasError(tr('s.noComment'), 404)
+            comment = json.loads(row[0])
+            replies = comment.get('replies')
+            if not isinstance(replies, list):
+                replies = []
+                comment['replies'] = replies
+            replies.append({'text': text, 'created_at': now(), 'status': status})
+            comment['status'] = status
+            con.execute('UPDATE comments SET payload=? WHERE id=?', (json.dumps(comment, ensure_ascii=False), comment_id))
+    finally:
+        con.close()
+    return comment
+
+
+def create_canvas_snapshot(root, revision=None):
+    """Copy the live canvas into snapshots/<revision>/, matching `canvas.py snapshot`."""
+    root = Path(root)
+    refuse_if_archived(root)
+    config, _ = manifest(root)
+    live = config['revision']
+    if revision is None or revision == '':
+        revision = live
+    if not isinstance(revision, str) or not revision.strip():
+        raise CanvasError(tr('s.projectMismatch'), 400)
+    revision = revision.strip()
+    if revision != live:
+        raise CanvasError(tr('s.projectMismatch'), 409)
+    dest = inside(root / 'snapshots', revision)
+    if dest.exists():
+        raise CanvasError(tr('s.snapExists'), 409)
+    dest.mkdir(parents=True)
+    shutil.copy2(root / 'project.json', dest / 'project.json')
+    for folder in ('frames', 'media'):
+        if (root / folder).exists():
+            shutil.copytree(root / folder, dest / folder)
+    if read_design(root)[0] != 'missing':
+        shutil.copy2(root / DESIGN_NAME, dest / DESIGN_NAME)
+    (dest / 'comments.json').write_text(json.dumps(read_comments(root, config['revision']), ensure_ascii=False, indent=2))
+    return {'snapshot': str(dest), 'rev': revision}
+
 
 def canvases_dir(runtime):
     return runtime / 'canvases'
@@ -2904,7 +3334,8 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
                 'port': ctx.get('port'), 'pid': os.getpid(), 'started_at': ctx.get('started_at'),
                 'version': ctx.get('version'), 'app_version': APP_VERSION,
                 'list_port': ctx.get('list_port'), 'bind': ctx.get('bind'),
-                'archived': canvas_archived(self.root)}
+                'archived': canvas_archived(self.root),
+                'remote_write_enabled': remote_write_enabled()}
     def response(self, status, value):
         data = json.dumps(value, ensure_ascii=False).encode()
         self.send_body(status, data, 'application/json; charset=utf-8', ('Cache-Control', 'no-store'))
@@ -2924,6 +3355,8 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
             return self.send_agent_page()
         if path == '/agent.md':
             return self.send_agent_md()
+        if path == '/uic.py':
+            return self.send_uic_py()
         if path == '/api/preview-hosts':
             # Fresh on each click. Concrete addresses only; wildcards stay in `listeners`.
             return self.response(200, preview_hosts_payload(self.ctx.get('listeners') or [], self.ctx.get('port')))
@@ -3562,7 +3995,8 @@ class ListHandler(Handler):
         ctx = self._list_ctx
         return {'service': 'ui-canvas-list', 'pid': os.getpid(), 'runtime': str(ctx['runtime']), 'version': ctx['version'],
                 'app_version': APP_VERSION, 'port': ctx['port'], 'started_at': ctx['started_at'], 'bind': ctx.get('bind'),
-                'id_schemes': list(ID_SCHEMES), 'routing': 'path'}
+                'id_schemes': list(ID_SCHEMES), 'routing': 'path',
+                'remote_write_enabled': remote_write_enabled()}
     def route(self):
         path = urlparse(self.path).path
         match = re.match(r'^/api/canvases/([^/]+)(?:/(rename|restore|lock|unlock))?/?$', path)
@@ -3627,6 +4061,8 @@ class ListHandler(Handler):
             return
         if bound:
             return Handler.do_GET(self)
+        if self.handle_remote_api('GET'):
+            return
         path, cid, action = self.route()
         try:
             if path == '/healthz':
@@ -3637,6 +4073,8 @@ class ListHandler(Handler):
                 return self.send_agent_page()
             if path == '/agent.md':
                 return self.send_agent_md()
+            if path == '/uic.py':
+                return self.send_uic_py()
             if path == '/api/lang':
                 return self.lang_get()
             if path == '/api/agent-custom':
@@ -3721,6 +4159,8 @@ class ListHandler(Handler):
             return self.lang_post()
         if path == '/api/agent-custom':
             return self.agent_custom_post()
+        if self.handle_remote_api('POST'):
+            return
         self.mutate('POST')
     def do_PATCH(self):
         bound = self.bind_canvas()
@@ -3735,6 +4175,8 @@ class ListHandler(Handler):
             return
         if bound:
             return Handler.do_PUT(self)
+        if self.handle_remote_api('PUT'):
+            return
         self.send_error(405)
     def do_DELETE(self):
         bound = self.bind_canvas()
@@ -3742,7 +4184,125 @@ class ListHandler(Handler):
             return
         if bound:
             return Handler.do_DELETE(self)
+        if self.handle_remote_api('DELETE'):
+            return
         self.mutate('DELETE')
+    def require_remote_write(self):
+        """Bearer auth for remote writes. Browser Origin is not required."""
+        failure = remote_write_auth_failure(self.headers)
+        if failure is None:
+            return True
+        status, payload = failure
+        self.reply(status, payload)
+        return False
+    def handle_remote_api(self, method):
+        """List-service remote canvas API. True when this method answered the request."""
+        path = urlparse(self.path).path
+        if method == 'POST' and path in ('/api/canvases', '/api/canvases/'):
+            self.remote_create()
+            return True
+        files = REMOTE_FILES_RE.match(path)
+        if files:
+            self.remote_files(method, unquote(files.group(1)), files.group(2))
+            return True
+        reply = REMOTE_REPLY_RE.match(path)
+        if reply:
+            if method != 'POST':
+                self.reply(405, {'error': tr('s.methodNotAllowed')})
+            else:
+                self.remote_reply(unquote(reply.group(1)), unquote(reply.group(2)))
+            return True
+        snap = REMOTE_SNAPSHOT_RE.match(path)
+        if snap:
+            if method != 'POST':
+                self.reply(405, {'error': tr('s.methodNotAllowed')})
+            else:
+                self.remote_snapshot(unquote(snap.group(1)))
+            return True
+        return False
+    def remote_canvas_dir(self, cid):
+        return find_canvas(self._list_ctx['runtime'], cid)
+    def remote_create(self):
+        if not self.require_remote_write():
+            return
+        try:
+            payload = read_optional_json_body(self, REMOTE_JSON_LIMIT)
+            name = payload.get('name')
+            if name is None:
+                name = REMOTE_DEFAULT_NAME
+            result = new_canvas(self._list_ctx['runtime'], name, bind=self._list_ctx.get('bind'),
+                                list_port=self._list_ctx.get('port'))
+        except CanvasError as error:
+            return self.reply(error.status, {'error': str(error)})
+        finally:
+            self._list_ctx['cache'].invalidate()
+        self.reply(201, result)
+    def remote_files(self, method, cid, raw_relpath):
+        relpath = None if raw_relpath in (None, '') else unquote(raw_relpath)
+        if method == 'GET':
+            try:
+                cdir = self.remote_canvas_dir(cid)
+                if relpath is None:
+                    return self.reply(200, {'id': parse_live_dir(cdir.name)[0], 'files': list_remote_files(cdir)})
+                path, data = read_remote_file(cdir, relpath)
+            except CanvasError as error:
+                return self.reply(error.status, {'error': str(error)})
+            content_type = self.guess_type(path)
+            if path.endswith('.json'):
+                content_type = 'application/json; charset=utf-8'
+            elif path.endswith('.md'):
+                content_type = 'text/markdown; charset=utf-8'
+            elif path.endswith('.html'):
+                content_type = 'text/html; charset=utf-8'
+            return self.send_body(200, data, content_type, ('Cache-Control', 'no-store'))
+        if method not in ('PUT', 'DELETE'):
+            return self.reply(405, {'error': tr('s.methodNotAllowed')})
+        if relpath is None:
+            return self.reply(405, {'error': tr('s.methodNotAllowed')})
+        if not self.require_remote_write():
+            return
+        runtime = self._list_ctx['runtime']
+        try:
+            with create_lock(runtime):
+                cdir = self.remote_canvas_dir(cid)
+                if method == 'PUT':
+                    result = write_remote_file(cdir, relpath, read_raw_body(self, REMOTE_FILE_LIMIT))
+                else:
+                    result = delete_remote_file(cdir, relpath)
+        except CanvasError as error:
+            return self.reply(error.status, {'error': str(error)})
+        finally:
+            self._list_ctx['cache'].invalidate()
+        self.reply(200, result)
+    def remote_reply(self, cid, comment_id):
+        if not self.require_remote_write():
+            return
+        try:
+            payload = read_json_body(self, 24000)
+            text = payload.get('text')
+            if not isinstance(text, str) or not 0 < len(text.strip()) <= 4000:
+                raise CanvasError(tr('s.commentLen'))
+            status = payload.get('status', 'changed')
+            cdir = self.remote_canvas_dir(cid)
+            refuse_if_archived(cdir)
+            comment = reply_to_comment(cdir, comment_id, text.strip(), status)
+        except CanvasError as error:
+            return self.reply(error.status, {'error': str(error)})
+        self.reply(200, {'comment': comment})
+    def remote_snapshot(self, cid):
+        if not self.require_remote_write():
+            return
+        try:
+            payload = read_optional_json_body(self, REMOTE_JSON_LIMIT)
+            revision = payload.get('revision')
+            if revision is None:
+                revision = payload.get('label')
+            cdir = self.remote_canvas_dir(cid)
+            with create_lock(self._list_ctx['runtime']):
+                result = create_canvas_snapshot(cdir, revision)
+        except CanvasError as error:
+            return self.reply(error.status, {'error': str(error)})
+        self.reply(201, result)
 
 def probe_list(port):
     state, data = probe_json(port)
@@ -4214,32 +4774,17 @@ def dispatch(args, parser):
     elif command == 'reply':
         if not args.comment_id or not args.text:
             parser.error(tr('s.replyNeeds'))
-        con = database(root)
         try:
-            with con:
-                row = con.execute('SELECT payload FROM comments WHERE id=?', (args.comment_id,)).fetchone()
-                if not row:
-                    parser.error(tr('s.noComment'))
-                comment = json.loads(row[0])
-                comment['replies'].append({'text': args.text, 'created_at': now(), 'status': args.status})
-                comment['status'] = args.status
-                con.execute('UPDATE comments SET payload=? WHERE id=?', (json.dumps(comment, ensure_ascii=False), args.comment_id))
-            print(json.dumps(comment, ensure_ascii=False))
-        finally:
-            con.close()
+            comment = reply_to_comment(root, args.comment_id, args.text, args.status)
+        except CanvasError as error:
+            parser.error(str(error))
+        print(json.dumps(comment, ensure_ascii=False))
     elif command == 'snapshot':
-        dest = inside(root / 'snapshots', config['revision'])
-        if dest.exists():
-            parser.error(tr('s.snapExists'))
-        dest.mkdir(parents=True)
-        shutil.copy2(root / 'project.json', dest / 'project.json')
-        for folder in ('frames', 'media'):
-            if (root / folder).exists():
-                shutil.copytree(root / folder, dest / folder)
-        if read_design(root)[0] != 'missing':  # keep the design notes of this revision (shown read-only in history)
-            shutil.copy2(root / DESIGN_NAME, dest / DESIGN_NAME)
-        (dest / 'comments.json').write_text(json.dumps(read_comments(root, config['revision']), ensure_ascii=False, indent=2))
-        print(json.dumps({'snapshot': str(dest)}, ensure_ascii=False))
+        try:
+            result = create_canvas_snapshot(root)
+        except CanvasError as error:
+            parser.error(str(error))
+        print(json.dumps({'snapshot': result['snapshot']}, ensure_ascii=False))
 
 if __name__ == '__main__':
     main()

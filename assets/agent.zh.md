@@ -30,7 +30,39 @@ GET <origin>/healthz
 - `bind` 是这个进程启动时得到的值（`127.0.0.1`、`auto`、`0.0.0.0`，或逗号分隔的地址）。`new` 要原样带上。省略 `--bind` 时，除非设置了 `UI_CANVAS_BIND`，否则会退回 `127.0.0.1`，手机和其他设备就打不开这个列表。
 - 当前列表的 `id_schemes` 包含 `number`。`routing` 为 `path` 时，画布在同一端口的 `/c/<id>/` 上提供。缺任一字段时，这是旧进程。不要靠杀掉进程来绕过，告诉使用者。`new` 会在不带 `--restart-if-outdated` 的情况下把这种列表重启一次，并保留 healthz 里的 bind。
 
-没有登录。谁能连上端口，谁就能读和改画布。不要把 `bind` 放宽。
+页面没有登录。谁能连上端口，谁就能读画布并使用浏览器界面。远程命令行写入需要已配置的 `UI_CANVAS_TOKEN`。不要把 `bind` 放宽。
+
+## 只用客户端时用 `uic`
+
+使用者给出远程画布 URL（`http://` 或 `https://`，路径含 `/c/<id>/`），或要求在共享服务器上新建画布时，用 `uic` 直接操作那台服务器。不要把画布拉到本机做镜像。
+
+使用者给出本地目录时，用同一套 `uic` 命令操作该目录。
+
+`uic` 从客户端配置读取 token。不要打印 token，也不要让使用者把 token 贴进对话。
+
+这台机器还没有 `uic` 时，从正在运行的列表下载（只读，不需要 token）：
+
+```bash
+curl -fsSL <origin>/uic.py -o ~/.local/bin/uic && chmod +x ~/.local/bin/uic
+```
+
+也可以保存为 `~/uic.py`，再用 `python3 ~/uic.py` 运行。客户端配置在 `~/.config/easy-ui-canvas/config.json`（权限 `0600`）。请使用者自己执行：
+
+```bash
+uic config set <name> --url <origin> --token <token> --default
+```
+
+```bash
+uic ping --server <origin>
+uic list --server <origin>
+uic create '名称' --server <origin>
+uic files <canvas-url>
+uic get <canvas-url> project.json
+uic put <canvas-url> frames/home.html --file frames/home.html
+uic comments <canvas-url>
+uic reply <canvas-url> <comment_id> '改了什么'
+uic snapshot <canvas-url>
+```
 
 这台机器上的命令行是 `<runtime>/app/scripts/canvas.py`。每次都带上 healthz 里的值：
 
@@ -117,7 +149,13 @@ python3 "<runtime>/app/scripts/canvas.py" restore --canvas 1 --runtime-dir "<run
 
 ## 新建画布
 
-没有 HTTP 创建接口。在存放 `runtime` 的那台机器上：
+在存放 `runtime` 的那台机器上，用本地命令行创建。只用客户端的同事在远程写入已开启时，用 `uic create` 在共享服务器上创建：
+
+```bash
+uic create '我的画布' --server <origin>
+```
+
+在运行目录所在机器上创建：
 
 ```bash
 python3 "<runtime>/app/scripts/canvas.py" new --name '我的画布' --runtime-dir "<runtime>" --list-port <port> --bind "<bind>"
