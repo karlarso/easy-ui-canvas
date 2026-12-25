@@ -40,6 +40,18 @@ GET <origin>/healthz
 
 `uic` 从客户端配置读取 token。不要打印 token，也不要让使用者把 token 贴进对话。
 
+这台机器还没有 `uic` 时，从正在运行的列表下载（只读，不需要 token）：
+
+```bash
+curl -fsSL <origin>/uic.py -o ~/.local/bin/uic && chmod +x ~/.local/bin/uic
+```
+
+也可以保存为 `~/uic.py`，再用 `python3 ~/uic.py` 运行。客户端配置在 `~/.config/easy-ui-canvas/config.json`（权限 `0600`）。请使用者自己执行：
+
+```bash
+uic config set <name> --url <origin> --token <token> --default
+```
+
 ```bash
 uic ping --server <origin>
 uic list --server <origin>

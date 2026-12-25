@@ -125,20 +125,21 @@ uname -s | grep -q Darwin && command -v launchctl                        # macOS
 - 画布由列表进程提供。从多端口版本升级时，先停掉残留的旧 `canvas.py serve` 进程。
 - 绑定不是默认值时，在 `ensure-list` / `list-serve` / `new` 上传 `--bind <HOST>`；只有在使用者同意你修改其 shell 配置文件时，才在服务环境和使用者自己的 shell 中设置 `UI_CANVAS_BIND`（否则只传 `--bind`）。
 - 未经询问，不要把这些 export 写进使用者的 shell 配置文件。
-- 可选的远程写入：询问是否有同事要从其他机器用 `uic` 创建或修改画布。如果需要，由使用者自己把非空的 `UI_CANVAS_TOKEN` 放进列表进程环境，或写入 `.env`（当前目录、运行目录或安装根目录）。你不得写入或回显该 token（安全底线第 5 条）。列表重启后，`GET /healthz` 的 `remote_write_enabled` 为 true。没人需要远程命令行写入时，不要配置 token。
+- 可选的远程写入：询问是否有同事要从其他机器用 `uic` 创建或修改画布。如果需要，由使用者自己把非空的 `UI_CANVAS_TOKEN` 放进列表进程环境，或写入 `.env`（当前目录、运行目录或安装根目录）。你不得写入或回显该 token（安全底线第 5 条）。`.env` 在每次请求时读取，新增或修改后立即生效：不必重启，`GET /healthz` 的 `remote_write_enabled` 即为 true。只写在进程环境里的 token 仍需重启该进程。没人需要远程命令行写入时，不要配置 token。
 
 ### 只用客户端的 `uic.py`
 
-只需要命令行的同事复制 `scripts/uic.py` 即可（Python 3.9+，只用标准库），不必安装服务器。由他们自己保存每个列表源站和 token：
+局域网或 Tailscale 上只需要命令行的同事，可以从正在运行的列表下载，不必访问 GitHub（Python 3.9+，只用标准库），也不必安装服务器。由他们自己保存每个列表源站和 token。客户端配置在 `~/.config/easy-ui-canvas/config.json`（权限 `0600`）：
 
 ```bash
+curl -fsSL http://<HOST>:<LIST_PORT>/uic.py -o uic.py
 python3 uic.py config set company --url http://<HOST>:<LIST_PORT> --token <TOKEN> --default
 python3 uic.py ping
 python3 uic.py list
 python3 uic.py create '我的画布'
 ```
 
-`uic config show` 会遮盖 token。为某个源站保存的 token 不会发到另一个源站。
+也可以从安装目录复制 `scripts/uic.py`。`uic config show` 会遮盖 token。为某个源站保存的 token 不会发到另一个源站。
 
 ## 6. 复述计划并请使用者确认
 

@@ -23,6 +23,7 @@ for a legacy trash directory also moves it back into canvases/<id>/.
 The list and each canvas serve the same agent guide at /agent (HTML) and /agent.md
 (plain Markdown). A non-empty AGENT.custom.md in the runtime root is appended to both
 languages under "## Additional instructions". A canvas does not write that file.
+The list and each canvas also serve the standalone CLI at /uic.py (read-only, no token).
 The list's /healthz advertises id_schemes and routing "path". A list that lacks either
 is an older process: ensure-list (and new, before it allocates) restarts it once.
 Servers listen on 127.0.0.1 only unless --bind/--host or $UI_CANVAS_BIND says otherwise (there is no authentication).
@@ -1020,6 +1021,14 @@ class RequestMixin:
         page = inject_i18n(page, self.lang_runtime())
         self.send_body(200, page.encode('utf-8'), 'text/html; charset=utf-8',
                        ('Cache-Control', 'no-store'), ('Content-Language', lang))
+    def send_uic_py(self):
+        """GET /uic.py: the standalone CLI from this running app copy. Read-only, no token."""
+        path = BUNDLE / 'scripts' / 'uic.py'
+        if not path.is_file():
+            return self.send_error(404)
+        self.send_body(200, path.read_bytes(), 'text/x-python; charset=utf-8',
+                       ('Cache-Control', 'no-store'),
+                       ('X-Content-Type-Options', 'nosniff'))
 
 # ---------------------------------------------------------------------------
 # Runtime layout, configuration
@@ -3346,6 +3355,8 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
             return self.send_agent_page()
         if path == '/agent.md':
             return self.send_agent_md()
+        if path == '/uic.py':
+            return self.send_uic_py()
         if path == '/api/preview-hosts':
             # Fresh on each click. Concrete addresses only; wildcards stay in `listeners`.
             return self.response(200, preview_hosts_payload(self.ctx.get('listeners') or [], self.ctx.get('port')))
@@ -4062,6 +4073,8 @@ class ListHandler(Handler):
                 return self.send_agent_page()
             if path == '/agent.md':
                 return self.send_agent_md()
+            if path == '/uic.py':
+                return self.send_uic_py()
             if path == '/api/lang':
                 return self.lang_get()
             if path == '/api/agent-custom':

@@ -125,20 +125,21 @@ How the settings reach the processes:
 - Canvases are served by the list process. After upgrading from a multi-port version, stop leftover `canvas.py serve` processes.
 - For a non-default bind, pass `--bind <HOST>` on `ensure-list` / `list-serve` / `new`, or set `UI_CANVAS_BIND` in the service environment and in the user's own shell only if the user agrees to you editing their shell profile (otherwise just pass `--bind`).
 - Do not write these exports into the user's shell profile without asking.
-- Optional remote writes: ask whether teammates on other machines will create or edit canvases with `uic`. If yes, the user puts a non-empty `UI_CANVAS_TOKEN` in the list process environment or in a `.env` file (cwd, runtime directory, or install root). You do not write or echo the token (safety rule 5). After the list restarts, `GET /healthz` reports `remote_write_enabled: true`. Leave the token unset when nobody needs remote CLI writes.
+- Optional remote writes: ask whether teammates on other machines will create or edit canvases with `uic`. If yes, the user puts a non-empty `UI_CANVAS_TOKEN` in the list process environment or in a `.env` file (cwd, runtime directory, or install root). You do not write or echo the token (safety rule 5). `.env` is read on each request, so adding or updating it takes effect immediately: `GET /healthz` reports `remote_write_enabled: true` without a restart. A token set only in the process environment still needs that process restarted. Leave the token unset when nobody needs remote CLI writes.
 
 ### Client-only `uic.py`
 
-A teammate who only needs the CLI copies `scripts/uic.py` (Python 3.9+, standard library only). They do not install the server. They save each list origin and token themselves:
+A teammate on the LAN or Tailscale who only needs the CLI can download it from the running list, with no GitHub access (Python 3.9+, standard library only). They do not install the server. They save each list origin and token themselves. Client config is `~/.config/easy-ui-canvas/config.json` (`0600`):
 
 ```bash
+curl -fsSL http://<HOST>:<LIST_PORT>/uic.py -o uic.py
 python3 uic.py config set company --url http://<HOST>:<LIST_PORT> --token <TOKEN> --default
 python3 uic.py ping
 python3 uic.py list
 python3 uic.py create 'My canvas'
 ```
 
-`uic config show` masks tokens. A token stored for one origin is never sent to a different origin.
+They can also copy `scripts/uic.py` from the install directory. `uic config show` masks tokens. A token stored for one origin is never sent to a different origin.
 
 ## 6. Confirm the plan
 
