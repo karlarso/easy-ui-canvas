@@ -52,6 +52,10 @@ MARKERS = (
     'AGENT.custom.md',
     'POST <origin>/api/agent-custom',
     '## Additional instructions',
+    'uic ping --server <origin>',
+    'uic create',
+    'uic files <canvas-url>',
+    '/c/<id>/',
 )
 
 

@@ -673,7 +673,7 @@ $('export-cancel').onclick=closeExportDialog;
 $('export-close').onclick=closeExportDialog;
 exportDialog.addEventListener('cancel',()=>{exportTicket++});
 exportDialog.addEventListener('click',e=>{if(e.target!==exportDialog)return;const r=exportDialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeExportDialog()});
-let listPort=4042;const refInfo={canvasId:'',rev:''};const loadListPort=()=>fetch(canvasApi('/healthz'),{cache:'no-store'}).then(r=>r.json()).then(h=>{if(h&&h.list_port)listPort=h.list_port;if(h&&typeof h.display_id==='string'&&h.display_id)refInfo.canvasId=h.display_id;else if(h&&typeof h.id==='string')refInfo.canvasId=h.id}).catch(()=>{});loadListPort();
+let listPort=4042,remoteWriteEnabled=false;const refInfo={canvasId:'',rev:''};const loadListPort=()=>fetch(canvasApi('/healthz'),{cache:'no-store'}).then(r=>r.json()).then(h=>{if(h&&h.list_port)listPort=h.list_port;if(h&&typeof h.display_id==='string'&&h.display_id)refInfo.canvasId=h.display_id;else if(h&&typeof h.id==='string')refInfo.canvasId=h.id;remoteWriteEnabled=!!(h&&h.remote_write_enabled)}).catch(()=>{});loadListPort();
 $('services').onclick=()=>{window.open('/','_blank','noopener');loadListPort()};$('shortcuts').onclick=()=>{$('shortcuts-dialog').showModal()};$('close-shortcuts').onclick=()=>{$('shortcuts-dialog').close()};
 $('zoom-out').onclick=()=>centerZoom(scale/1.2);$('zoom-in').onclick=()=>centerZoom(scale*1.2);
 // Zoom dropdown: the same fit / centerZoom functions the old buttons used; the button label follows the scale (apply()).
@@ -1124,15 +1124,21 @@ function historyCopyIsLive(rev){
 function historyHandoffText(url){
  if(histLinkLive){
   const agent=String(location.origin||'').replace(/\/+$/,'')+'/agent.md';
-  return tr('c.handoffLive',{agent:agent,url:url});
+  let text=tr('c.handoffLive',{agent:agent,url:url});
+  if(remoteWriteEnabled)text+=' '+tr('c.handoffUic',{url:url});
+  return text;
  }
  return tr('c.handoffSnap',{url:url});
 }
 function histHandoffSay(text){const status=$('hist-handoff-status');status.hidden=!text;status.textContent=text||''}
 function closeHistoryHandoffDialog(){const dlg=$('hist-handoff-dialog');if(dlg&&dlg.open)dlg.close()}
-function openHistoryHandoff(url){
+async function openHistoryHandoff(url){
  histHandoffUrl=String(url||'');
  $('hist-handoff-url').textContent=histHandoffUrl;
+ try{
+  const health=await fetch(canvasApi('/healthz'),{cache:'no-store'}).then(r=>r.json());
+  remoteWriteEnabled=!!(health&&health.remote_write_enabled);
+ }catch(e){}
  $('hist-handoff-text').value=historyHandoffText(histHandoffUrl);
  histHandoffSay('');
  const dlg=$('hist-handoff-dialog');if(!dlg.open)dlg.showModal();

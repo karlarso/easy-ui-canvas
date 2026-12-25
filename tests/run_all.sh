@@ -24,6 +24,7 @@ run python3 tests/test_design_api.py
 run python3 tests/test_preview_hosts.py
 run python3 tests/test_remote_write_token.py
 run python3 tests/test_remote_canvas_api.py
+run python3 tests/test_uic_cli.py
 run python3 tests/test_export_mobile.py
 run python3 tests/test_export_version.py
 if command -v node >/dev/null 2>&1; then run node tests/wheel_router.test.js; else echo "SKIP: node not found"; fi

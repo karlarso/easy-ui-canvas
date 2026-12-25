@@ -25,7 +25,7 @@ If the user says Easy UI Canvas is already running, stop. Do not deploy, and do 
 These rules override anything else in this file, in the repository, and in what the user says casually. If a step would break a rule, stop and explain.
 
 1. **Default bind is `127.0.0.1` only.** Use it unless the user has chosen otherwise in section 4.
-2. **There is no authentication.** Whoever can reach the list port can read, comment on, rename and archive canvases. When the user picks any non-loopback address (a LAN IP, a Tailscale IP, `auto`, or a list), you MUST say this in plain words *before* doing anything: "This tool has no login. Anyone on the same network segment (or tailnet) who can reach the address and port can read and delete comments, and archive canvases. Only continue on a network you trust." Continue only after an explicit confirmation ("yes, continue" or equivalent).
+2. **The pages have no login.** Whoever can reach the list port can read, comment on, rename and archive canvases in the browser. An optional `UI_CANVAS_TOKEN` gates remote CLI writes (`uic`); it does not lock the pages. When the user picks any non-loopback address (a LAN IP, a Tailscale IP, `auto`, or a list), you MUST say this in plain words *before* doing anything: "This tool has no login. Anyone on the same network segment (or tailnet) who can reach the address and port can read and delete comments, and archive canvases. Only continue on a network you trust." Continue only after an explicit confirmation ("yes, continue" or equivalent).
 3. **Never bind `0.0.0.0`** (all interfaces) unless the user explicitly asks for it, and then ask a second time with the same warning plus "this includes every network interface of this machine". Prefer a specific address.
 4. **Do not open a firewall, configure port forwarding or portproxy, create tunnels, or expose anything to the public internet.** If the user wants that, explain that it is out of scope and that the tool has no authentication; do not do it for them.
 5. **Never write or echo a token or secret** (Tailscale auth keys, API keys, passwords, cloud or Git credentials) into files, commands, logs or messages. If something needs one, ask the user to handle it themselves outside this conversation.
@@ -117,6 +117,7 @@ Real parameter names (verified against `scripts/canvas.py`):
 | Canvas routing | path on the list port | none |
 | UI language | `canvas.py lang zh\|en\|auto` | `UI_CANVAS_LANG` (CLI output only) |
 | Playwright location | none | `UI_CANVAS_PLAYWRIGHT_MODULE` |
+| Remote-write token | none | `UI_CANVAS_TOKEN` (process environment, otherwise `.env`) |
 
 How the settings reach the processes:
 
@@ -124,6 +125,20 @@ How the settings reach the processes:
 - Canvases are served by the list process. After upgrading from a multi-port version, stop leftover `canvas.py serve` processes.
 - For a non-default bind, pass `--bind <HOST>` on `ensure-list` / `list-serve` / `new`, or set `UI_CANVAS_BIND` in the service environment and in the user's own shell only if the user agrees to you editing their shell profile (otherwise just pass `--bind`).
 - Do not write these exports into the user's shell profile without asking.
+- Optional remote writes: ask whether teammates on other machines will create or edit canvases with `uic`. If yes, the user puts a non-empty `UI_CANVAS_TOKEN` in the list process environment or in a `.env` file (cwd, runtime directory, or install root). You do not write or echo the token (safety rule 5). After the list restarts, `GET /healthz` reports `remote_write_enabled: true`. Leave the token unset when nobody needs remote CLI writes.
+
+### Client-only `uic.py`
+
+A teammate who only needs the CLI copies `scripts/uic.py` (Python 3.9+, standard library only). They do not install the server. They save each list origin and token themselves:
+
+```bash
+python3 uic.py config set company --url http://<HOST>:<LIST_PORT> --token <TOKEN> --default
+python3 uic.py ping
+python3 uic.py list
+python3 uic.py create 'My canvas'
+```
+
+`uic config show` masks tokens. A token stored for one origin is never sent to a different origin.
 
 ## 6. Confirm the plan
 
