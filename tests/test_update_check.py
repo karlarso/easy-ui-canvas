@@ -57,7 +57,7 @@ class UpdateCheckUnitTest(unittest.TestCase):
             payload = canvas_mod.update_check_payload()
         fetch.assert_not_called()
         self.assertEqual(payload, {
-            'current': '1.1.1', 'latest': None, 'has_update': False,
+            'current': '1.2.0', 'latest': None, 'has_update': False,
             'release_url': None, 'checked_at': None,
         })
 
@@ -67,20 +67,20 @@ class UpdateCheckUnitTest(unittest.TestCase):
 
         def fake_fetch():
             calls['n'] += 1
-            return '1.2.0', 'https://github.com/karlarso/easy-ui-canvas/releases/tag/v1.2.0'
+            return '1.3.0', 'https://github.com/karlarso/easy-ui-canvas/releases/tag/v1.3.0'
 
         with mock.patch.object(canvas_mod.time, 'monotonic', lambda: clock['now']), \
                 mock.patch.object(canvas_mod, 'fetch_latest_release', fake_fetch):
             first = wait_payload()
-            self.assertEqual(first['current'], '1.1.1')
-            self.assertEqual(first['latest'], '1.2.0')
+            self.assertEqual(first['current'], '1.2.0')
+            self.assertEqual(first['latest'], '1.3.0')
             self.assertTrue(first['has_update'])
-            self.assertEqual(first['release_url'], 'https://github.com/karlarso/easy-ui-canvas/releases/tag/v1.2.0')
+            self.assertEqual(first['release_url'], 'https://github.com/karlarso/easy-ui-canvas/releases/tag/v1.3.0')
             self.assertTrue(first['checked_at'])
             self.assertEqual(calls['n'], 1)
             clock['now'] += canvas_mod.UPDATE_CHECK_TTL - 1
             cached = canvas_mod.update_check_payload()
-            self.assertEqual(cached['latest'], '1.2.0')
+            self.assertEqual(cached['latest'], '1.3.0')
             self.assertEqual(calls['n'], 1)
             clock['now'] += 2
             canvas_mod.update_check_payload()
@@ -115,9 +115,9 @@ class UpdateCheckUnitTest(unittest.TestCase):
 
     def test_same_version_is_not_an_update(self):
         with mock.patch.object(canvas_mod, 'fetch_latest_release',
-                               return_value=('1.1.1', 'https://github.com/karlarso/easy-ui-canvas/releases/tag/v1.1.1')):
+                               return_value=('1.2.0', 'https://github.com/karlarso/easy-ui-canvas/releases/tag/v1.2.0')):
             payload = wait_payload()
-        self.assertEqual(payload['latest'], '1.1.1')
+        self.assertEqual(payload['latest'], '1.2.0')
         self.assertFalse(payload['has_update'])
         self.assertIsNone(payload['release_url'])
 
@@ -152,7 +152,7 @@ class UpdateCheckEndpointTest(unittest.TestCase):
         with urllib.request.urlopen(self.base + '/api/update-check', timeout=5) as response:
             payload = json.loads(response.read().decode())
         self.assertEqual(sorted(payload), ['checked_at', 'current', 'has_update', 'latest', 'release_url'])
-        self.assertEqual(payload['current'], '1.1.1')
+        self.assertEqual(payload['current'], '1.2.0')
         self.assertIsNone(payload['latest'])
         self.assertFalse(payload['has_update'])
         self.assertIsNone(payload['release_url'])

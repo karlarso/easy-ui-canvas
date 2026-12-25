@@ -69,7 +69,7 @@ class AppVersionTest(unittest.TestCase):
         return result.stdout
 
     def test_semver_is_the_single_source_and_hash_is_unchanged(self):
-        self.assertEqual(canvas_mod.APP_VERSION, '1.1.1')
+        self.assertEqual(canvas_mod.APP_VERSION, '1.2.0')
         self.assertTrue(canvas_mod.SEMVER_RE.fullmatch(canvas_mod.APP_VERSION))
         self.assertFalse((ROOT / 'VERSION').exists())
         hashed = canvas_mod.bundle_version()
@@ -78,37 +78,37 @@ class AppVersionTest(unittest.TestCase):
         marker = Path(self.tmp) / 'app' / 'VERSION'
         self.assertEqual(marker.read_text(encoding='utf-8').strip(), hashed)
         copied = (Path(self.tmp) / 'app' / 'scripts' / 'canvas.py').read_text(encoding='utf-8')
-        self.assertIn("APP_VERSION = '1.1.1'", copied)
+        self.assertIn("APP_VERSION = '1.2.0'", copied)
         pin = Path(self.tmp) / 'run' / 'app-pin' / 'scripts' / 'canvas.py'
         if pin.is_file():
-            self.assertIn("APP_VERSION = '1.1.1'", pin.read_text(encoding='utf-8'))
+            self.assertIn("APP_VERSION = '1.2.0'", pin.read_text(encoding='utf-8'))
             self.assertEqual((Path(self.tmp) / 'run' / 'app-pin' / 'VERSION').read_text(encoding='utf-8').strip(), hashed)
 
     def test_cli_version_flag(self):
         hashed = canvas_mod.bundle_version()
         result = subprocess.run([sys.executable, SCRIPT, '--version'], capture_output=True, text=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), 'easy-ui-canvas 1.1.1 (%s)' % hashed)
+        self.assertEqual(result.stdout.strip(), 'easy-ui-canvas 1.2.0 (%s)' % hashed)
         synced = str(Path(self.tmp) / 'app' / 'scripts' / 'canvas.py')
         copied = subprocess.run([sys.executable, synced, '--version'], capture_output=True, text=True, timeout=20)
         self.assertEqual(copied.returncode, 0, copied.stderr)
-        self.assertEqual(copied.stdout.strip(), 'easy-ui-canvas 1.1.1 (%s)' % hashed)
+        self.assertEqual(copied.stdout.strip(), 'easy-ui-canvas 1.2.0 (%s)' % hashed)
 
     def test_healthz_and_list_api_expose_app_version(self):
         hashed = canvas_mod.bundle_version()
         listing = http_json(self.base + '/healthz')
         self.assertEqual(listing['version'], hashed)
-        self.assertEqual(listing['app_version'], '1.1.1')
+        self.assertEqual(listing['app_version'], '1.2.0')
         cid = self.created['id']
         canvas = http_json(self.base + '/c/%s/healthz' % cid)
         self.assertEqual(canvas['version'], hashed)
-        self.assertEqual(canvas['app_version'], '1.1.1')
+        self.assertEqual(canvas['app_version'], '1.2.0')
         live = http_json(self.base + '/api/canvases')
         self.assertEqual(live['version'], hashed)
-        self.assertEqual(live['app_version'], '1.1.1')
+        self.assertEqual(live['app_version'], '1.2.0')
         archived = http_json(self.base + '/api/canvases?archived=1')
         self.assertEqual(archived['version'], hashed)
-        self.assertEqual(archived['app_version'], '1.1.1')
+        self.assertEqual(archived['app_version'], '1.2.0')
         self.assertTrue(archived.get('archived'))
 
     def test_ensure_list_json_keeps_hash_and_adds_app_version(self):
@@ -116,17 +116,17 @@ class AppVersionTest(unittest.TestCase):
         before = http_json(self.base + '/healthz')
         reported = json.loads(self.cli('ensure-list'))
         self.assertEqual(reported['version'], hashed)
-        self.assertEqual(reported['app_version'], '1.1.1')
+        self.assertEqual(reported['app_version'], '1.2.0')
         self.assertFalse(reported['restarted'])
         after = http_json(self.base + '/healthz')
         self.assertEqual(after['pid'], before['pid'])
         again = json.loads(self.cli('ensure-list', '--restart-if-outdated'))
         self.assertEqual(again['version'], hashed)
-        self.assertEqual(again['app_version'], '1.1.1')
+        self.assertEqual(again['app_version'], '1.2.0')
         self.assertFalse(again['restarted'])
         self.assertEqual(http_json(self.base + '/healthz')['pid'], before['pid'])
         log = (Path(self.tmp) / 'logs' / 'list.log').read_text(encoding='utf-8')
-        self.assertIn('"app_version": "1.1.1"', log)
+        self.assertIn('"app_version": "1.2.0"', log)
 
     def test_restart_if_outdated_still_uses_the_content_hash(self):
         src = Path(tempfile.mkdtemp(prefix='uic-semver-src-'))
@@ -175,10 +175,10 @@ class AppVersionTest(unittest.TestCase):
         self.assertTrue(restarted['restarted'])
         self.assertNotEqual(restarted['pid'], first['pid'])
         self.assertEqual(restarted['version'], new_hash)
-        self.assertEqual(restarted['app_version'], '1.1.1')
+        self.assertEqual(restarted['app_version'], '1.2.0')
         health = http_json('http://127.0.0.1:%d/healthz' % port)
         self.assertEqual(health['version'], new_hash)
-        self.assertEqual(health['app_version'], '1.1.1')
+        self.assertEqual(health['app_version'], '1.2.0')
 
     def test_serve_project_dir_healthz_includes_app_version(self):
         project = Path(self.tmp) / 'solo-project'
@@ -200,13 +200,13 @@ class AppVersionTest(unittest.TestCase):
             except Exception:
                 time.sleep(0.1)
         self.assertIsNotNone(health, log.read_text(encoding='utf-8'))
-        self.assertEqual(health['app_version'], '1.1.1')
+        self.assertEqual(health['app_version'], '1.2.0')
         self.assertRegex(health['version'], HASH_RE)
         self.assertEqual(health['service'], 'ui-canvas')
         proc.terminate()
         proc.wait(timeout=5)
         started = log.read_text(encoding='utf-8')
-        self.assertIn('"app_version": "1.1.1"', started)
+        self.assertIn('"app_version": "1.2.0"', started)
 
 
 if __name__ == '__main__':
