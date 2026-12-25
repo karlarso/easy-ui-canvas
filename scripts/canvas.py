@@ -31,6 +31,7 @@ import argparse
 import errno
 import gzip
 import hashlib
+import hmac
 import http.client
 import ipaddress
 import json
@@ -1108,6 +1109,117 @@ def list_port_value(value=None):
     if not 1 <= port <= 65535:
         raise CanvasError(tr('s.listPortBad'))
     return port
+
+# Optional remote-write token. Process env UI_CANVAS_TOKEN wins over a .env file.
+# Empty or whitespace-only values count as unconfigured. The raw token is never logged.
+WRITE_TOKEN_ENV = 'UI_CANVAS_TOKEN'
+ENV_FILE_ENV = 'UI_CANVAS_ENV_FILE'
+_ENV_ASSIGN_RE = re.compile(r'^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$')
+
+
+def parse_env_text(text):
+    """Parse a minimal .env document. Comments, blank lines, export, and quotes."""
+    values = {}
+    if text.startswith('\ufeff'):
+        text = text[1:]
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith('#'):
+            continue
+        match = _ENV_ASSIGN_RE.match(line)
+        if not match:
+            continue
+        key, rest = match.group(1), match.group(2).strip()
+        values[key] = _env_value(rest)
+    return values
+
+
+def _env_value(rest):
+    if not rest:
+        return ''
+    quote = rest[0]
+    if quote in ('"', "'"):
+        end = rest.find(quote, 1)
+        return rest[1:] if end == -1 else rest[1:end]
+    if ' #' in rest:
+        rest = rest.split(' #', 1)[0].rstrip()
+    return rest
+
+
+def env_file_paths():
+    """Lookup order: $UI_CANVAS_ENV_FILE, then cwd, runtime dir, and the install root."""
+    explicit = os.environ.get(ENV_FILE_ENV, '').strip()
+    if explicit:
+        return [Path(explicit).expanduser()]
+    found = []
+    for path in (Path.cwd() / '.env', runtime_dir() / '.env', BUNDLE / '.env'):
+        if path not in found:
+            found.append(path)
+    return found
+
+
+def load_env_file():
+    """Read the first existing .env candidate. Missing or unreadable files yield {}."""
+    for path in env_file_paths():
+        try:
+            if path.is_file():
+                return parse_env_text(path.read_text(encoding='utf-8'))
+        except OSError:
+            continue
+    return {}
+
+
+def _normalize_write_token(value):
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def configured_write_token():
+    """Non-empty write token, or None. Process env wins over .env, including an empty env value."""
+    if WRITE_TOKEN_ENV in os.environ:
+        return _normalize_write_token(os.environ.get(WRITE_TOKEN_ENV))
+    return _normalize_write_token(load_env_file().get(WRITE_TOKEN_ENV))
+
+
+def remote_write_enabled():
+    return configured_write_token() is not None
+
+
+def _write_tokens_equal(provided, expected):
+    """Constant-time compare. Hash first so unequal lengths stay safe on Python 3.9."""
+    left = hashlib.sha256(provided.encode('utf-8')).digest()
+    right = hashlib.sha256(expected.encode('utf-8')).digest()
+    return hmac.compare_digest(left, right)
+
+
+def bearer_token_from_headers(headers):
+    """Return the Bearer credential, or None when the header is missing or malformed."""
+    raw = headers.get('Authorization') if headers is not None else None
+    if not isinstance(raw, str):
+        return None
+    parts = raw.split(None, 1)
+    if len(parts) != 2 or parts[0].lower() != 'bearer':
+        return None
+    token = parts[1].strip()
+    return token or None
+
+
+def remote_write_auth_failure(headers):
+    """None when the remote-write request is authorized.
+
+    Otherwise (status, payload) for a JSON error reply. 403 when no token is
+    configured; 401 when the Bearer credential is missing, malformed, or wrong.
+    The payload never includes the configured token.
+    """
+    expected = configured_write_token()
+    if expected is None:
+        return 403, {'error': tr('s.remoteWriteDisabled')}
+    provided = bearer_token_from_headers(headers)
+    if provided is None or not _write_tokens_equal(provided, expected):
+        return 401, {'error': tr('s.remoteWriteUnauthorized')}
+    return None
 
 def canvases_dir(runtime):
     return runtime / 'canvases'
@@ -2904,7 +3016,8 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
                 'port': ctx.get('port'), 'pid': os.getpid(), 'started_at': ctx.get('started_at'),
                 'version': ctx.get('version'), 'app_version': APP_VERSION,
                 'list_port': ctx.get('list_port'), 'bind': ctx.get('bind'),
-                'archived': canvas_archived(self.root)}
+                'archived': canvas_archived(self.root),
+                'remote_write_enabled': remote_write_enabled()}
     def response(self, status, value):
         data = json.dumps(value, ensure_ascii=False).encode()
         self.send_body(status, data, 'application/json; charset=utf-8', ('Cache-Control', 'no-store'))
@@ -3562,7 +3675,8 @@ class ListHandler(Handler):
         ctx = self._list_ctx
         return {'service': 'ui-canvas-list', 'pid': os.getpid(), 'runtime': str(ctx['runtime']), 'version': ctx['version'],
                 'app_version': APP_VERSION, 'port': ctx['port'], 'started_at': ctx['started_at'], 'bind': ctx.get('bind'),
-                'id_schemes': list(ID_SCHEMES), 'routing': 'path'}
+                'id_schemes': list(ID_SCHEMES), 'routing': 'path',
+                'remote_write_enabled': remote_write_enabled()}
     def route(self):
         path = urlparse(self.path).path
         match = re.match(r'^/api/canvases/([^/]+)(?:/(rename|restore|lock|unlock))?/?$', path)
