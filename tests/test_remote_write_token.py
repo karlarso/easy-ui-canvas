@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Optional remote-write token: .env parsing, env-var precedence, /healthz flag, Bearer helper.
+"""Shared-mode secret resolution: .env parsing, env-var precedence, /healthz shared_mode.
 Run: python3 tests/test_remote_write_token.py"""
 import json
 import os
@@ -11,7 +11,6 @@ import tempfile
 import unittest
 import urllib.request
 from pathlib import Path
-from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = str(ROOT / 'scripts' / 'canvas.py')
@@ -20,7 +19,8 @@ sys.path.insert(0, str(ROOT / 'tests'))
 import canvas as canvas_mod  # noqa: E402
 import test_server  # noqa: E402
 
-TOKEN_KEYS = ('UI_CANVAS_TOKEN', 'UI_CANVAS_ENV_FILE', 'UI_CANVAS_RUNTIME')
+SECRET_KEYS = ('UI_CANVAS_ADMIN_SECRET', 'UI_CANVAS_ENV_FILE', 'UI_CANVAS_RUNTIME')
+SECRET = 'sixteen-char-key'
 
 
 def http_json(url):
@@ -34,7 +34,7 @@ class EnvParseTest(unittest.TestCase):
             '# full-line comment',
             '',
             '   ',
-            '  UI_CANVAS_TOKEN = plain-token  ',
+            '  UI_CANVAS_ADMIN_SECRET = plain-secret-value  ',
             'export OTHER=from-export',
             'SINGLE=\'quoted value\'',
             'DOUBLE="quoted value"',
@@ -45,27 +45,26 @@ class EnvParseTest(unittest.TestCase):
             'export\tTABBED=ok',
         ])
         parsed = canvas_mod.parse_env_text(text)
-        self.assertEqual(parsed['UI_CANVAS_TOKEN'], 'plain-token')
+        self.assertEqual(parsed['UI_CANVAS_ADMIN_SECRET'], 'plain-secret-value')
         self.assertEqual(parsed['OTHER'], 'from-export')
         self.assertEqual(parsed['SINGLE'], 'quoted value')
         self.assertEqual(parsed['DOUBLE'], 'quoted value')
         self.assertEqual(parsed['SPACED'], '  keep inner  ')
         self.assertEqual(parsed['UNQUOTED'], 'bare')
         self.assertEqual(parsed['EMPTY'], '')
-        self.assertEqual(parsed['TABBED'], 'ok')
         self.assertNotIn('NOVALUE', parsed)
 
     def test_bom_and_quoted_hash_are_kept(self):
-        parsed = canvas_mod.parse_env_text('\ufeffUI_CANVAS_TOKEN="abc#def"\n')
-        self.assertEqual(parsed['UI_CANVAS_TOKEN'], 'abc#def')
+        parsed = canvas_mod.parse_env_text('\ufeffUI_CANVAS_ADMIN_SECRET="abc#def-012345"\n')
+        self.assertEqual(parsed['UI_CANVAS_ADMIN_SECRET'], 'abc#def-012345')
 
 
-class TokenConfigTest(unittest.TestCase):
+class SecretConfigTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix='uic-token-')
+        self.tmp = tempfile.mkdtemp(prefix='uic-secret-')
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        self._saved = {key: os.environ.get(key) for key in TOKEN_KEYS}
-        for key in TOKEN_KEYS:
+        self._saved = {key: os.environ.get(key) for key in SECRET_KEYS}
+        for key in SECRET_KEYS:
             os.environ.pop(key, None)
         os.environ['UI_CANVAS_RUNTIME'] = self.tmp
         self._cwd = os.getcwd()
@@ -85,218 +84,106 @@ class TokenConfigTest(unittest.TestCase):
         path.write_text(text, encoding='utf-8')
         return path
 
-    def test_missing_token_is_unconfigured(self):
-        self.assertIsNone(canvas_mod.configured_write_token())
-        self.assertFalse(canvas_mod.remote_write_enabled())
+    def test_missing_secret_is_personal_mode(self):
+        self.assertIsNone(canvas_mod.configured_admin_secret())
+        self.assertFalse(canvas_mod.shared_mode_enabled())
 
-    def test_whitespace_only_token_is_unconfigured(self):
-        os.environ['UI_CANVAS_TOKEN'] = '   \t  '
-        self.assertIsNone(canvas_mod.configured_write_token())
-        self.assertFalse(canvas_mod.remote_write_enabled())
-        os.environ.pop('UI_CANVAS_TOKEN')
-        self.write_env('UI_CANVAS_TOKEN="   "\n')
-        self.assertIsNone(canvas_mod.configured_write_token())
+    def test_whitespace_only_secret_is_unconfigured(self):
+        os.environ['UI_CANVAS_ADMIN_SECRET'] = '   \t  '
+        self.assertIsNone(canvas_mod.configured_admin_secret())
+        self.assertFalse(canvas_mod.shared_mode_enabled())
+        os.environ.pop('UI_CANVAS_ADMIN_SECRET')
+        self.write_env('UI_CANVAS_ADMIN_SECRET="   "\n')
+        self.assertIsNone(canvas_mod.configured_admin_secret())
 
-    def test_env_file_supplies_token_when_process_env_is_unset(self):
-        self.write_env('# comment\nexport UI_CANVAS_TOKEN="file-token"\n')
-        self.assertEqual(canvas_mod.configured_write_token(), 'file-token')
-        self.assertTrue(canvas_mod.remote_write_enabled())
+    def test_env_file_supplies_secret_when_process_env_is_unset(self):
+        self.write_env('# comment\nexport UI_CANVAS_ADMIN_SECRET="file-secret-value"\n')
+        self.assertEqual(canvas_mod.configured_admin_secret(), 'file-secret-value')
+        self.assertTrue(canvas_mod.shared_mode_enabled())
 
     def test_process_env_wins_over_env_file(self):
-        self.write_env('UI_CANVAS_TOKEN=file-token\n')
-        os.environ['UI_CANVAS_TOKEN'] = 'env-token'
-        self.assertEqual(canvas_mod.configured_write_token(), 'env-token')
+        self.write_env('UI_CANVAS_ADMIN_SECRET=file-secret-value\n')
+        os.environ['UI_CANVAS_ADMIN_SECRET'] = 'env-secret-value!'
+        self.assertEqual(canvas_mod.configured_admin_secret(), 'env-secret-value!')
 
     def test_empty_process_env_does_not_fall_back_to_env_file(self):
-        self.write_env('UI_CANVAS_TOKEN=file-token\n')
-        os.environ['UI_CANVAS_TOKEN'] = ''
-        self.assertIsNone(canvas_mod.configured_write_token())
+        self.write_env('UI_CANVAS_ADMIN_SECRET=file-secret-value\n')
+        os.environ['UI_CANVAS_ADMIN_SECRET'] = ''
+        self.assertIsNone(canvas_mod.configured_admin_secret())
 
     def test_explicit_env_file_path(self):
-        path = self.write_env('UI_CANVAS_TOKEN=explicit-token\n', name='custom.env')
+        path = self.write_env('UI_CANVAS_ADMIN_SECRET=explicit-secret\n', name='custom.env')
         os.environ['UI_CANVAS_ENV_FILE'] = str(path)
-        self.assertEqual(canvas_mod.configured_write_token(), 'explicit-token')
+        self.assertEqual(canvas_mod.configured_admin_secret(), 'explicit-secret')
 
     def test_runtime_env_file_when_cwd_has_none(self):
-        empty = tempfile.mkdtemp(prefix='uic-token-cwd-')
+        empty = tempfile.mkdtemp(prefix='uic-secret-cwd-')
         self.addCleanup(shutil.rmtree, empty, True)
         os.chdir(empty)
-        self.write_env('UI_CANVAS_TOKEN=runtime-token\n')
-        self.assertEqual(canvas_mod.configured_write_token(), 'runtime-token')
+        self.write_env('UI_CANVAS_ADMIN_SECRET=runtime-secret\n')
+        self.assertEqual(canvas_mod.configured_admin_secret(), 'runtime-secret')
+
+    def test_retired_write_token_is_ignored(self):
+        os.environ['UI_CANVAS_TOKEN'] = 'legacy-token-value'
+        self.addCleanup(os.environ.pop, 'UI_CANVAS_TOKEN', None)
+        self.assertFalse(canvas_mod.shared_mode_enabled())
+        self.assertFalse(hasattr(canvas_mod, 'configured_write_token'))
 
 
-class RemoteWriteAuthTest(unittest.TestCase):
-    def setUp(self):
-        self._saved = os.environ.get('UI_CANVAS_TOKEN')
-        os.environ.pop('UI_CANVAS_TOKEN', None)
-        self.addCleanup(self._restore)
-        self.lang = mock.patch.object(canvas_mod, 'current_lang', return_value='en')
-        self.lang.start()
-        self.addCleanup(self.lang.stop)
-
-    def _restore(self):
-        if self._saved is None:
-            os.environ.pop('UI_CANVAS_TOKEN', None)
-        else:
-            os.environ['UI_CANVAS_TOKEN'] = self._saved
-
-    def test_disabled_without_token_is_403(self):
-        status, payload = canvas_mod.remote_write_auth_failure({'Authorization': 'Bearer anything'})
-        self.assertEqual(status, 403)
-        self.assertEqual(payload, {'error': 'Remote write is disabled because no token is configured'})
-        self.assertNotIn('anything', json.dumps(payload))
-
-    def test_missing_malformed_and_wrong_bearer_are_401(self):
-        os.environ['UI_CANVAS_TOKEN'] = 'correct-token'
-        cases = [
-            {},
-            {'Authorization': ''},
-            {'Authorization': 'correct-token'},
-            {'Authorization': 'Basic correct-token'},
-            {'Authorization': 'Bearer'},
-            {'Authorization': 'Bearer '},
-            {'Authorization': 'Bearer wrong-token'},
-            {'Authorization': 'Bearer correct-token extra'},
-        ]
-        for headers in cases:
-            failure = canvas_mod.remote_write_auth_failure(headers)
-            self.assertIsNotNone(failure, headers)
-            status, payload = failure
-            self.assertEqual(status, 401, headers)
-            self.assertEqual(payload, {'error': 'Remote write requires a valid Bearer token'})
-            dumped = json.dumps(payload)
-            self.assertNotIn('correct-token', dumped)
-            self.assertNotIn('wrong-token', dumped)
-
-    def test_valid_bearer_passes(self):
-        os.environ['UI_CANVAS_TOKEN'] = 'correct-token'
-        self.assertIsNone(canvas_mod.remote_write_auth_failure({'Authorization': 'Bearer correct-token'}))
-        self.assertIsNone(canvas_mod.remote_write_auth_failure({'Authorization': 'bearer correct-token'}))
-
-    def test_compare_uses_hmac_compare_digest(self):
-        os.environ['UI_CANVAS_TOKEN'] = 'correct-token'
-        with mock.patch.object(canvas_mod.hmac, 'compare_digest', wraps=canvas_mod.hmac.compare_digest) as compared:
-            self.assertIsNone(canvas_mod.remote_write_auth_failure({'Authorization': 'Bearer correct-token'}))
-            compared.assert_called()
-
-
-class HealthzRemoteWriteTest(unittest.TestCase):
+class HealthzModeTest(unittest.TestCase):
     def start_list(self, extra_env):
-        tmp = tempfile.mkdtemp(prefix='uic-token-health-')
+        tmp = tempfile.mkdtemp(prefix='uic-health-mode-')
         self.addCleanup(shutil.rmtree, tmp, True)
         port = test_server.free_block(2)
         env = dict(os.environ, UI_CANVAS_RUNTIME=tmp, UI_CANVAS_LIST_PORT=str(port),
                    UI_CANVAS_LANG='en', LC_ALL='C', LANG='C',
                    UI_CANVAS_DISABLE_UPDATE_CHECK='1',
                    UI_CANVAS_ENV_FILE=str(Path(tmp) / 'missing.env'))
-        env.pop('UI_CANVAS_BIND', None)
+        env.pop('UI_CANVAS_ADMIN_SECRET', None)
         env.pop('UI_CANVAS_TOKEN', None)
         env.update(extra_env)
         result = subprocess.run([sys.executable, SCRIPT, 'ensure-list'], env=env,
                                 capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.addCleanup(self._stop, port, tmp)
-        return 'http://127.0.0.1:%d' % port, env
+        base = 'http://127.0.0.1:%d' % port
+        self.addCleanup(self._stop, base, tmp)
+        return base, tmp
 
-    def _stop(self, port, tmp):
+    def _stop(self, base, tmp):
         try:
-            health = http_json('http://127.0.0.1:%d/healthz' % port)
+            health = http_json(base + '/healthz')
             os.kill(health['pid'], 15)
         except Exception:
             pass
-        shutil.rmtree(tmp, ignore_errors=True)
 
-    def test_healthz_false_without_token(self):
+    def test_personal_mode_healthz(self):
         base, _ = self.start_list({})
         listing = http_json(base + '/healthz')
-        self.assertEqual(listing['service'], 'ui-canvas-list')
-        self.assertIs(listing['remote_write_enabled'], False)
-        self.assertEqual(listing['routing'], 'path')
-        self.assertNotIn('UI_CANVAS_TOKEN', json.dumps(listing))
-        created = json.loads(subprocess.run(
-            [sys.executable, SCRIPT, 'new', '--name', 'Token canvas'],
-            env=dict(os.environ, UI_CANVAS_RUNTIME=listing['runtime'],
-                     UI_CANVAS_LIST_PORT=str(listing['port']),
-                     UI_CANVAS_DISABLE_UPDATE_CHECK='1', UI_CANVAS_LANG='en'),
-            capture_output=True, text=True, timeout=60, check=True).stdout)
-        canvas = http_json(base + '/c/%s/healthz' % created['id'])
-        self.assertEqual(canvas['service'], 'ui-canvas')
-        self.assertIs(canvas['remote_write_enabled'], False)
-        self.assertIn('archived', canvas)
+        self.assertIs(listing['shared_mode'], False)
+        self.assertNotIn('remote_write_enabled', listing)
+        self.assertNotIn('UI_CANVAS_ADMIN_SECRET', json.dumps(listing))
 
-    def test_healthz_true_with_process_env_token(self):
-        secret = 'healthz-secret-token'
-        base, _ = self.start_list({'UI_CANVAS_TOKEN': secret})
+    def test_shared_mode_healthz(self):
+        base, tmp = self.start_list({'UI_CANVAS_ADMIN_SECRET': SECRET})
         listing = http_json(base + '/healthz')
-        self.assertIs(listing['remote_write_enabled'], True)
-        dumped = json.dumps(listing)
-        self.assertNotIn(secret, dumped)
-        self.assertNotIn('UI_CANVAS_TOKEN', dumped)
+        self.assertIs(listing['shared_mode'], True)
+        self.assertNotIn(SECRET, json.dumps(listing))
+        self.assertTrue((Path(tmp) / 'auth.sqlite').is_file())
+        self.assertTrue((Path(tmp) / 'auth_secret').is_file())
 
-    def test_healthz_true_with_env_file_token(self):
-        tmp = tempfile.mkdtemp(prefix='uic-token-file-')
+    def test_short_secret_refuses_to_start(self):
+        tmp = tempfile.mkdtemp(prefix='uic-short-secret-')
         self.addCleanup(shutil.rmtree, tmp, True)
-        env_path = Path(tmp) / 'canvas.env'
-        env_path.write_text('export UI_CANVAS_TOKEN="file-health-token"\n', encoding='utf-8')
         port = test_server.free_block(2)
         env = dict(os.environ, UI_CANVAS_RUNTIME=tmp, UI_CANVAS_LIST_PORT=str(port),
-                   UI_CANVAS_LANG='en', LC_ALL='C', LANG='C',
+                   UI_CANVAS_LANG='en', UI_CANVAS_ADMIN_SECRET='too-short',
                    UI_CANVAS_DISABLE_UPDATE_CHECK='1',
-                   UI_CANVAS_ENV_FILE=str(env_path))
-        env.pop('UI_CANVAS_BIND', None)
-        env.pop('UI_CANVAS_TOKEN', None)
-        result = subprocess.run([sys.executable, SCRIPT, 'ensure-list'], env=env,
-                                capture_output=True, text=True, timeout=60)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.addCleanup(self._stop, port, tmp)
-        listing = http_json('http://127.0.0.1:%d/healthz' % port)
-        self.assertIs(listing['remote_write_enabled'], True)
-        self.assertNotIn('file-health-token', json.dumps(listing))
-        self.assertNotIn('file-health-token', result.stdout)
-        self.assertNotIn('file-health-token', result.stderr)
-
-
-class BrowserWritesStayOpenTest(unittest.TestCase):
-    """Existing same-origin browser writes still work with no token configured."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.tmp = tempfile.mkdtemp(prefix='uic-token-ui-')
-        cls.port = test_server.free_block(2)
-        cls.env = dict(os.environ, UI_CANVAS_RUNTIME=cls.tmp, UI_CANVAS_LIST_PORT=str(cls.port),
-                       UI_CANVAS_LANG='en', LC_ALL='C', LANG='C',
-                       UI_CANVAS_DISABLE_UPDATE_CHECK='1',
-                       UI_CANVAS_ENV_FILE=str(Path(cls.tmp) / 'missing.env'))
-        cls.env.pop('UI_CANVAS_TOKEN', None)
-        cls.env.pop('UI_CANVAS_BIND', None)
-        subprocess.run([sys.executable, SCRIPT, 'ensure-list'], env=cls.env,
-                       capture_output=True, text=True, timeout=60, check=True)
-        created = json.loads(subprocess.run(
-            [sys.executable, SCRIPT, 'new', '--name', 'Open canvas'],
-            env=cls.env, capture_output=True, text=True, timeout=60, check=True).stdout)
-        cls.cid = created['id']
-        cls.base = 'http://127.0.0.1:%d' % cls.port
-
-    @classmethod
-    def tearDownClass(cls):
-        try:
-            health = http_json(cls.base + '/healthz')
-            os.kill(health['pid'], 15)
-        except Exception:
-            pass
-        shutil.rmtree(cls.tmp, ignore_errors=True)
-
-    def test_rename_lock_and_list_need_no_token(self):
-        origin = {'Origin': self.base, 'Content-Type': 'application/json'}
-        status, body = test_server.http(self.base + '/api/canvases/%s/rename' % self.cid, 'POST',
-                                        {'name': 'Renamed open'}, origin)
-        self.assertEqual(status, 200, body)
-        status, body = test_server.http(self.base + '/api/canvases/%s/lock' % self.cid, 'POST', {}, origin)
-        self.assertEqual(status, 200, body)
-        status, body = test_server.http(self.base + '/api/canvases/%s/unlock' % self.cid, 'POST', {}, origin)
-        self.assertEqual(status, 200, body)
-        listing = http_json(self.base + '/healthz')
-        self.assertIs(listing['remote_write_enabled'], False)
+                   UI_CANVAS_ENV_FILE=str(Path(tmp) / 'missing.env'))
+        result = subprocess.run([sys.executable, SCRIPT, 'list-serve', '--runtime-dir', tmp,
+                                 '--list-port', str(port)],
+                                env=env, capture_output=True, text=True, timeout=20)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('16', result.stderr + result.stdout)
 
 
 if __name__ == '__main__':

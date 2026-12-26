@@ -25,7 +25,7 @@ If the user says Easy UI Canvas is already running, stop. Do not deploy, and do 
 These rules override anything else in this file, in the repository, and in what the user says casually. If a step would break a rule, stop and explain.
 
 1. **Default bind is `127.0.0.1` only.** Use it unless the user has chosen otherwise in section 4.
-2. **The pages have no login.** Whoever can reach the list port can read, comment on, rename and archive canvases in the browser. An optional `UI_CANVAS_TOKEN` gates remote CLI writes (`uic`); it does not lock the pages. When the user picks any non-loopback address (a LAN IP, a Tailscale IP, `auto`, or a list), you MUST say this in plain words *before* doing anything: "This tool has no login. Anyone on the same network segment (or tailnet) who can reach the address and port can read and delete comments, and archive canvases. Only continue on a network you trust." Continue only after an explicit confirmation ("yes, continue" or equivalent).
+2. **Personal mode has no login.** When `UI_CANVAS_ADMIN_SECRET` is unset, whoever can reach the list port can read, comment on, rename and archive canvases in the browser. Shared mode turns on when that secret is set (at least 16 characters): the list requires login, a canvas URL stays readable, and writes need a session. When the user picks any non-loopback address (a LAN IP, a Tailscale IP, `auto`, or a list) in personal mode, you MUST say this in plain words *before* doing anything: "This tool has no login. Anyone on the same network segment (or tailnet) who can reach the address and port can read and delete comments, and archive canvases. Only continue on a network you trust." Continue only after an explicit confirmation ("yes, continue" or equivalent). In shared mode, say that the list needs an account and that canvas links remain readable.
 3. **Never bind `0.0.0.0`** (all interfaces) unless the user explicitly asks for it, and then ask a second time with the same warning plus "this includes every network interface of this machine". Prefer a specific address.
 4. **Do not open a firewall, configure port forwarding or portproxy, create tunnels, or expose anything to the public internet.** If the user wants that, explain that it is out of scope and that the tool has no authentication; do not do it for them.
 5. **Never write or echo a token or secret** (Tailscale auth keys, API keys, passwords, cloud or Git credentials) into files, commands, logs or messages. If something needs one, ask the user to handle it themselves outside this conversation.
@@ -117,7 +117,7 @@ Real parameter names (verified against `scripts/canvas.py`):
 | Canvas routing | path on the list port | none |
 | UI language | `canvas.py lang zh\|en\|auto` | `UI_CANVAS_LANG` (CLI output only) |
 | Playwright location | none | `UI_CANVAS_PLAYWRIGHT_MODULE` |
-| Remote-write token | none | `UI_CANVAS_TOKEN` (process environment, otherwise `.env`) |
+| Shared-mode admin secret | none | `UI_CANVAS_ADMIN_SECRET` (process environment, otherwise `.env`; at least 16 characters) |
 
 How the settings reach the processes:
 
@@ -125,7 +125,8 @@ How the settings reach the processes:
 - Canvases are served by the list process. After upgrading from a multi-port version, stop leftover `canvas.py serve` processes.
 - For a non-default bind, pass `--bind <HOST>` on `ensure-list` / `list-serve` / `new`, or set `UI_CANVAS_BIND` in the service environment and in the user's own shell only if the user agrees to you editing their shell profile (otherwise just pass `--bind`).
 - Do not write these exports into the user's shell profile without asking.
-- Optional remote writes: ask whether teammates on other machines will create or edit canvases with `uic`. If yes, the user puts a non-empty `UI_CANVAS_TOKEN` in the list process environment or in a `.env` file (cwd, runtime directory, or install root). You do not write or echo the token (safety rule 5). `.env` is read on each request, so adding or updating it takes effect immediately: `GET /healthz` reports `remote_write_enabled: true` without a restart. A token set only in the process environment still needs that process restarted. Leave the token unset when nobody needs remote CLI writes.
+- Frame HTML is injected into the page, not loaded in an iframe, and frame scripts do not run. Session cookies are `HttpOnly; SameSite=Lax`, so page script cannot read them.
+- Shared mode: ask whether this list is shared by more than one person. If yes, the user puts a secret of at least 16 characters in `UI_CANVAS_ADMIN_SECRET` (process environment, otherwise `.env`). You do not write or echo the secret (safety rule 5). Restart the list after setting it. `GET /healthz` then reports `shared_mode: true`. The user opens `/admin`, signs in with the secret, and creates accounts. Teammates run `uic login <origin>` and approve the device code in the browser. Leave the secret unset for a personal list.
 
 ### Client-only `uic.py`
 
@@ -133,7 +134,8 @@ A teammate on the LAN or Tailscale who only needs the CLI can download it from t
 
 ```bash
 curl -fsSL http://<HOST>:<LIST_PORT>/uic.py -o uic.py
-python3 uic.py config set company --url http://<HOST>:<LIST_PORT> --token <TOKEN> --default
+python3 uic.py config set company --url http://<HOST>:<LIST_PORT> --default
+python3 uic.py login company
 python3 uic.py ping
 python3 uic.py list
 python3 uic.py create 'My canvas'

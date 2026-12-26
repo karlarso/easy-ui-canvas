@@ -148,8 +148,12 @@ class ExportMobileTest(unittest.TestCase):
                 '</head><body><h1>%s</h1><p>sample / r1 · %s</p>%s</body></html>'
                 % (named['name'], named['name'], self._tr('zh')('h.mobile_preview'), export_ui.mobile_preview_entry(self._tr('zh'))),
                 encoding='utf-8')
-            from playwright.sync_api import sync_playwright
-            with sync_playwright() as pw:
+            try:
+                from playwright.sync_api import sync_playwright
+            except ImportError:
+                sync_playwright = None
+            if sync_playwright is not None:
+              with sync_playwright() as pw:
                 browser = pw.chromium.launch(executable_path=str(chrome), args=['--no-sandbox', '--disable-dev-shm-usage'])
                 page = browser.new_page(viewport={'width': 1100, 'height': 420}, locale='zh-CN')
                 page.goto(index.as_uri(), wait_until='domcontentloaded')

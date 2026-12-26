@@ -12,7 +12,8 @@ DICT = json.loads((ROOT / 'assets' / 'i18n.json').read_text(encoding='utf-8'))
 CJK = re.compile(r'[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]')
 PLACEHOLDER = re.compile(r'\{(\w+)\}')
 SOURCES = ['assets/canvas.js', 'assets/preview.js', 'assets/canvas.html', 'assets/list.html', 'assets/agent.html', 'assets/mobile.html', 'assets/i18n.js',
-           'scripts/canvas.py', 'scripts/export_ui.py']
+           'assets/login.html', 'assets/admin.html', 'assets/device.html',
+           'scripts/canvas.py', 'scripts/auth.py', 'scripts/export_ui.py']
 
 
 def used_keys():
@@ -63,7 +64,7 @@ class DictionaryTest(unittest.TestCase):
 
     def test_html_fallback_matches_english(self):
         """The English text baked into the HTML (shown before/without JS) must equal the en dictionary."""
-        for name in ('assets/canvas.html', 'assets/list.html', 'assets/agent.html'):
+        for name in ('assets/canvas.html', 'assets/list.html', 'assets/agent.html', 'assets/login.html', 'assets/admin.html', 'assets/device.html'):
             text = (ROOT / name).read_text(encoding='utf-8')
             for match in re.finditer(r'<(\w+)[^>]*?\sdata-i18n="([\w.]+)"[^>]*>([^<]*)</\1>', text):
                 value = match.group(3).replace('&amp;', '&').replace('&lt;', '<').replace('&gt;', '>')

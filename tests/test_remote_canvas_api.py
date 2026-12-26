@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Remote canvas HTTP API on the list service: Bearer writes, open reads, path allowlist.
+"""Remote canvas HTTP API on the list service: personal-mode writes, open reads, path allowlist.
 Run: python3 tests/test_remote_canvas_api.py"""
 import json
 import os
@@ -20,7 +20,6 @@ sys.path.insert(0, str(ROOT / 'tests'))
 import canvas as canvas_mod  # noqa: E402
 import test_server  # noqa: E402
 
-TOKEN = 'remote-canvas-token'
 PIXEL_PNG = (
     b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01'
     b'\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0'
@@ -96,6 +95,7 @@ class ListFixture:
                         UI_CANVAS_ENV_FILE=str(Path(self.tmp) / 'missing.env'))
         self.env.pop('UI_CANVAS_BIND', None)
         self.env.pop('UI_CANVAS_TOKEN', None)
+        self.env.pop('UI_CANVAS_ADMIN_SECRET', None)
         self.env.update(extra_env)
         result = subprocess.run([sys.executable, SCRIPT, 'ensure-list'], env=self.env,
                                 capture_output=True, text=True, timeout=60)
@@ -112,62 +112,34 @@ class ListFixture:
             pass
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def bearer(self, token=TOKEN):
-        return {'Authorization': 'Bearer ' + token}
-
     def origin(self):
         return {'Origin': self.base, 'Content-Type': 'application/json'}
 
 
 class AuthGateTest(unittest.TestCase):
-    def test_writes_are_403_without_token_configured(self):
+    def test_personal_mode_writes_need_no_token(self):
         fixture = ListFixture().start({})
         self.addCleanup(fixture.stop)
-        status, body = request(fixture.base + '/api/canvases', 'POST', {'name': 'Nope'})
-        self.assertEqual(status, 403, body)
-        self.assertEqual(body['error'], 'Remote write is disabled because no token is configured')
-        created = json.loads(subprocess.run(
-            [sys.executable, SCRIPT, 'new', '--name', 'Gate canvas'],
-            env=fixture.env, capture_output=True, text=True, timeout=60, check=True).stdout)
-        cid = created['id']
+        status, body = request(fixture.base + '/api/canvases', 'POST', {'name': 'Open canvas'})
+        self.assertEqual(status, 201, body)
+        cid = body['id']
         status, body = request(fixture.base + '/api/canvases/%s/files/DESIGN.md' % cid, 'PUT',
-                               '# notes\n', fixture.bearer())
-        self.assertEqual(status, 403, body)
+                               '# notes\n')
+        self.assertEqual(status, 200, body)
         status, body = request(fixture.base + '/api/canvases/%s/files' % cid)
         self.assertEqual(status, 200, body)
         self.assertTrue(any(item['path'] == 'project.json' for item in body['files']))
-
-    def test_writes_are_401_on_missing_or_wrong_bearer(self):
-        fixture = ListFixture().start({'UI_CANVAS_TOKEN': TOKEN})
-        self.addCleanup(fixture.stop)
-        for headers in ({}, {'Authorization': 'Bearer wrong-token'}, {'Authorization': TOKEN}):
-            status, body = request(fixture.base + '/api/canvases', 'POST', {'name': 'Nope'}, headers)
-            self.assertEqual(status, 401, (headers, body))
-            self.assertEqual(body['error'], 'Remote write requires a valid Bearer token')
-            dumped = json.dumps(body)
-            self.assertNotIn(TOKEN, dumped)
-            self.assertNotIn('wrong-token', dumped)
-
-    def test_valid_bearer_creates_without_origin(self):
-        fixture = ListFixture().start({'UI_CANVAS_TOKEN': TOKEN})
-        self.addCleanup(fixture.stop)
-        status, body = request(fixture.base + '/api/canvases', 'POST', {'name': 'Remote canvas'},
-                               fixture.bearer())
-        self.assertEqual(status, 201, body)
-        self.assertEqual(body['name'], 'Remote canvas')
-        self.assertIn('id', body)
-        self.assertIn('display_id', body)
-        self.assertIn('path', body)
         listing = http_json(fixture.base + '/api/canvases')
-        self.assertIn(body['id'], [item['id'] for item in listing['canvases']])
+        self.assertIn(cid, [item['id'] for item in listing['canvases']])
+        health = http_json(fixture.base + '/healthz')
+        self.assertIs(health['shared_mode'], False)
 
 
 class RemoteCanvasFlowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.fx = ListFixture().start({'UI_CANVAS_TOKEN': TOKEN})
-        status, created = request(cls.fx.base + '/api/canvases', 'POST', {'name': 'Flow canvas'},
-                                  cls.fx.bearer())
+        cls.fx = ListFixture().start({})
+        status, created = request(cls.fx.base + '/api/canvases', 'POST', {'name': 'Flow canvas'})
         if status != 201:
             cls.fx.stop()
             raise RuntimeError('create failed: %s %s' % (status, created))
@@ -201,7 +173,7 @@ class RemoteCanvasFlowTest(unittest.TestCase):
         self.assertIn('json', headers.get('Content-Type', ''))
 
         design = '# Remote notes\n\nHello.\n'
-        status, body = request(self.files_url('DESIGN.md'), 'PUT', design, self.fx.bearer())
+        status, body = request(self.files_url('DESIGN.md'), 'PUT', design)
         self.assertEqual(status, 200, body)
         status, raw, headers = request(self.files_url('DESIGN.md'), raw=True)
         self.assertEqual(status, 200)
@@ -209,13 +181,13 @@ class RemoteCanvasFlowTest(unittest.TestCase):
         self.assertIn('markdown', headers.get('Content-Type', ''))
 
         frame = '<main data-ui-id="hero">Remote home</main>\n'
-        status, body = request(self.files_url('frames/home.html'), 'PUT', frame, self.fx.bearer())
+        status, body = request(self.files_url('frames/home.html'), 'PUT', frame)
         self.assertEqual(status, 200, body)
         status, raw, _ = request(self.files_url('frames/home.html'), raw=True)
         self.assertEqual(raw.decode('utf-8'), frame)
 
         status, body = request(self.files_url('media/pixel.png'), 'PUT', PIXEL_PNG,
-                               dict(self.fx.bearer(), **{'Content-Type': 'image/png'}))
+                               {'Content-Type': 'image/png'})
         self.assertEqual(status, 200, body)
         status, raw, headers = request(self.files_url('media/pixel.png'), raw=True)
         self.assertEqual(status, 200)
@@ -224,26 +196,25 @@ class RemoteCanvasFlowTest(unittest.TestCase):
 
         project['name'] = 'Renamed remotely'
         status, body = request(self.files_url('project.json'), 'PUT',
-                               json.dumps(project, ensure_ascii=False, indent=2) + '\n',
-                               self.fx.bearer())
+                               json.dumps(project, ensure_ascii=False, indent=2) + '\n')
         self.assertEqual(status, 200, body)
         canvas_meta = json.loads((self.root / 'canvas.json').read_text(encoding='utf-8'))
         live_project = json.loads((self.root / 'project.json').read_text(encoding='utf-8'))
         self.assertEqual(canvas_meta['name'], 'Renamed remotely')
         self.assertEqual(live_project['name'], 'Renamed remotely')
 
-        status, body = request(self.files_url('project.json'), 'PUT', '{not json', self.fx.bearer())
+        status, body = request(self.files_url('project.json'), 'PUT', '{not json')
         self.assertEqual(status, 400, body)
         self.assertEqual(json.loads((self.root / 'project.json').read_text(encoding='utf-8'))['name'],
                          'Renamed remotely')
 
-        status, body = request(self.files_url('DESIGN.md'), 'DELETE', headers=self.fx.bearer())
+        status, body = request(self.files_url('DESIGN.md'), 'DELETE')
         self.assertEqual(status, 200, body)
         self.assertFalse((self.root / 'DESIGN.md').exists())
         status, body = request(self.files_url('DESIGN.md'))
         self.assertEqual(status, 404, body)
 
-        status, body = request(self.files_url('project.json'), 'DELETE', headers=self.fx.bearer())
+        status, body = request(self.files_url('project.json'), 'DELETE')
         self.assertEqual(status, 409, body)
         self.assertTrue((self.root / 'project.json').is_file())
 
@@ -257,7 +228,7 @@ class RemoteCanvasFlowTest(unittest.TestCase):
         ):
             status, body = request(self.files_url(rel))
             self.assertEqual(status, expect, (rel, status, body))
-            status, body = request(self.files_url(rel), 'PUT', 'nope', self.fx.bearer())
+            status, body = request(self.files_url(rel), 'PUT', 'nope')
             self.assertEqual(status, expect, (rel, status, body))
 
         escape = self.root / 'frames' / 'escape.html'
@@ -267,7 +238,7 @@ class RemoteCanvasFlowTest(unittest.TestCase):
         try:
             status, body = request(self.files_url('frames/escape.html'))
             self.assertEqual(status, 400, body)
-            status, body = request(self.files_url('frames/escape.html'), 'PUT', 'x', self.fx.bearer())
+            status, body = request(self.files_url('frames/escape.html'), 'PUT', 'x')
             self.assertEqual(status, 400, body)
         finally:
             if escape.is_symlink() or escape.exists():
@@ -288,28 +259,28 @@ class RemoteCanvasFlowTest(unittest.TestCase):
         comment_id = posted['comment']['id']
         status, replied = request(
             self.fx.base + '/api/canvases/%s/comments/%s/reply' % (self.cid, comment_id),
-            'POST', {'text': 'Header spacing updated'}, self.fx.bearer())
+            'POST', {'text': 'Header spacing updated'})
         self.assertEqual(status, 200, replied)
         self.assertEqual(replied['comment']['status'], 'changed')
         self.assertEqual(replied['comment']['replies'][-1]['text'], 'Header spacing updated')
         self.assertEqual(replied['comment']['replies'][-1]['status'], 'changed')
 
         status, snap = request(self.fx.base + '/api/canvases/%s/snapshots' % self.cid, 'POST',
-                               {}, self.fx.bearer())
+                               {})
         self.assertEqual(status, 201, snap)
         self.assertEqual(snap['rev'], live['revision'])
         self.assertTrue((self.root / 'snapshots' / live['revision'] / 'project.json').is_file())
         status, again = request(self.fx.base + '/api/canvases/%s/snapshots' % self.cid, 'POST',
-                                {'revision': live['revision']}, self.fx.bearer())
+                                {'revision': live['revision']})
         self.assertEqual(status, 409, again)
 
         status, archived = request(self.fx.base + '/api/canvases/%s' % self.cid, 'DELETE', {}, origin)
         self.assertEqual(status, 200, archived)
-        status, denied = request(self.files_url('frames/home.html'), 'PUT', frame, self.fx.bearer())
+        status, denied = request(self.files_url('frames/home.html'), 'PUT', frame)
         self.assertEqual(status, 409, denied)
         status, denied = request(
             self.fx.base + '/api/canvases/%s/comments/%s/reply' % (self.cid, comment_id),
-            'POST', {'text': 'too late'}, self.fx.bearer())
+            'POST', {'text': 'too late'})
         self.assertEqual(status, 409, denied)
         status, still, _ = request(self.files_url('frames/home.html'), raw=True)
         self.assertEqual(status, 200)
@@ -317,8 +288,8 @@ class RemoteCanvasFlowTest(unittest.TestCase):
 
 
 class BrowserWritesStayOpenTest(unittest.TestCase):
-    def test_same_origin_rename_needs_no_token_even_when_configured(self):
-        fixture = ListFixture().start({'UI_CANVAS_TOKEN': TOKEN})
+    def test_same_origin_rename_needs_no_login_in_personal_mode(self):
+        fixture = ListFixture().start({})
         self.addCleanup(fixture.stop)
         created = json.loads(subprocess.run(
             [sys.executable, SCRIPT, 'new', '--name', 'Browser canvas'],

@@ -13,6 +13,7 @@ import os
 import shutil
 import sqlite3
 import sys
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -21,14 +22,16 @@ from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
 
 CONFIG_ENV = 'UI_CANVAS_CONFIG'
-TOKEN_ENV = 'UI_CANVAS_TOKEN'
 RUNTIME_ENV = 'UI_CANVAS_RUNTIME'
 DEFAULT_CONFIG = Path.home() / '.config' / 'easy-ui-canvas' / 'config.json'
 FILE_LIMIT = 8 * 1024 * 1024
 NAME_MAX = 100
 ROOT_FILES = ('project.json', 'DESIGN.md')
 CONTENT_DIRS = ('frames', 'media')
-FORBIDDEN_NAMES = ('canvas.json', 'comments.json', 'snapshots', 'runtime', 'logs', '.env')
+FORBIDDEN_NAMES = (
+    'canvas.json', 'comments.json', 'snapshots', 'runtime', 'logs', '.env',
+    'auth.sqlite', 'auth.sqlite-wal', 'auth.sqlite-shm', 'auth_secret',
+)
 DEFAULT_HOME_HTML = (
     '<main data-ui-id="hero" data-ui-label="Home">Untitled canvas</main>\n'
 )
@@ -85,10 +88,14 @@ def load_config(path):
         if not isinstance(entry, dict):
             continue
         url = entry.get('url')
-        token = entry.get('token')
+        access = entry.get('access_token')
+        refresh = entry.get('refresh_token')
+        username = entry.get('username')
         cleaned[name] = {
             'url': url if isinstance(url, str) else '',
-            'token': token if isinstance(token, str) else '',
+            'access_token': access if isinstance(access, str) else '',
+            'refresh_token': refresh if isinstance(refresh, str) else '',
+            'username': username if isinstance(username, str) else '',
         }
     default = data.get('default_server')
     if default is not None and not isinstance(default, str):
@@ -136,6 +143,15 @@ def mask_token(token):
     if len(text) <= 4:
         return '****'
     return text[:2] + '…' + text[-2:]
+
+
+def server_entry(url='', access_token='', refresh_token='', username=''):
+    return {
+        'url': url or '',
+        'access_token': access_token or '',
+        'refresh_token': refresh_token or '',
+        'username': username or '',
+    }
 
 
 def normalize_origin(url):
@@ -188,45 +204,26 @@ def resolve_named_server(config, name_or_url):
     if text.startswith('http://') or text.startswith('https://'):
         origin = normalize_origin(text)
         matched_name, matched = match_server(config, origin)
-        token = (matched or {}).get('token') if matched else ''
-        return {'name': matched_name, 'origin': origin, 'token': token or ''}
+        token = (matched or {}).get('access_token') if matched else ''
+        return {'name': matched_name, 'origin': origin, 'token': token or '',
+                'refresh_token': (matched or {}).get('refresh_token') or '',
+                'username': (matched or {}).get('username') or ''}
     servers = config.get('servers') or {}
     if text not in servers:
         raise UicError('Unknown server %r. Use uic config set first.' % text)
     entry = servers[text]
     origin = origin_of_server_url(entry.get('url') or '')
-    return {'name': text, 'origin': origin, 'token': entry.get('token') or ''}
+    return {'name': text, 'origin': origin, 'token': entry.get('access_token') or '',
+            'refresh_token': entry.get('refresh_token') or '',
+            'username': entry.get('username') or ''}
 
 
-def explicit_token(args):
-    value = getattr(args, 'token', None)
-    if value is not None:
-        text = str(value).strip()
-        return text or None
-    return None
-
-
-def env_token():
-    if TOKEN_ENV not in os.environ:
-        return None
-    text = str(os.environ.get(TOKEN_ENV) or '').strip()
-    return text or None
-
-
-def token_for_origin(config, origin, args):
-    """Pick a token for this origin. Never send another server's token.
-
-    --token wins when passed. Otherwise the config entry whose URL origin matches
-    is used. UI_CANVAS_TOKEN is a last-resort override and is not taken from a
-    different configured origin.
-    """
-    override = explicit_token(args)
-    if override is not None:
-        return override
+def token_for_origin(config, origin, args=None):
+    """Pick an access token for this origin. Never send another server's token."""
     _name, entry = match_server(config, origin)
-    if entry and entry.get('token'):
-        return entry.get('token')
-    return env_token()
+    if entry and entry.get('access_token'):
+        return entry.get('access_token')
+    return None
 
 
 def default_remote(config, args):
@@ -306,7 +303,10 @@ def resolve_target(raw, config, args, need_canvas=True):
             raise UicError('Remote canvas URL must include /c/<id>')
         token = token_for_origin(config, origin, args)
         url = origin + ('/c/%s/' % cid if cid else '/')
-        return Target('remote', origin=origin, canvas_id=cid, token=token, url=url)
+        target = Target('remote', origin=origin, canvas_id=cid, token=token, url=url)
+        target.config = config
+        target.args = args
+        return target
     path = Path(text).expanduser()
     if path.exists() or (not looks_like_canvas_id(text) and ('/' in text or text in ('.', '..'))):
         resolved = path.resolve() if path.exists() else path
@@ -322,15 +322,59 @@ def resolve_target(raw, config, args, need_canvas=True):
             if is_canvas_dir(candidate):
                 return Target('local', path=candidate.resolve())
             raise UicError('Pass a canvas URL, a local directory, or --server with a canvas id')
-        token = explicit_token(args)
-        if token is None:
-            token = remote.get('token') or token_for_origin(config, remote['origin'], args)
+        token = remote.get('token') or token_for_origin(config, remote['origin'], args)
         url = remote['origin'] + '/c/%s/' % cid
-        return Target('remote', origin=remote['origin'], canvas_id=cid, token=token, url=url)
+        target = Target('remote', origin=remote['origin'], canvas_id=cid, token=token, url=url)
+        target.config = config
+        target.args = args
+        return target
     raise UicError('Unrecognized canvas target: %s' % text)
 
 
-def http_request(method, url, token=None, body=None, content_type=None, raw=False):
+def persist_tokens(config, args, origin, access_token, refresh_token, username):
+    path = config_path(getattr(args, 'config', None) if args is not None else None)
+    data = load_config(path)
+    name, entry = match_server(data, origin)
+    servers = dict(data.get('servers') or {})
+    if name is None:
+        name = origin
+        entry = server_entry(url=origin)
+    updated = server_entry(
+        url=(entry or {}).get('url') or origin,
+        access_token=access_token or '',
+        refresh_token=refresh_token or '',
+        username=username or '',
+    )
+    servers[name] = updated
+    data['servers'] = servers
+    if not data.get('default_server'):
+        data['default_server'] = name
+    save_config(path, data)
+    config['servers'] = servers
+    config['default_server'] = data.get('default_server')
+    return updated
+
+
+def refresh_access(origin, config, args):
+    _name, entry = match_server(config, origin)
+    refresh = (entry or {}).get('refresh_token') or ''
+    if not refresh:
+        raise UicError('Login required. Run uic login %s' % origin, 401)
+    status, body, _headers = http_request(
+        'POST', origin + '/api/auth/refresh', body={'refresh_token': refresh})
+    if not isinstance(body, dict) or not body.get('access_token'):
+        raise UicError('Login required. Run uic login %s' % origin, 401)
+    persist_tokens(config, args, origin, body.get('access_token'), body.get('refresh_token'),
+                   body.get('username') or (entry or {}).get('username'))
+    return body.get('access_token')
+
+
+def origin_of_url(url):
+    return normalize_origin(url)
+
+
+def http_request(method, url, token=None, body=None, content_type=None, raw=False,
+                 config=None, args=None, retried=False):
     headers = {'Accept-Encoding': 'identity', 'User-Agent': 'uic/1'}
     data = body
     if isinstance(body, (dict, list)):
@@ -355,6 +399,15 @@ def http_request(method, url, token=None, body=None, content_type=None, raw=Fals
         payload = error.read()
         status = error.code
         resp_headers = dict(error.headers or {})
+        if status == 401 and not retried and config is not None:
+            try:
+                origin = origin_of_url(url)
+                new_token = refresh_access(origin, config, args)
+            except UicError:
+                message = _error_message(payload, status)
+                raise UicError(message, status)
+            return http_request(method, url, token=new_token, body=body, content_type=content_type,
+                                raw=raw, config=config, args=args, retried=True)
         message = _error_message(payload, status)
         raise UicError(message, status)
     except URLError as error:
@@ -829,11 +882,14 @@ def cmd_config(args):
         if not name:
             raise UicError('Server name is required')
         origin = normalize_origin(args.url)
-        token = args.token_value
-        if token is None:
-            raise UicError('Pass --token')
         servers = dict(data.get('servers') or {})
-        servers[name] = {'url': origin, 'token': token}
+        previous = servers.get(name) or {}
+        servers[name] = server_entry(
+            url=origin,
+            access_token=previous.get('access_token') or '',
+            refresh_token=previous.get('refresh_token') or '',
+            username=previous.get('username') or '',
+        )
         data['servers'] = servers
         if args.default or not data.get('default_server'):
             data['default_server'] = name
@@ -866,7 +922,9 @@ def cmd_config(args):
         for name, entry in (data.get('servers') or {}).items():
             shown['servers'][name] = {
                 'url': entry.get('url') or '',
-                'token': mask_token(entry.get('token') or ''),
+                'username': entry.get('username') or '',
+                'access_token': mask_token(entry.get('access_token') or ''),
+                'refresh_token': mask_token(entry.get('refresh_token') or ''),
             }
         emit(shown)
         return
@@ -885,7 +943,7 @@ def cmd_ping(args, config):
         'service': body.get('service'),
         'version': body.get('version'),
         'app_version': body.get('app_version'),
-        'remote_write_enabled': bool(body.get('remote_write_enabled')),
+        'shared_mode': bool(body.get('shared_mode')),
         'status': status,
     })
 
@@ -901,7 +959,8 @@ def cmd_list(args, config):
     url = remote['origin'] + '/api/canvases'
     if args.archived:
         url += '?archived=1'
-    _status, body, _headers = http_request('GET', url)
+    _status, body, _headers = http_request(
+        'GET', url, token=remote.get('token'), config=config, args=args)
     emit(body)
 
 
@@ -916,11 +975,10 @@ def cmd_create(args, config):
             emit(local_create_canvas(args.dir, name))
             return
         raise UicError('Pass --server for a remote create, or --dir for a local canvas directory')
-    token = explicit_token(args)
-    if token is None:
-        token = remote.get('token') or token_for_origin(config, remote['origin'], args)
+    token = remote.get('token') or token_for_origin(config, remote['origin'], args)
     _status, body, _headers = http_request(
-        'POST', remote['origin'] + '/api/canvases', token=token, body={'name': name})
+        'POST', remote['origin'] + '/api/canvases', token=token, body={'name': name},
+        config=config, args=args)
     if isinstance(body, dict):
         cid = body.get('id')
         path = body.get('path') or (('/c/%s/' % cid) if cid else '')
@@ -941,7 +999,9 @@ def cmd_files(args, config):
     if target.kind == 'local':
         emit({'dir': str(target.path), 'files': local_list_files(target.path)})
         return
-    _status, body, _headers = http_request('GET', _files_url(target))
+    _status, body, _headers = http_request(
+        'GET', _files_url(target), token=target.token,
+        config=getattr(target, 'config', config), args=getattr(target, 'args', args))
     emit(body)
 
 
@@ -951,7 +1011,9 @@ def cmd_get(args, config):
     if target.kind == 'local':
         _rel, data = local_read_file(target.path, relpath)
     else:
-        _status, data, _headers = http_request('GET', _files_url(target, relpath), raw=True)
+        _status, data, _headers = http_request(
+            'GET', _files_url(target, relpath), token=target.token, raw=True,
+            config=getattr(target, 'config', config), args=getattr(target, 'args', args))
     if args.out:
         Path(args.out).expanduser().write_bytes(data)
         return
@@ -973,7 +1035,8 @@ def cmd_put(args, config):
     elif relpath.endswith('.html'):
         content_type = 'text/html; charset=utf-8'
     _status, body, _headers = http_request(
-        'PUT', _files_url(target, relpath), token=target.token, body=data, content_type=content_type)
+        'PUT', _files_url(target, relpath), token=target.token, body=data, content_type=content_type,
+        config=getattr(target, 'config', config), args=getattr(target, 'args', args))
     emit(body if body is not None else {'path': relpath, 'written': True})
 
 
@@ -984,7 +1047,8 @@ def cmd_rm(args, config):
         emit(local_delete_file(target.path, relpath))
         return
     _status, body, _headers = http_request(
-        'DELETE', _files_url(target, relpath), token=target.token)
+        'DELETE', _files_url(target, relpath), token=target.token,
+        config=getattr(target, 'config', config), args=getattr(target, 'args', args))
     emit(body if body is not None else {'path': relpath, 'deleted': True})
 
 
@@ -994,7 +1058,9 @@ def cmd_comments(args, config):
         emit(local_comments(target.path))
         return
     url = target.origin + '/c/%s/api/comments' % quote(target.canvas_id, safe='')
-    _status, body, _headers = http_request('GET', url)
+    _status, body, _headers = http_request(
+        'GET', url, token=target.token,
+        config=getattr(target, 'config', config), args=getattr(target, 'args', args))
     emit(body)
 
 
@@ -1006,8 +1072,71 @@ def cmd_reply(args, config):
     url = target.origin + '/api/canvases/%s/comments/%s/reply' % (
         quote(target.canvas_id, safe=''), quote(args.comment_id, safe=''))
     _status, body, _headers = http_request(
-        'POST', url, token=target.token, body={'text': args.text})
+        'POST', url, token=target.token, body={'text': args.text},
+        config=getattr(target, 'config', config), args=getattr(target, 'args', args))
     emit(body)
+
+
+def resolve_login_origin(config, name_or_url):
+    text = str(name_or_url or '').strip()
+    if looks_like_url(text):
+        return normalize_origin(text), None
+    return resolve_named_server(config, text)['origin'], text
+
+
+def cmd_login(args, config):
+    origin, name = resolve_login_origin(config, args.server_or_url)
+    _status, health, _headers = http_request('GET', origin + '/healthz')
+    if not isinstance(health, dict) or not health.get('shared_mode'):
+        raise UicError('This list is not in shared mode; login is not required')
+    _status, started, _headers = http_request('POST', origin + '/api/auth/device/start', body={})
+    if not isinstance(started, dict) or not started.get('device_code'):
+        raise UicError('Device login did not start')
+    verify = started.get('verification_url') or '/auth/device'
+    if verify.startswith('/'):
+        verify = origin + verify
+    sys.stderr.write('Open %s and approve code %s\n' % (verify, started.get('user_code')))
+    sys.stderr.flush()
+    interval = started.get('interval') or 2
+    deadline = time.time() + float(started.get('expires_in') or 300)
+    while time.time() < deadline:
+        time.sleep(float(interval))
+        _status, polled, _headers = http_request(
+            'POST', origin + '/api/auth/device/poll', body={'device_code': started['device_code']})
+        status = (polled or {}).get('status') if isinstance(polled, dict) else None
+        if status == 'pending':
+            continue
+        if status == 'approved':
+            persist_tokens(config, args, origin, polled.get('access_token'), polled.get('refresh_token'),
+                           polled.get('username'))
+            if name:
+                path = config_path(args.config)
+                data = load_config(path)
+                if not data.get('default_server'):
+                    data['default_server'] = name
+                    save_config(path, data)
+            emit({'ok': True, 'origin': origin, 'username': polled.get('username')})
+            return
+        if status == 'denied':
+            raise UicError('Login was denied')
+        raise UicError('Login expired or failed')
+    raise UicError('Login expired or failed')
+
+
+def cmd_logout(args, config):
+    origin, _name = resolve_login_origin(config, args.server_or_url)
+    _matched, entry = match_server(config, origin)
+    refresh = (entry or {}).get('refresh_token') or ''
+    access = (entry or {}).get('access_token') or ''
+    if refresh or access:
+        try:
+            http_request('POST', origin + '/api/auth/logout', token=access or None,
+                         body={'refresh_token': refresh} if refresh else {},
+                         config=config, args=args)
+        except UicError:
+            pass
+    persist_tokens(config, args, origin, '', '', '')
+    emit({'ok': True, 'origin': origin})
 
 
 def cmd_snapshot(args, config):
@@ -1019,7 +1148,9 @@ def cmd_snapshot(args, config):
     if args.label:
         payload['label'] = args.label
     url = target.origin + '/api/canvases/%s/snapshots' % quote(target.canvas_id, safe='')
-    _status, body, _headers = http_request('POST', url, token=target.token, body=payload)
+    _status, body, _headers = http_request(
+        'POST', url, token=target.token, body=payload,
+        config=getattr(target, 'config', config), args=getattr(target, 'args', args))
     emit(body)
 
 
@@ -1027,13 +1158,12 @@ def add_common(parser, suppress=False):
     default = argparse.SUPPRESS if suppress else None
     parser.add_argument('--config', default=default,
                         help='client config path (default ~/.config/easy-ui-canvas/config.json)')
-    parser.add_argument('--token', default=default, help='Bearer token override for this call')
     parser.add_argument('--server', default=default, help='configured server name or list origin URL')
     parser.add_argument('--dir', default=default, help='local runtime or canvas directory')
 
 
 def fill_common(args):
-    for name in ('config', 'token', 'server', 'dir'):
+    for name in ('config', 'server', 'dir'):
         if not hasattr(args, name):
             setattr(args, name, None)
     return args
@@ -1048,12 +1178,11 @@ def build_parser():
     config.add_argument('--config', default=argparse.SUPPRESS,
                         help='client config path (default ~/.config/easy-ui-canvas/config.json)')
     config_sub = config.add_subparsers(dest='config_command')
-    setter = config_sub.add_parser('set', help='save a server URL and token')
+    setter = config_sub.add_parser('set', help='save a server URL')
     setter.add_argument('--config', default=argparse.SUPPRESS,
                         help='client config path (default ~/.config/easy-ui-canvas/config.json)')
     setter.add_argument('name')
     setter.add_argument('--url', required=True)
-    setter.add_argument('--token', dest='token_value', required=True)
     setter.add_argument('--default', action='store_true')
     default = config_sub.add_parser('default', help='set the default server')
     default.add_argument('--config', default=argparse.SUPPRESS,
@@ -1066,6 +1195,14 @@ def build_parser():
     show = config_sub.add_parser('show', help='show saved servers with masked tokens')
     show.add_argument('--config', default=argparse.SUPPRESS,
                       help='client config path (default ~/.config/easy-ui-canvas/config.json)')
+
+    login = sub.add_parser('login', help='sign in to a shared-mode list with a device code')
+    add_common(login, suppress=True)
+    login.add_argument('server_or_url', help='configured server name or list origin URL')
+
+    logout = sub.add_parser('logout', help='revoke the saved session for a list server')
+    add_common(logout, suppress=True)
+    logout.add_argument('server_or_url', help='configured server name or list origin URL')
 
     ping = sub.add_parser('ping', help='read /healthz on a list server')
     add_common(ping, suppress=True)
@@ -1135,7 +1272,11 @@ def main(argv=None):
             cmd_config(args)
             return 0
         config = load_config(config_path(args.config))
-        if args.command == 'ping':
+        if args.command == 'login':
+            cmd_login(args, config)
+        elif args.command == 'logout':
+            cmd_logout(args, config)
+        elif args.command == 'ping':
             cmd_ping(args, config)
         elif args.command == 'list':
             cmd_list(args, config)

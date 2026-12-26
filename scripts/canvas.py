@@ -23,10 +23,12 @@ for a legacy trash directory also moves it back into canvases/<id>/.
 The list and each canvas serve the same agent guide at /agent (HTML) and /agent.md
 (plain Markdown). A non-empty AGENT.custom.md in the runtime root is appended to both
 languages under "## Additional instructions". A canvas does not write that file.
-The list and each canvas also serve the standalone CLI at /uic.py (read-only, no token).
+The list and each canvas also serve the standalone CLI at /uic.py (read-only).
 The list's /healthz advertises id_schemes and routing "path". A list that lacks either
 is an older process: ensure-list (and new, before it allocates) restarts it once.
-Servers listen on 127.0.0.1 only unless --bind/--host or $UI_CANVAS_BIND says otherwise (there is no authentication).
+Servers listen on 127.0.0.1 only unless --bind/--host or $UI_CANVAS_BIND says otherwise.
+Personal mode (UI_CANVAS_ADMIN_SECRET unset) has no login. Shared mode is on when that
+secret is set: the list requires login, a canvas stays readable, and writes need a session.
 """
 import argparse
 import errno
@@ -51,6 +53,11 @@ import sys
 import threading
 import time
 import uuid
+
+_SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SCRIPT_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPT_DIR)
+import auth as auth_mod
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -949,6 +956,10 @@ class RequestMixin:
         if compressible:
             self.send_header('Vary', 'Accept-Encoding')
         self.send_header('Content-Length', str(len(data)))
+        cookies = getattr(self, '_set_cookies', None) or []
+        for cookie in cookies:
+            self.send_header('Set-Cookie', cookie)
+        self._set_cookies = []
         for name, value in headers:
             self.send_header(name, value)
         self.end_headers()
@@ -1085,7 +1096,7 @@ APP_PIN = 'app-pin'
 MAX_CANVAS_NUMBER = 10**15 - 1  # 15 digits; keeps directory names short even if the counter file is corrupt
 EXIT_PORT_IN_USE = 98
 LAUNCH_LABEL = 'com.easy-ui-canvas.list'
-APP_FILES = ('scripts/canvas.py', 'scripts/uic.py', 'scripts/export_ui.py', 'scripts/export-ui.cjs', 'scripts/ui-canvas-list.plist.template')
+APP_FILES = ('scripts/canvas.py', 'scripts/auth.py', 'scripts/uic.py', 'scripts/export_ui.py', 'scripts/export-ui.cjs', 'scripts/ui-canvas-list.plist.template')
 APP_DIRS = ('assets', 'examples')
 # List-wide notes appended to /agent and /agent.md on the list and on each canvas.
 # One file, both languages, fixed name in the runtime root (never a caller-supplied path).
@@ -1119,9 +1130,9 @@ def list_port_value(value=None):
         raise CanvasError(tr('s.listPortBad'))
     return port
 
-# Optional remote-write token. Process env UI_CANVAS_TOKEN wins over a .env file.
-# Empty or whitespace-only values count as unconfigured. The raw token is never logged.
-WRITE_TOKEN_ENV = 'UI_CANVAS_TOKEN'
+# Shared mode. Process env UI_CANVAS_ADMIN_SECRET wins over a .env file.
+# Empty or whitespace-only values count as unconfigured (personal mode). The raw secret is never logged.
+ADMIN_SECRET_ENV = 'UI_CANVAS_ADMIN_SECRET'
 ENV_FILE_ENV = 'UI_CANVAS_ENV_FILE'
 _ENV_ASSIGN_RE = re.compile(r'^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$')
 
@@ -1178,65 +1189,50 @@ def load_env_file():
     return {}
 
 
-def _normalize_write_token(value):
+def _normalize_admin_secret(value):
     if value is None:
         return None
     text = str(value).strip()
     return text or None
 
 
-def configured_write_token():
-    """Non-empty write token, or None. Process env wins over .env, including an empty env value."""
-    if WRITE_TOKEN_ENV in os.environ:
-        return _normalize_write_token(os.environ.get(WRITE_TOKEN_ENV))
-    return _normalize_write_token(load_env_file().get(WRITE_TOKEN_ENV))
+def configured_admin_secret():
+    """Non-empty admin secret, or None. Process env wins over .env, including an empty env value."""
+    if ADMIN_SECRET_ENV in os.environ:
+        return _normalize_admin_secret(os.environ.get(ADMIN_SECRET_ENV))
+    return _normalize_admin_secret(load_env_file().get(ADMIN_SECRET_ENV))
 
 
-def remote_write_enabled():
-    return configured_write_token() is not None
+def shared_mode_enabled():
+    return configured_admin_secret() is not None
 
 
-def _write_tokens_equal(provided, expected):
-    """Constant-time compare. Hash first so unequal lengths stay safe on Python 3.9."""
-    left = hashlib.sha256(provided.encode('utf-8')).digest()
-    right = hashlib.sha256(expected.encode('utf-8')).digest()
-    return hmac.compare_digest(left, right)
+def ensure_shared_auth(runtime):
+    """Initialize the shared-mode store. Personal mode is a no-op. Short secrets refuse to start."""
+    secret = configured_admin_secret()
+    if secret is None:
+        return False
+    try:
+        auth_mod.ensure_ready(runtime, secret)
+    except auth_mod.AuthError as error:
+        raise CanvasError(tr('s.authSecretShort') if error.status == 500 else str(error), error.status)
+    return True
 
 
 def bearer_token_from_headers(headers):
     """Return the Bearer credential, or None when the header is missing or malformed."""
-    raw = headers.get('Authorization') if headers is not None else None
-    if not isinstance(raw, str):
-        return None
-    parts = raw.split(None, 1)
-    if len(parts) != 2 or parts[0].lower() != 'bearer':
-        return None
-    token = parts[1].strip()
-    return token or None
+    return auth_mod.bearer_from_headers(headers)
 
-
-def remote_write_auth_failure(headers):
-    """None when the remote-write request is authorized.
-
-    Otherwise (status, payload) for a JSON error reply. 403 when no token is
-    configured; 401 when the Bearer credential is missing, malformed, or wrong.
-    The payload never includes the configured token.
-    """
-    expected = configured_write_token()
-    if expected is None:
-        return 403, {'error': tr('s.remoteWriteDisabled')}
-    provided = bearer_token_from_headers(headers)
-    if provided is None or not _write_tokens_equal(provided, expected):
-        return 401, {'error': tr('s.remoteWriteUnauthorized')}
-    return None
-
-# Remote canvas content API. Reads stay open like the other list/canvas GETs.
-# Writes require remote_write_auth_failure() and never use the browser Origin check.
+# Remote canvas content API. Personal mode keeps reads and writes open (zero-auth).
+# Shared mode requires a session; cookie writes also need same-origin.
 REMOTE_FILE_LIMIT = 8 * 1024 * 1024
 REMOTE_JSON_LIMIT = 8000
 REMOTE_ROOT_FILES = ('project.json', 'DESIGN.md')
 REMOTE_CONTENT_DIRS = ('frames', 'media')
-REMOTE_FORBIDDEN_NAMES = ('canvas.json', 'comments.json', 'snapshots', 'runtime', 'logs', '.env')
+REMOTE_FORBIDDEN_NAMES = (
+    'canvas.json', 'comments.json', 'snapshots', 'runtime', 'logs', '.env',
+    'auth.sqlite', 'auth.sqlite-wal', 'auth.sqlite-shm', 'auth_secret',
+)
 REMOTE_DEFAULT_NAME = 'Untitled canvas'
 REMOTE_FILES_RE = re.compile(r'^/api/canvases/([^/]+)/files(?:/(.*))?$')
 REMOTE_REPLY_RE = re.compile(r'^/api/canvases/([^/]+)/comments/([^/]+)/reply/?$')
@@ -2650,7 +2646,8 @@ def canvas_record(entry):
     scheme = meta.get('id_scheme') if isinstance(meta, dict) else None
     record = {'id': cid, 'display_id': display_canvas_id(cid, scheme), 'dir': entry.name,
               'path': canvas_url_path(cid), 'fs_path': str(entry), 'name': None, 'created_at': None,
-              'project_path': None, 'metadata_missing': False, 'locked': False, 'locked_at': None}
+              'project_path': None, 'metadata_missing': False, 'locked': False, 'locked_at': None,
+              'owner_id': None}
     if meta is None or meta.get('id') != cid:
         record['metadata_missing'] = True
         record['name'] = tr('s.metaMissingName')
@@ -2659,6 +2656,7 @@ def canvas_record(entry):
         record['created_at'] = meta.get('created_at')
         record['project_path'] = meta.get('project_path') or None
         record['locked'], record['locked_at'] = lock_state(meta, cid)
+        record['owner_id'] = auth_mod.canvas_owner_id(meta)
     return record
 
 def scan_canvases(runtime):
@@ -2762,7 +2760,7 @@ def archived_record(entry):
               'dir': live_dir, 'path': canvas_url_path(cid), 'fs_path': str(entry), 'name': None, 'created_at': None,
               'project_path': None, 'metadata_missing': False,
               'archived': True, 'trash': entry.name, 'archived_at': archived_timestamp(entry.name),
-              'locked': False, 'locked_at': None}
+              'locked': False, 'locked_at': None, 'owner_id': None}
     if meta is None or meta.get('id') != cid:
         record['metadata_missing'] = True
         record['name'] = tr('s.metaMissingName')
@@ -2771,6 +2769,7 @@ def archived_record(entry):
         record['created_at'] = meta.get('created_at')
         record['project_path'] = meta.get('project_path') or None
         record['locked'], record['locked_at'] = lock_state(meta, cid)
+        record['owner_id'] = auth_mod.canvas_owner_id(meta)
     return record
 
 class _NewestFirst:
@@ -2928,6 +2927,25 @@ def _read_json_file(path):
         raise OSError(path.name)
     return json.loads(path.read_text(encoding='utf-8'))
 
+def set_canvas_owner(runtime, cid, owner_id):
+    """Admin reassignment of canvas.json owner_id. None clears the owner (legacy)."""
+    with create_lock(runtime):
+        cdir = find_canvas(runtime, cid)
+        meta = read_canvas_json(cdir)
+        if not isinstance(meta, dict):
+            raise CanvasError(tr('s.canvasJsonBad'), 409)
+        updated = dict(meta)
+        if owner_id is None or owner_id == '':
+            updated['owner_id'] = None
+        else:
+            row = auth_mod.get_user_by_id(runtime, str(owner_id))
+            if row is None:
+                raise CanvasError(tr('s.authNoUser'), 404)
+            updated['owner_id'] = row['id']
+        write_json_atomic(cdir / 'canvas.json', updated)
+        return canvas_record(cdir)
+
+
 def rename_canvas_files(cdir, name):
     """Set the display name on canvas.json and project.json together.
 
@@ -3036,7 +3054,7 @@ def copy_design_source(source, dest, name):
         if (origin / folder).is_dir():
             shutil.copytree(origin / folder, dest / folder, symlinks=False)
 
-def new_canvas(runtime, name, project_path=None, source=None, created_by=None, bind=None, list_port=None):
+def new_canvas(runtime, name, project_path=None, source=None, created_by=None, bind=None, list_port=None, owner_id=None):
     bind = bind or default_bind()
     name = normalize_display_name(name)
     if project_path is not None and len(str(project_path)) > 1000:
@@ -3056,7 +3074,7 @@ def new_canvas(runtime, name, project_path=None, source=None, created_by=None, b
             manifest(tmp)
             write_json_atomic(tmp / 'canvas.json', {
                 'schema': 1, 'id': cid, 'id_scheme': 'number', 'name': name, 'project_path': project_path or None,
-                'created_at': now(), 'created_by': created_by or None})
+                'created_at': now(), 'created_by': created_by or None, 'owner_id': owner_id or None})
             (tmp / 'logs').mkdir(exist_ok=True)
         except Exception:
             shutil.rmtree(str(tmp), ignore_errors=True)
@@ -3320,7 +3338,11 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
         # The list service polls /healthz for every canvas every few seconds; keep it out of the log.
         if getattr(self, 'path', '').startswith('/healthz'):
             return
-        super().log_message(format, *args)
+        try:
+            text = format % args
+        except Exception:
+            text = str(format)
+        super().log_message('%s', auth_mod.redact_log_text(text))
     def canvas_base(self):
         base = (self.ctx or {}).get('base')
         return base if isinstance(base, str) else ''
@@ -3335,7 +3357,7 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
                 'version': ctx.get('version'), 'app_version': APP_VERSION,
                 'list_port': ctx.get('list_port'), 'bind': ctx.get('bind'),
                 'archived': canvas_archived(self.root),
-                'remote_write_enabled': remote_write_enabled()}
+                'shared_mode': shared_mode_enabled()}
     def response(self, status, value):
         data = json.dumps(value, ensure_ascii=False).encode()
         self.send_body(status, data, 'application/json; charset=utf-8', ('Cache-Control', 'no-store'))
@@ -3383,6 +3405,14 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
             if path == '/api/project':
                 payload = dict(config)
                 payload['archived'] = canvas_archived(self.root)
+                if shared_mode_enabled() and getattr(self, '_canvas_bound', False):
+                    auth = handler_auth(self)
+                    owner_id = canvas_meta_owner(self)
+                    payload['shared_mode'] = True
+                    payload['authenticated'] = bool(auth)
+                    payload['can_comment'] = auth_mod.can_comment(auth) and not canvas_archived(self.root)
+                    payload['can_manage'] = auth_mod.can_manage_canvas(auth, owner_id) and not canvas_archived(self.root)
+                    payload['owner_id'] = owner_id
                 return self.response(200, payload)
             if path == '/api/export-ui':
                 import importlib.util
@@ -3532,10 +3562,14 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
     def do_PATCH(self):
         if self.reject_mobile_write() or self.reject_snapshot_write() or self.reject_archived_write():
             return
+        if not require_comment_auth(self, self.response):
+            return
         self.manage_comment(False)
 
     def do_DELETE(self):
         if self.reject_mobile_write() or self.reject_snapshot_write() or self.reject_archived_write():
+            return
+        if not require_comment_auth(self, self.response):
             return
         self.manage_comment(True)
 
@@ -3640,6 +3674,8 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
         """POST /api/rename {"name"}: display name on this canvas. Ids, revision and snapshots stay."""
         if not same_origin(self):
             return self.response(403, {'error': tr('s.originMismatch')})
+        if not require_manage_auth(self, self.response):
+            return
         try:
             payload = read_json_body(self, 8000)
             refuse_if_archived(self.root)
@@ -3657,6 +3693,8 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
             return self.rename_post()
         if self.path != '/api/comments':
             return self.response(404, {'error': tr('s.noEndpoint')})
+        if not require_comment_auth(self, self.response):
+            return
         origin = self.headers.get('Origin')
         if origin and urlparse(origin).netloc != self.headers.get('Host'):
             return self.response(403, {'error': tr('s.originMismatch')})
@@ -3809,6 +3847,74 @@ def same_origin(handler):
         return False
     return True
 
+
+def handler_runtime(handler):
+    if getattr(handler, '_canvas_bound', False):
+        return handler._list_ctx['runtime']
+    ctx = getattr(handler, '_list_ctx', None)
+    if isinstance(ctx, dict) and ctx.get('runtime'):
+        return ctx['runtime']
+    return canvas_runtime_of(handler.root) if getattr(handler, 'root', None) else runtime_dir()
+
+
+def handler_auth(handler):
+    if not shared_mode_enabled():
+        return None
+    runtime = handler_runtime(handler)
+    try:
+        ensure_shared_auth(runtime)
+    except CanvasError:
+        return None
+    return auth_mod.resolve_access(runtime, handler)
+
+
+def cookie_write_origin_ok(handler):
+    """Cookie-authenticated writes need Origin or Referer matching Host. Bearer skips this."""
+    if bearer_token_from_headers(handler.headers):
+        return True
+    return auth_mod.request_origin_ok(handler, require_present=True)
+
+
+def canvas_meta_owner(handler):
+    return auth_mod.canvas_owner_id(read_canvas_json(handler.root) or {})
+
+
+def require_shared_login(handler, reply):
+    auth = handler_auth(handler)
+    if auth:
+        return auth
+    reply(401, {'error': tr('s.authRequired')})
+    return None
+
+
+def require_comment_auth(handler, reply):
+    if not shared_mode_enabled() or not getattr(handler, '_canvas_bound', False):
+        return True
+    auth = handler_auth(handler)
+    if not auth_mod.can_comment(auth):
+        reply(401, {'error': tr('s.authRequired')})
+        return False
+    if auth.get('from_cookie') and not cookie_write_origin_ok(handler):
+        reply(403, {'error': tr('s.originMismatch')})
+        return False
+    return True
+
+
+def require_manage_auth(handler, reply):
+    if not shared_mode_enabled() or not getattr(handler, '_canvas_bound', False):
+        return True
+    auth = handler_auth(handler)
+    if not auth:
+        reply(401, {'error': tr('s.authRequired')})
+        return False
+    if not auth_mod.can_manage_canvas(auth, canvas_meta_owner(handler)):
+        reply(403, {'error': tr('s.authForbidden')})
+        return False
+    if auth.get('from_cookie') and not cookie_write_origin_ok(handler):
+        reply(403, {'error': tr('s.originMismatch')})
+        return False
+    return True
+
 def read_agent_custom(runtime):
     """AGENT.custom.md in the runtime root, by this fixed name only.
 
@@ -3925,7 +4031,7 @@ class ScanCache:
         with self.lock:
             self.at = 0.0
 
-def public_record(record):
+def public_record(record, include_owner=False, owner_names=None):
     keep = ('id', 'display_id', 'name', 'dir', 'path', 'created_at', 'project_path', 'metadata_missing')
     shown = {key: record.get(key) for key in keep}
     shown['locked'] = record.get('locked') is True
@@ -3935,6 +4041,11 @@ def public_record(record):
         shown['archived_at'] = record.get('archived_at')
         if record.get('trash'):
             shown['trash'] = record.get('trash')
+    if include_owner:
+        owner_id = record.get('owner_id')
+        shown['owner_id'] = owner_id
+        if owner_names is not None:
+            shown['owner_name'] = owner_names.get(owner_id) if owner_id else None
     return shown
 
 def wants_archived(handler):
@@ -3966,7 +4077,11 @@ class ListHandler(Handler):
         path = getattr(self, 'path', '')
         if path.startswith('/healthz') or path.endswith('/healthz'):
             return
-        super().log_message(format, *args)
+        try:
+            text = format % args
+        except Exception:
+            text = str(format)
+        super().log_message('%s', auth_mod.redact_log_text(text))
     def reply(self, status, value):
         data = json.dumps(value, ensure_ascii=False).encode()
         self.send_body(status, data, 'application/json; charset=utf-8', ('Cache-Control', 'no-store'))
@@ -3996,7 +4111,248 @@ class ListHandler(Handler):
         return {'service': 'ui-canvas-list', 'pid': os.getpid(), 'runtime': str(ctx['runtime']), 'version': ctx['version'],
                 'app_version': APP_VERSION, 'port': ctx['port'], 'started_at': ctx['started_at'], 'bind': ctx.get('bind'),
                 'id_schemes': list(ID_SCHEMES), 'routing': 'path',
-                'remote_write_enabled': remote_write_enabled()}
+                'shared_mode': shared_mode_enabled()}
+    def send_named_page(self, name):
+        target = BUNDLE / 'assets' / name
+        if not target.is_file():
+            return self.send_error(404)
+        data = inject_i18n(target.read_text(encoding='utf-8'), self._list_ctx['runtime']).encode('utf-8')
+        self.send_body(200, data, 'text/html; charset=utf-8', ('Cache-Control', 'no-store'))
+    def redirect_login(self):
+        nxt = urlparse(self.path).path or '/'
+        location = '/login?next=' + nxt
+        self.send_response(302)
+        self.send_header('Location', location)
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Length', '0')
+        self.end_headers()
+    def auth_me(self):
+        shared = shared_mode_enabled()
+        if shared:
+            try:
+                ensure_shared_auth(self._list_ctx['runtime'])
+            except CanvasError as error:
+                return self.reply(error.status, {'error': str(error)})
+        return self.reply(200, auth_mod.me_payload(shared, handler_auth(self) if shared else None))
+    def reply_session(self, status, payload, cookies):
+        self._set_cookies = list(cookies or [])
+        body = {key: payload[key] for key in payload if key not in ('access_token', 'refresh_token')}
+        # Browser clients use cookies; API clients also receive the tokens.
+        body['access_token'] = payload.get('access_token')
+        body['refresh_token'] = payload.get('refresh_token')
+        body['username'] = payload.get('username')
+        body['role'] = payload.get('role')
+        body['expires_in'] = payload.get('expires_in')
+        if payload.get('user') is not None:
+            body['user'] = payload.get('user')
+        return self.reply(status, body)
+    def read_auth_json(self):
+        return read_json_body(self, 8000)
+    def client_label(self):
+        if bearer_token_from_headers(self.headers) or (self.headers.get('User-Agent') or '').startswith('uic/'):
+            return 'cli'
+        return 'browser'
+    def rate_keys(self, username=None):
+        keys = ['ip:' + auth_mod.client_ip(self)]
+        if username:
+            keys.append('user:' + str(username).strip().lower())
+        return keys
+    def reject_rate(self, keys):
+        if auth_mod.rate_limited(keys):
+            self.reply(429, {'error': tr('s.authRateLimited')})
+            return True
+        return False
+    def list_public(self, record):
+        if not shared_mode_enabled():
+            return public_record(record)
+        names = auth_mod.username_map(self._list_ctx['runtime'])
+        return public_record(record, include_owner=True, owner_names=names)
+    def require_list_login(self):
+        if not shared_mode_enabled():
+            return True
+        if handler_auth(self):
+            return True
+        self.reply(401, {'error': tr('s.authRequired')})
+        return False
+    def handle_auth_api(self, method):
+        path = urlparse(self.path).path
+        if not path.startswith('/api/auth/') and not path.startswith('/api/admin/'):
+            return False
+        if not shared_mode_enabled():
+            self.reply(404, {'error': tr('s.noEndpoint')})
+            return True
+        try:
+            ensure_shared_auth(self._list_ctx['runtime'])
+        except CanvasError as error:
+            self.reply(error.status, {'error': str(error)})
+            return True
+        runtime = self._list_ctx['runtime']
+        secret = configured_admin_secret()
+        try:
+            if method == 'GET' and path == '/api/auth/me':
+                self.auth_me()
+                return True
+            if method == 'POST' and path == '/api/auth/login':
+                payload = self.read_auth_json()
+                username = payload.get('username')
+                keys = self.rate_keys(username)
+                if self.reject_rate(keys):
+                    return True
+                try:
+                    session = auth_mod.login_user(runtime, username, payload.get('password'), self.client_label())
+                except auth_mod.AuthError:
+                    auth_mod.rate_fail(keys)
+                    self.reply(401, {'error': tr('s.authBadLogin')})
+                    return True
+                auth_mod.rate_ok(keys)
+                cookies = auth_mod.session_cookies(session['access_token'], session['refresh_token']) if self.client_label() == 'browser' else []
+                self.reply_session(200, session, cookies)
+                return True
+            if method == 'POST' and path == '/api/auth/refresh':
+                payload = {}
+                try:
+                    payload = read_optional_json_body(self, 8000)
+                except CanvasError:
+                    payload = {}
+                cookies = auth_mod.parse_cookies(self.headers.get('Cookie'))
+                raw = payload.get('refresh_token') or cookies.get(auth_mod.REFRESH_COOKIE)
+                if cookies.get(auth_mod.REFRESH_COOKIE) and not payload.get('refresh_token'):
+                    if not auth_mod.request_origin_ok(self, require_present=True):
+                        self.reply(403, {'error': tr('s.originMismatch')})
+                        return True
+                session = auth_mod.refresh_session(runtime, raw, self.client_label())
+                set_cookies = []
+                if cookies.get(auth_mod.REFRESH_COOKIE) and not payload.get('refresh_token'):
+                    set_cookies = auth_mod.session_cookies(session['access_token'], session['refresh_token'])
+                elif self.client_label() == 'browser':
+                    set_cookies = auth_mod.session_cookies(session['access_token'], session['refresh_token'])
+                self.reply_session(200, session, set_cookies)
+                return True
+            if method == 'POST' and path == '/api/auth/logout':
+                cookies = auth_mod.parse_cookies(self.headers.get('Cookie'))
+                raw = cookies.get(auth_mod.REFRESH_COOKIE)
+                payload = {}
+                try:
+                    payload = read_optional_json_body(self, 8000)
+                    raw = payload.get('refresh_token') or raw
+                except CanvasError:
+                    pass
+                if cookies.get(auth_mod.REFRESH_COOKIE) and not (isinstance(payload, dict) and payload.get('refresh_token')):
+                    if not auth_mod.request_origin_ok(self, require_present=True):
+                        self.reply(403, {'error': tr('s.originMismatch')})
+                        return True
+                auth_mod.revoke_refresh(runtime, raw)
+                self._set_cookies = auth_mod.cleared_cookies()
+                self.reply(200, {'ok': True})
+                return True
+            if method == 'POST' and path == '/api/auth/change-password':
+                auth = handler_auth(self)
+                if not auth or auth.get('role') != 'user':
+                    self.reply(401, {'error': tr('s.authRequired')})
+                    return True
+                if auth.get('from_cookie') and not cookie_write_origin_ok(self):
+                    self.reply(403, {'error': tr('s.originMismatch')})
+                    return True
+                payload = self.read_auth_json()
+                session = auth_mod.change_password(runtime, auth, payload.get('current_password'), payload.get('new_password'))
+                cookies = auth_mod.session_cookies(session['access_token'], session['refresh_token'])
+                self.reply_session(200, session, cookies)
+                return True
+            if method == 'POST' and path == '/api/auth/device/start':
+                keys = self.rate_keys()
+                if self.reject_rate(keys):
+                    return True
+                self.reply(200, auth_mod.device_start())
+                return True
+            if method == 'POST' and path == '/api/auth/device/poll':
+                keys = self.rate_keys()
+                if self.reject_rate(keys):
+                    return True
+                payload = self.read_auth_json()
+                self.reply(200, auth_mod.device_poll(runtime, payload.get('device_code')))
+                return True
+            if method == 'POST' and path in ('/api/auth/device/approve', '/api/auth/device/deny'):
+                auth = handler_auth(self)
+                if not auth or auth.get('role') != 'user':
+                    self.reply(401, {'error': tr('s.authRequired')})
+                    return True
+                if not cookie_write_origin_ok(self) and auth.get('from_cookie'):
+                    self.reply(403, {'error': tr('s.originMismatch')})
+                    return True
+                if auth.get('from_cookie') and not auth_mod.request_origin_ok(self, require_present=True):
+                    self.reply(403, {'error': tr('s.originMismatch')})
+                    return True
+                payload = self.read_auth_json()
+                approve = path.endswith('/approve')
+                self.reply(200, auth_mod.device_decide(payload.get('user_code') or payload.get('code'), auth, approve))
+                return True
+            if method == 'POST' and path == '/api/admin/login':
+                keys = self.rate_keys('admin')
+                if self.reject_rate(keys):
+                    return True
+                payload = self.read_auth_json()
+                provided = payload.get('password') or payload.get('secret') or ''
+                try:
+                    session = auth_mod.login_admin(runtime, secret, provided, 'browser')
+                except auth_mod.AuthError:
+                    auth_mod.rate_fail(keys)
+                    self.reply(401, {'error': tr('s.authBadAdmin')})
+                    return True
+                auth_mod.rate_ok(keys)
+                cookies = auth_mod.session_cookies(session['access_token'], session['refresh_token'])
+                self.reply_session(200, session, cookies)
+                return True
+            if path.startswith('/api/admin/'):
+                auth = handler_auth(self)
+                if not auth or auth.get('role') != 'admin':
+                    self.reply(401, {'error': tr('s.authRequired')})
+                    return True
+                if method != 'GET' and auth.get('from_cookie') and not cookie_write_origin_ok(self):
+                    self.reply(403, {'error': tr('s.originMismatch')})
+                    return True
+                if method == 'GET' and path == '/api/admin/users':
+                    self.reply(200, {'users': auth_mod.list_users(runtime)})
+                    return True
+                if method == 'POST' and path == '/api/admin/users':
+                    payload = self.read_auth_json()
+                    user = auth_mod.create_user(runtime, payload.get('username'), payload.get('password'))
+                    self.reply(201, {'user': user})
+                    return True
+                user_match = re.match(r'^/api/admin/users/([^/]+)/(password|disable|enable)/?$', path)
+                if method == 'POST' and user_match:
+                    user_id = unquote(user_match.group(1))
+                    action = user_match.group(2)
+                    if action == 'password':
+                        payload = self.read_auth_json()
+                        user = auth_mod.set_user_password(runtime, user_id, payload.get('password'))
+                    elif action == 'disable':
+                        user = auth_mod.set_user_disabled(runtime, user_id, True)
+                    else:
+                        user = auth_mod.set_user_disabled(runtime, user_id, False)
+                    self.reply(200, {'user': user})
+                    return True
+                if method == 'GET' and path == '/api/admin/canvases':
+                    names = auth_mod.username_map(runtime)
+                    live = [public_record(item, include_owner=True, owner_names=names) for item in scan_canvases(runtime)]
+                    archived = [public_record(item, include_owner=True, owner_names=names) for item in scan_archived(runtime)]
+                    self.reply(200, {'canvases': live, 'archived': archived, 'users': auth_mod.list_users(runtime)})
+                    return True
+                owner_match = re.match(r'^/api/admin/canvases/([^/]+)/owner/?$', path)
+                if method == 'POST' and owner_match:
+                    payload = self.read_auth_json()
+                    record = set_canvas_owner(runtime, unquote(owner_match.group(1)), payload.get('owner_id'))
+                    self._list_ctx['cache'].invalidate()
+                    names = auth_mod.username_map(runtime)
+                    self.reply(200, public_record(record, include_owner=True, owner_names=names))
+                    return True
+            self.reply(404, {'error': tr('s.noEndpoint')})
+            return True
+        except auth_mod.AuthError as error:
+            self.reply(error.status, {'error': error.message})
+            return True
+        except CanvasError as error:
+            self.reply(error.status, {'error': str(error)})
+            return True
     def route(self):
         path = urlparse(self.path).path
         match = re.match(r'^/api/canvases/([^/]+)(?:/(rename|restore|lock|unlock))?/?$', path)
@@ -4061,6 +4417,8 @@ class ListHandler(Handler):
             return
         if bound:
             return Handler.do_GET(self)
+        if self.handle_auth_api('GET'):
+            return
         if self.handle_remote_api('GET'):
             return
         path, cid, action = self.route()
@@ -4068,7 +4426,17 @@ class ListHandler(Handler):
             if path == '/healthz':
                 return self.reply(200, self.list_healthz())
             if path in ('/', '/index.html'):
+                if shared_mode_enabled() and not handler_auth(self):
+                    return self.redirect_login()
                 return self.page()
+            if path in ('/login', '/login/'):
+                return self.send_named_page('login.html')
+            if path in ('/admin', '/admin/'):
+                return self.send_named_page('admin.html')
+            if path in ('/auth/device', '/auth/device/'):
+                return self.send_named_page('device.html')
+            if path == '/api/auth/me':
+                return self.auth_me()
             if path in ('/agent', '/agent/'):
                 return self.send_agent_page()
             if path == '/agent.md':
@@ -4089,23 +4457,34 @@ class ListHandler(Handler):
                     return self.send_error(404)
                 return self.send_file(BUNDLE / 'assets' / name)
             if path == '/api/canvases':
+                if not self.require_list_login():
+                    return
+                auth = handler_auth(self) if shared_mode_enabled() else None
                 if wants_archived(self):
-                    items = [public_record(item) for item in scan_archived(self._list_ctx['runtime'])]
+                    records = scan_archived(self._list_ctx['runtime'])
+                    if shared_mode_enabled():
+                        records = auth_mod.filter_records(records, auth, lambda item: item.get('owner_id'))
+                    items = [self.list_public(item) for item in records]
                     return self.reply(200, {'canvases': items, 'archived': True, 'list_port': self._list_ctx['port'],
                                             'version': self._list_ctx['version'], 'app_version': APP_VERSION})
-                items = [public_record(item) for item in self._list_ctx['cache'].get()]
+                records = self._list_ctx['cache'].get()
+                if shared_mode_enabled():
+                    records = auth_mod.filter_records(records, auth, lambda item: item.get('owner_id'))
+                items = [self.list_public(item) for item in records]
                 return self.reply(200, {'canvases': items, 'list_port': self._list_ctx['port'],
                                         'version': self._list_ctx['version'], 'app_version': APP_VERSION})
             if cid is not None and action is None:
+                if not self.require_list_login():
+                    return
                 if wants_archived(self):
                     entry = find_archived(self._list_ctx['runtime'], cid, query_trash_name(self))
-                    record = public_record(archived_record(entry) if entry.parent.name == 'trash' else in_place_archived_record(entry))
+                    record = self.list_public(archived_record(entry) if entry.parent.name == 'trash' else in_place_archived_record(entry))
                     record['stats'] = canvas_stats(entry)
                     return self.reply(200, record)
                 entry = find_canvas(self._list_ctx['runtime'], cid)
                 if archived_stamp(read_canvas_json(entry)):
                     raise CanvasError(tr('s.noCanvas', id=display_canvas_id(parse_live_dir(entry.name)[0])), 404)
-                record = public_record(canvas_record(entry))
+                record = self.list_public(canvas_record(entry))
                 record['stats'] = canvas_stats(entry)
                 return self.reply(200, record)
             self.send_error(404)
@@ -4115,7 +4494,25 @@ class ListHandler(Handler):
         path, cid, action = self.route()
         if cid is None:
             return self.reply(404, {'error': tr('s.noEndpoint')})
-        if not same_origin(self):
+        if shared_mode_enabled():
+            auth = handler_auth(self)
+            if not auth:
+                return self.reply(401, {'error': tr('s.authRequired')})
+            if auth.get('from_cookie') and not cookie_write_origin_ok(self):
+                return self.reply(403, {'error': tr('s.originMismatch')})
+            if not auth.get('from_cookie') and not bearer_token_from_headers(self.headers) and not same_origin(self):
+                return self.reply(403, {'error': tr('s.originMismatch')})
+            try:
+                entry = find_canvas(self._list_ctx['runtime'], cid)
+            except CanvasError:
+                try:
+                    entry = find_archived(self._list_ctx['runtime'], cid, query_trash_name(self))
+                except CanvasError as error:
+                    return self.reply(error.status, {'error': str(error)})
+            owner_id = auth_mod.canvas_owner_id(read_canvas_json(entry) or {})
+            if not auth_mod.can_manage_canvas(auth, owner_id):
+                return self.reply(403, {'error': tr('s.authForbidden')})
+        elif not same_origin(self):
             return self.reply(403, {'error': tr('s.originMismatch')})
         runtime = self._list_ctx['runtime']
         try:
@@ -4158,7 +4555,15 @@ class ListHandler(Handler):
         if path == '/api/lang':
             return self.lang_post()
         if path == '/api/agent-custom':
+            if shared_mode_enabled():
+                auth = handler_auth(self)
+                if not auth:
+                    return self.reply(401, {'error': tr('s.authRequired')})
+                if auth.get('from_cookie') and not cookie_write_origin_ok(self):
+                    return self.reply(403, {'error': tr('s.originMismatch')})
             return self.agent_custom_post()
+        if self.handle_auth_api('POST'):
+            return
         if self.handle_remote_api('POST'):
             return
         self.mutate('POST')
@@ -4187,14 +4592,33 @@ class ListHandler(Handler):
         if self.handle_remote_api('DELETE'):
             return
         self.mutate('DELETE')
-    def require_remote_write(self):
-        """Bearer auth for remote writes. Browser Origin is not required."""
-        failure = remote_write_auth_failure(self.headers)
-        if failure is None:
+    def require_remote_write(self, manage_cid=None, comment=False):
+        """Personal mode stays zero-auth. Shared mode needs a session and the right role."""
+        if not shared_mode_enabled():
             return True
-        status, payload = failure
-        self.reply(status, payload)
-        return False
+        auth = handler_auth(self)
+        if not auth:
+            self.reply(401, {'error': tr('s.authRequired')})
+            return False
+        if auth.get('from_cookie') and not cookie_write_origin_ok(self):
+            self.reply(403, {'error': tr('s.originMismatch')})
+            return False
+        if comment:
+            if not auth_mod.can_comment(auth):
+                self.reply(403, {'error': tr('s.authForbidden')})
+                return False
+            return True
+        if manage_cid is not None:
+            try:
+                cdir = self.remote_canvas_dir(manage_cid)
+            except CanvasError as error:
+                self.reply(error.status, {'error': str(error)})
+                return False
+            owner_id = auth_mod.canvas_owner_id(read_canvas_json(cdir) or {})
+            if not auth_mod.can_manage_canvas(auth, owner_id):
+                self.reply(403, {'error': tr('s.authForbidden')})
+                return False
+        return True
     def handle_remote_api(self, method):
         """List-service remote canvas API. True when this method answered the request."""
         path = urlparse(self.path).path
@@ -4230,8 +4654,13 @@ class ListHandler(Handler):
             name = payload.get('name')
             if name is None:
                 name = REMOTE_DEFAULT_NAME
+            owner_id = None
+            if shared_mode_enabled():
+                auth = handler_auth(self)
+                if auth and auth.get('role') == 'user':
+                    owner_id = auth.get('user_id')
             result = new_canvas(self._list_ctx['runtime'], name, bind=self._list_ctx.get('bind'),
-                                list_port=self._list_ctx.get('port'))
+                                list_port=self._list_ctx.get('port'), owner_id=owner_id)
         except CanvasError as error:
             return self.reply(error.status, {'error': str(error)})
         finally:
@@ -4240,6 +4669,8 @@ class ListHandler(Handler):
     def remote_files(self, method, cid, raw_relpath):
         relpath = None if raw_relpath in (None, '') else unquote(raw_relpath)
         if method == 'GET':
+            if shared_mode_enabled() and not handler_auth(self):
+                return self.reply(401, {'error': tr('s.authRequired')})
             try:
                 cdir = self.remote_canvas_dir(cid)
                 if relpath is None:
@@ -4259,7 +4690,7 @@ class ListHandler(Handler):
             return self.reply(405, {'error': tr('s.methodNotAllowed')})
         if relpath is None:
             return self.reply(405, {'error': tr('s.methodNotAllowed')})
-        if not self.require_remote_write():
+        if not self.require_remote_write(manage_cid=cid):
             return
         runtime = self._list_ctx['runtime']
         try:
@@ -4275,7 +4706,7 @@ class ListHandler(Handler):
             self._list_ctx['cache'].invalidate()
         self.reply(200, result)
     def remote_reply(self, cid, comment_id):
-        if not self.require_remote_write():
+        if not self.require_remote_write(comment=True):
             return
         try:
             payload = read_json_body(self, 24000)
@@ -4290,7 +4721,7 @@ class ListHandler(Handler):
             return self.reply(error.status, {'error': str(error)})
         self.reply(200, {'comment': comment})
     def remote_snapshot(self, cid):
-        if not self.require_remote_write():
+        if not self.require_remote_write(manage_cid=cid):
             return
         try:
             payload = read_optional_json_body(self, REMOTE_JSON_LIMIT)
@@ -4315,6 +4746,11 @@ def probe_list(port):
 def run_list_serve(args):
     runtime = runtime_dir(args.runtime_dir)
     ensure_runtime(runtime)
+    try:
+        ensure_shared_auth(runtime)
+    except CanvasError as error:
+        print(json.dumps({'error': str(error)}, ensure_ascii=False), file=sys.stderr, flush=True)
+        sys.exit(1)
     try_pin_app(runtime)
     port = list_port_value(args.list_port)
     ctx = {'runtime': runtime, 'version': bundle_version(), 'port': port, 'started_at': now(), 'bind': args.bind,

@@ -22,8 +22,6 @@ SCRIPT = str(ROOT / 'scripts' / 'canvas.py')
 sys.path.insert(0, str(ROOT / 'tests'))
 import test_server  # noqa: E402
 
-TOKEN_A = 'token-aaa-1111'
-TOKEN_B = 'token-bbb-2222'
 PIXEL_PNG = (
     b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01'
     b'\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\xcf\xc0'
@@ -94,6 +92,7 @@ class ConfigTest(unittest.TestCase):
         self.config = self.tmp / 'cfg' / 'config.json'
         self.env = dict(os.environ, LC_ALL='C', LANG='C')
         self.env.pop('UI_CANVAS_TOKEN', None)
+        self.env.pop('UI_CANVAS_ADMIN_SECRET', None)
         self.env['UI_CANVAS_CONFIG'] = str(self.config)
 
     def uic(self, *args):
@@ -102,10 +101,9 @@ class ConfigTest(unittest.TestCase):
 
     def test_set_show_default_remove_permissions_and_mask(self):
         result = self.uic('config', 'set', 'company', '--url', 'http://192.168.1.10:4042',
-                          '--token', TOKEN_A, '--default')
+                          '--default')
         self.assertEqual(result.returncode, 0, result.stderr)
-        result = self.uic('config', 'set', 'm6', '--url', 'http://100.117.11.125:4042',
-                          '--token', TOKEN_B)
+        result = self.uic('config', 'set', 'm6', '--url', 'http://100.117.11.125:4042')
         self.assertEqual(result.returncode, 0, result.stderr)
         mode = stat.S_IMODE(self.config.stat().st_mode)
         self.assertEqual(mode, 0o600)
@@ -113,17 +111,14 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(parent_mode, 0o700)
         stored = json.loads(self.config.read_text(encoding='utf-8'))
         self.assertEqual(stored['default_server'], 'company')
-        self.assertEqual(stored['servers']['company']['token'], TOKEN_A)
+        self.assertEqual(stored['servers']['company']['url'], 'http://192.168.1.10:4042')
 
         shown = self.uic('config', 'show')
         self.assertEqual(shown.returncode, 0, shown.stderr)
         shown_text = shown.stdout.decode('utf-8')
-        self.assertNotIn(TOKEN_A, shown_text)
-        self.assertNotIn(TOKEN_B, shown_text)
         payload = json.loads(shown_text)
         self.assertEqual(payload['default_server'], 'company')
-        self.assertNotEqual(payload['servers']['company']['token'], TOKEN_A)
-        self.assertTrue(payload['servers']['company']['token'])
+        self.assertEqual(payload['servers']['company']['url'], 'http://192.168.1.10:4042')
 
         result = self.uic('config', 'default', 'm6')
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -144,9 +139,9 @@ class ConfigTest(unittest.TestCase):
             server.server_close()
         self.addCleanup(stop_recorder, server_a)
         self.addCleanup(stop_recorder, server_b)
-        self.assertEqual(self.uic('config', 'set', 'alpha', '--url', origin_a, '--token', TOKEN_A,
+        self.assertEqual(self.uic('config', 'set', 'alpha', '--url', origin_a,
                                   '--default').returncode, 0)
-        self.assertEqual(self.uic('config', 'set', 'beta', '--url', origin_b, '--token', TOKEN_B).returncode, 0)
+        self.assertEqual(self.uic('config', 'set', 'beta', '--url', origin_b).returncode, 0)
 
         ping_b = self.uic('ping', '--server', origin_b + '/')
         self.assertEqual(ping_b.returncode, 0, ping_b.stderr)
@@ -158,14 +153,8 @@ class ConfigTest(unittest.TestCase):
         auths_a = [item['authorization'] for item in records if item['label'] == 'A']
         auths_b = [item['authorization'] for item in records if item['label'] == 'B']
         self.assertTrue(auths_b)
-        for header in auths_b:
-            if header:
-                self.assertEqual(header, 'Bearer ' + TOKEN_B)
-                self.assertNotIn(TOKEN_A, header)
-        self.assertTrue(any(header == 'Bearer ' + TOKEN_B for header in auths_b if header))
-        for header in auths_a:
-            if header:
-                self.assertNotEqual(header, 'Bearer ' + TOKEN_B)
+        for header in auths_a + auths_b:
+            self.assertFalse(header)
 
         before = len(records)
         unknown = self.uic('create', 'Nope', '--server', 'http://127.0.0.1:1')
@@ -184,6 +173,7 @@ class ListFixture:
                         UI_CANVAS_ENV_FILE=str(Path(self.tmp) / 'missing.env'))
         self.env.pop('UI_CANVAS_BIND', None)
         self.env.pop('UI_CANVAS_TOKEN', None)
+        self.env.pop('UI_CANVAS_ADMIN_SECRET', None)
         self.env.update(extra_env)
         result = subprocess.run([sys.executable, SCRIPT, 'ensure-list'], env=self.env,
                                 capture_output=True, text=True, timeout=60)
@@ -204,12 +194,13 @@ class ListFixture:
 class RemoteCliTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.fx = ListFixture().start({'UI_CANVAS_TOKEN': TOKEN_A})
+        cls.fx = ListFixture().start({})
         cls.cfg_dir = Path(tempfile.mkdtemp(prefix='uic-cli-cfg-'))
         cls.config = cls.cfg_dir / 'config.json'
         cls.env = dict(os.environ, LC_ALL='C', LANG='C', UI_CANVAS_CONFIG=str(cls.config))
         cls.env.pop('UI_CANVAS_TOKEN', None)
-        setup = run_uic(['config', 'set', 'live', '--url', cls.fx.base, '--token', TOKEN_A, '--default'],
+        cls.env.pop('UI_CANVAS_ADMIN_SECRET', None)
+        setup = run_uic(['config', 'set', 'live', '--url', cls.fx.base, '--default'],
                         cls.env)
         if setup.returncode != 0:
             cls.fx.stop()
@@ -228,7 +219,7 @@ class RemoteCliTest(unittest.TestCase):
         self.assertEqual(ping.returncode, 0, ping.stderr)
         health = json.loads(ping.stdout)
         self.assertEqual(health['service'], 'ui-canvas-list')
-        self.assertTrue(health['remote_write_enabled'])
+        self.assertFalse(health['shared_mode'])
         self.assertTrue(health['version'])
 
         created = self.uic('create', 'Remote CLI canvas')
@@ -305,22 +296,10 @@ class RemoteCliTest(unittest.TestCase):
         self.assertEqual(snap.returncode, 0, snap.stderr)
         self.assertEqual(json.loads(snap.stdout)['rev'], live['revision'])
 
-    def test_nonzero_exit_on_401_and_403(self):
-        no_token_env = dict(self.env)
-        empty_cfg = self.cfg_dir / 'empty.json'
-        no_token_env['UI_CANVAS_CONFIG'] = str(empty_cfg)
-        denied = run_uic(['create', 'No token', '--server', self.fx.base], no_token_env)
-        self.assertNotEqual(denied.returncode, 0)
-        self.assertIn('401', denied.stderr.decode('utf-8', 'replace'))
-
-        disabled = ListFixture().start({})
-        self.addCleanup(disabled.stop)
-        cfg = self.cfg_dir / 'disabled.json'
-        env = dict(self.env, UI_CANVAS_CONFIG=str(cfg))
-        run_uic(['config', 'set', 'off', '--url', disabled.base, '--token', TOKEN_A, '--default'], env)
-        forbidden = run_uic(['create', 'Disabled', '--server', 'off'], env)
-        self.assertNotEqual(forbidden.returncode, 0)
-        self.assertIn('403', forbidden.stderr.decode('utf-8', 'replace'))
+    def test_personal_mode_remote_create_needs_no_login(self):
+        created = self.uic('create', 'Personal remote canvas')
+        self.assertEqual(created.returncode, 0, created.stderr)
+        self.assertTrue(json.loads(created.stdout)['id'])
 
 
 class LocalCliTest(unittest.TestCase):
@@ -329,6 +308,7 @@ class LocalCliTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.env = dict(os.environ, LC_ALL='C', LANG='C')
         self.env.pop('UI_CANVAS_TOKEN', None)
+        self.env.pop('UI_CANVAS_ADMIN_SECRET', None)
         self.canvas = self.tmp / 'canvas'
 
     def uic(self, *args, **kwargs):
@@ -492,7 +472,7 @@ class StandaloneTest(unittest.TestCase):
         self.assertEqual(help_run.returncode, 0, help_run.stderr)
         setter = subprocess.run(
             [sys.executable, str(copied), 'config', 'set', 'solo', '--url', 'http://127.0.0.1:9',
-             '--token', 'solo-token-value', '--default'],
+             '--default'],
             cwd=str(tmp), env=env, capture_output=True, timeout=30)
         self.assertEqual(setter.returncode, 0, setter.stderr)
         shown = subprocess.run([sys.executable, str(copied), 'config', 'show'], cwd=str(tmp), env=env,

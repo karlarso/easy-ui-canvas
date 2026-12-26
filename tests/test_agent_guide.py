@@ -57,7 +57,8 @@ MARKERS = (
     'uic files <canvas-url>',
     'curl -fsSL <origin>/uic.py',
     '~/.config/easy-ui-canvas/config.json',
-    'uic config set <name> --url <origin> --token <token> --default',
+    'uic config set <name> --url <origin> --default',
+    'uic login <name>',
     '/c/<id>/',
 )
 

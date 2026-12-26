@@ -30,7 +30,7 @@ GET <origin>/healthz
 - `bind` is what this process was given (`127.0.0.1`, `auto`, `0.0.0.0`, or a comma-separated list). Copy it onto `new`. Omitting `--bind` falls back to `127.0.0.1` unless `UI_CANVAS_BIND` is set, which hides the list from the phone and from other devices.
 - `id_schemes` includes `number` on a current list. `routing` is `path` when canvases are served at `/c/<id>/` on this same port. If either field is missing, this list is an older process. Do not paper over that by killing the process. Tell the user. `new` restarts such a list once, without `--restart-if-outdated`, and keeps the bind from healthz.
 
-There is no login for the pages. Anyone who can reach a port can read canvases and use the browser UI. Remote CLI writes need a configured `UI_CANVAS_TOKEN`. Do not widen `bind`.
+Read `/healthz` `shared_mode`. When it is false, this is personal mode: the pages have no login, and anyone who can reach the port can use the browser UI. When it is true, the list requires login; a canvas URL stays readable without login, but writes need a session. CLI users run `uic login <origin>` and approve the device code in the browser. Do not widen `bind`.
 
 ## Client-only use with `uic`
 
@@ -38,9 +38,9 @@ If the user gives you a remote canvas URL (`http://` or `https://` with `/c/<id>
 
 If the user gives you a local directory, operate on that directory with the same `uic` commands.
 
-`uic` reads tokens from the client config. Never print a token, and never ask the user to paste one into chat.
+`uic` reads the saved session from the client config. Never print a password or token, and never ask the user to paste one into chat. On a shared-mode list, run `uic login <origin>` first.
 
-If `uic` is not installed on this machine, download it from the running list (read-only, no token):
+If `uic` is not installed on this machine, download it from the running list (read-only):
 
 ```bash
 curl -fsSL <origin>/uic.py -o ~/.local/bin/uic && chmod +x ~/.local/bin/uic
@@ -49,7 +49,8 @@ curl -fsSL <origin>/uic.py -o ~/.local/bin/uic && chmod +x ~/.local/bin/uic
 Or save it as `~/uic.py` and run `python3 ~/uic.py`. Client config lives at `~/.config/easy-ui-canvas/config.json` (mode `0600`). The user runs this themselves:
 
 ```bash
-uic config set <name> --url <origin> --token <token> --default
+uic config set <name> --url <origin> --default
+uic login <name>
 ```
 
 ```bash

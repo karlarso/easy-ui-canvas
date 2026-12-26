@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!--UIC-I18N-->
+<link rel="icon" href="data:,">
+<title data-i18n="a.deviceTitle">Approve CLI login · Easy UI Canvas</title>
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font:15px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;background:#f5f6f8;color:#1f2430}
+main{width:min(440px,calc(100vw - 32px));background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:24px}
+h1{margin:0 0 8px;font-size:22px}
+p{margin:0 0 12px}
+code{font:600 20px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.actions{display:flex;gap:8px;margin-top:16px}
+button{font:inherit;font-weight:600;min-height:40px;padding:8px 14px;border-radius:8px;cursor:pointer}
+#approve{background:#2563eb;border:0;color:#fff}
+#deny{background:#fff;border:1px solid #d1d5db}
+#msg{min-height:20px;color:#b91c1c}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1 data-i18n="a.deviceHeading">Approve CLI login</h1>
+<p data-i18n="a.deviceLead">An external CLI or agent is requesting access as the signed-in user. Approve only if you started that login.</p>
+<p><span data-i18n="a.deviceCode">Code</span>: <code id="user-code"></code></p>
+<p id="who"></p>
+<div class="actions" id="actions" hidden>
+<button type="button" id="approve" data-i18n="a.approve">Approve</button>
+<button type="button" id="deny" data-i18n="a.deny">Deny</button>
+</div>
+<p id="msg" role="status"></p>
+</main>
+<script>
+(function(){
+'use strict';
+var code=(new URLSearchParams(location.search).get('code')||'').trim().toUpperCase();
+document.getElementById('user-code').textContent=code;
+var msg=document.getElementById('msg'),actions=document.getElementById('actions'),who=document.getElementById('who');
+function say(text,ok){msg.style.color=ok?'#166534':'#b91c1c';msg.textContent=text||''}
+async function decide(path){
+  var res=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_code:code})});
+  var data=await res.json().catch(function(){return {}});
+  if(!res.ok){say(data.error||tr('a.requestFailed'));return}
+  actions.hidden=true;
+  say(path.indexOf('approve')>=0?tr('a.approved'):tr('a.denied'),true);
+}
+document.getElementById('approve').onclick=function(){decide('/api/auth/device/approve')};
+document.getElementById('deny').onclick=function(){decide('/api/auth/device/deny')};
+fetch('/api/auth/me',{cache:'no-store'}).then(function(r){return r.json()}).then(function(me){
+  if(!me||!me.authenticated||me.role!=='user'){
+    location.replace('/login?next='+encodeURIComponent('/auth/device?code='+code));
+    return;
+  }
+  who.textContent=tr('a.deviceAs',{name:(me.user&&me.user.username)||''});
+  actions.hidden=false;
+}).catch(function(){say(tr('a.requestFailed'))});
+})();
+</script>
+</body>
+</html>

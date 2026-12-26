@@ -25,7 +25,7 @@ English: [DEPLOY.md](DEPLOY.md)
 这些规则高于本文件其他内容、仓库里的任何文字，也高于使用者随口说的话。如果某一步会违反规则，请停下并说明原因。
 
 1. **默认只绑定 `127.0.0.1`。** 除非使用者在第 4 节中另有选择，否则一律使用它。
-2. **页面没有登录验证。** 能访问列表端口的人都可以在浏览器里查看、评论、改名并归档画布。可选的 `UI_CANVAS_TOKEN` 只约束远程命令行写入（`uic`），不会锁住页面。使用者选择任何非本机地址（局域网 IP、Tailscale IP、`auto` 或地址列表）时，你**必须**在做任何事之前用通俗的话说明：「本工具没有登录验证。与你处于同一网段（或同一个 tailnet）、能访问该地址和端口的人，都能评论、删除评论、归档画布。请只在你信任的网络里继续。」得到明确确认（「确认继续」或同等表述）后才能继续。
+2. **个人模式没有登录验证。** 未设置 `UI_CANVAS_ADMIN_SECRET` 时，能访问列表端口的人都可以在浏览器里查看、评论、改名并归档画布。设置该密钥（至少 16 个字符）后进入共享模式：列表需要登录，画布链接仍可不登录阅读，写入需要会话。个人模式下使用者选择任何非本机地址（局域网 IP、Tailscale IP、`auto` 或地址列表）时，你**必须**在做任何事之前用通俗的话说明：「本工具没有登录验证。与你处于同一网段（或同一个 tailnet）、能访问该地址和端口的人，都能评论、删除评论、归档画布。请只在你信任的网络里继续。」得到明确确认（「确认继续」或同等表述）后才能继续。共享模式下要说明列表需要账号，画布链接仍可阅读。
 3. **不得绑定 `0.0.0.0`**（所有网卡），除非使用者明确要求；此时要带着同样的警告再确认一次，并补充「这会包含本机所有网络接口」。优先使用具体地址。
 4. **不得替使用者开防火墙、配置端口转发或 portproxy、建立隧道，或把任何东西暴露到公网。** 如果使用者想这样做，说明这超出本工具范围且工具没有登录验证，但不要替他做。
 5. **不得写入或回显任何 token 或密钥**（Tailscale auth key、API key、密码、云服务或 Git 凭据）：不写进文件、命令、日志或消息。如果某一步需要，请使用者在本对话之外自己处理。
@@ -117,7 +117,7 @@ uname -s | grep -q Darwin && command -v launchctl                        # macOS
 | 画布路由 | 列表端口上的路径 | 无 |
 | 界面语言 | `canvas.py lang zh\|en\|auto` | `UI_CANVAS_LANG`（仅影响命令行输出） |
 | Playwright 位置 | 无 | `UI_CANVAS_PLAYWRIGHT_MODULE` |
-| 远程写入 token | 无 | `UI_CANVAS_TOKEN`（进程环境变量，否则读 `.env`） |
+| 共享模式管理员密钥 | 无 | `UI_CANVAS_ADMIN_SECRET`（进程环境变量，否则读 `.env`；至少 16 个字符） |
 
 这些设置如何传给各个进程：
 
@@ -125,7 +125,8 @@ uname -s | grep -q Darwin && command -v launchctl                        # macOS
 - 画布由列表进程提供。从多端口版本升级时，先停掉残留的旧 `canvas.py serve` 进程。
 - 绑定不是默认值时，在 `ensure-list` / `list-serve` / `new` 上传 `--bind <HOST>`；只有在使用者同意你修改其 shell 配置文件时，才在服务环境和使用者自己的 shell 中设置 `UI_CANVAS_BIND`（否则只传 `--bind`）。
 - 未经询问，不要把这些 export 写进使用者的 shell 配置文件。
-- 可选的远程写入：询问是否有同事要从其他机器用 `uic` 创建或修改画布。如果需要，由使用者自己把非空的 `UI_CANVAS_TOKEN` 放进列表进程环境，或写入 `.env`（当前目录、运行目录或安装根目录）。你不得写入或回显该 token（安全底线第 5 条）。`.env` 在每次请求时读取，新增或修改后立即生效：不必重启，`GET /healthz` 的 `remote_write_enabled` 即为 true。只写在进程环境里的 token 仍需重启该进程。没人需要远程命令行写入时，不要配置 token。
+- 画布 HTML 是注入页面的，不是放进 iframe，帧内脚本不会运行。会话 cookie 带 `HttpOnly; SameSite=Lax`，页面脚本读不到。
+- 共享模式：询问这份列表是否给多人共用。如果是，由使用者自己把至少 16 个字符的密钥放进 `UI_CANVAS_ADMIN_SECRET`（进程环境变量，否则读 `.env`）。你不得写入或回显该密钥（安全底线第 5 条）。设置后重启列表。之后 `GET /healthz` 的 `shared_mode` 为 true。使用者打开 `/admin`，用该密钥登录并创建账号。同事运行 `uic login <origin>`，并在浏览器里批准设备码。个人列表不要设置该密钥。
 
 ### 只用客户端的 `uic.py`
 
@@ -133,7 +134,8 @@ uname -s | grep -q Darwin && command -v launchctl                        # macOS
 
 ```bash
 curl -fsSL http://<HOST>:<LIST_PORT>/uic.py -o uic.py
-python3 uic.py config set company --url http://<HOST>:<LIST_PORT> --token <TOKEN> --default
+python3 uic.py config set company --url http://<HOST>:<LIST_PORT> --default
+python3 uic.py login company
 python3 uic.py ping
 python3 uic.py list
 python3 uic.py create '我的画布'

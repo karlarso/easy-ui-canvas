@@ -30,7 +30,7 @@ GET <origin>/healthz
 - `bind` 是这个进程启动时得到的值（`127.0.0.1`、`auto`、`0.0.0.0`，或逗号分隔的地址）。`new` 要原样带上。省略 `--bind` 时，除非设置了 `UI_CANVAS_BIND`，否则会退回 `127.0.0.1`，手机和其他设备就打不开这个列表。
 - 当前列表的 `id_schemes` 包含 `number`。`routing` 为 `path` 时，画布在同一端口的 `/c/<id>/` 上提供。缺任一字段时，这是旧进程。不要靠杀掉进程来绕过，告诉使用者。`new` 会在不带 `--restart-if-outdated` 的情况下把这种列表重启一次，并保留 healthz 里的 bind。
 
-页面没有登录。谁能连上端口，谁就能读画布并使用浏览器界面。远程命令行写入需要已配置的 `UI_CANVAS_TOKEN`。不要把 `bind` 放宽。
+先看 `/healthz` 的 `shared_mode`。为 false 时是个人模式：页面没有登录，谁能连上端口谁就能用浏览器界面。为 true 时列表需要登录；画布链接仍可不登录阅读，但写入需要会话。命令行使用者运行 `uic login <origin>`，并在浏览器里批准设备码。不要把 `bind` 放宽。
 
 ## 只用客户端时用 `uic`
 
@@ -38,9 +38,9 @@ GET <origin>/healthz
 
 使用者给出本地目录时，用同一套 `uic` 命令操作该目录。
 
-`uic` 从客户端配置读取 token。不要打印 token，也不要让使用者把 token 贴进对话。
+`uic` 从客户端配置读取已保存的会话。不要打印密码或令牌，也不要让使用者把它们贴进对话。共享模式下列表要先运行 `uic login <origin>`。
 
-这台机器还没有 `uic` 时，从正在运行的列表下载（只读，不需要 token）：
+这台机器还没有 `uic` 时，从正在运行的列表下载（只读）：
 
 ```bash
 curl -fsSL <origin>/uic.py -o ~/.local/bin/uic && chmod +x ~/.local/bin/uic
@@ -49,7 +49,8 @@ curl -fsSL <origin>/uic.py -o ~/.local/bin/uic && chmod +x ~/.local/bin/uic
 也可以保存为 `~/uic.py`，再用 `python3 ~/uic.py` 运行。客户端配置在 `~/.config/easy-ui-canvas/config.json`（权限 `0600`）。请使用者自己执行：
 
 ```bash
-uic config set <name> --url <origin> --token <token> --default
+uic config set <name> --url <origin> --default
+uic login <name>
 ```
 
 ```bash

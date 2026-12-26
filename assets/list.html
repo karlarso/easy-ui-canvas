@@ -127,6 +127,9 @@ footer p{margin:0}
 .repo-link svg{display:block;width:16px;height:16px}
 .repo-link:hover{background:#f3f4f6}
 .repo-link:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+.user-menu{display:flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}
+.user-menu[hidden]{display:none}
+.user-menu button{font:inherit;font-size:13px;padding:4px 10px;border:1px solid #d1d5db;border-radius:8px;background:#fff;cursor:pointer}
 #cards{display:none}
 .footer-about{display:none}
 .card{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:14px;min-width:0}
@@ -217,6 +220,7 @@ footer{padding:0 14px 20px}
 <div class="head-bar">
 <div class="brand"><h1 data-i18n="h.canvas_list">Canvas list</h1><span id="app-version" class="app-version" hidden></span><a id="app-update" class="app-update" hidden target="_blank" rel="noopener noreferrer"><span class="update-full"></span><span class="update-short"></span></a></div>
 <div class="head-tools">
+<div id="user-menu" class="user-menu" hidden><span id="user-name"></span> <button type="button" id="change-password" data-i18n="a.changePassword">Change password</button> <button type="button" id="logout" data-i18n="a.logout">Log out</button></div>
 <div class="lang"><label for="lang-select" data-i18n="l.lang">Language</label> <select id="lang-select"><option value="auto" data-i18n="l.langAuto">Auto (browser)</option><option value="zh">中文</option><option value="en">English</option></select></div>
 <a class="repo-link" id="github-repo" href="https://github.com/karlarso/easy-ui-canvas" target="_blank" rel="noopener noreferrer" data-i18n-aria-label="l.githubRepo" data-i18n-title="l.githubRepo" aria-label="GitHub repository" title="GitHub repository"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
 </div>
@@ -241,10 +245,10 @@ footer{padding:0 14px 20px}
 <div id="cards" class="cards" data-i18n-aria-label="l.tableLabel" aria-label="Canvases"><div class="empty" data-i18n="c.loading">Loading…</div></div>
 </main>
 <footer>
-<p class="footer-full" data-i18n="l.footer">Archiving writes archived_at in the canvas canvas.json and leaves the directory in canvases/. This page can open, preview and restore those canvases; content and history stay. Legacy trash/ directories can still be viewed and restored. This page has no authentication: use it on trusted networks only.</p>
+<p class="footer-full" id="list-footer" data-i18n="l.footer">Archiving writes archived_at in the canvas canvas.json and leaves the directory in canvases/. This page can open, preview and restore those canvases; content and history stay. Legacy trash/ directories can still be viewed and restored. This page has no authentication: use it on trusted networks only.</p>
 <details class="footer-about">
 <summary data-i18n="l.aboutSecurity">About security</summary>
-<p data-i18n="l.footer">Archiving writes archived_at in the canvas canvas.json and leaves the directory in canvases/. This page can open, preview and restore those canvases; content and history stay. Legacy trash/ directories can still be viewed and restored. This page has no authentication: use it on trusted networks only.</p>
+<p id="list-footer-about" data-i18n="l.footer">Archiving writes archived_at in the canvas canvas.json and leaves the directory in canvases/. This page can open, preview and restore those canvases; content and history stay. Legacy trash/ directories can still be viewed and restored. This page has no authentication: use it on trusted networks only.</p>
 </details>
 </footer>
 <dialog id="agent-copy-dialog" aria-labelledby="agent-copy-title"><div class="panel-top"><h2 id="agent-copy-title" data-i18n="l.agentCopyTitle">Choose an address</h2><button data-i18n-aria-label="h.close" id="agent-copy-close" type="button" aria-label="Close">×</button></div><p id="agent-copy-sub" class="agent-copy-sub" data-i18n="l.agentCopySub">Choose a bound address. The next step lets you copy the link or a handoff instruction.</p><div id="agent-copy-list" role="listbox" aria-labelledby="agent-copy-title"></div><p id="agent-copy-status" role="status" hidden></p></dialog>
@@ -726,10 +730,10 @@ var agentHandoffText=document.getElementById('agent-handoff-text');
 var agentHandoffStatus=document.getElementById('agent-handoff-status');
 var agentHandoffLink='';
 function agentHandoffSay(text,ok){agentHandoffStatus.hidden=!text;agentHandoffStatus.className=ok?'':'err';agentHandoffStatus.textContent=text||''}
-var remoteWriteEnabled=false;
+var sharedMode=false;
 function agentHandoffPrompt(url){
   var text=tr('l.agentCopyPrompt',{url:url});
-  if(!remoteWriteEnabled)return text;
+  if(!sharedMode)return text;
   var origin=String(url||'').replace(/\/agent\.md\/?$/,'');
   return text+' '+tr('l.agentCopyUic',{url:origin||url});
 }
@@ -737,9 +741,37 @@ async function refreshRemoteWriteFlag(){
   try{
     var res=await fetch('/healthz',{cache:'no-store'});
     var data=await res.json();
-    remoteWriteEnabled=!!(data&&data.remote_write_enabled);
-  }catch(e){remoteWriteEnabled=false}
+    sharedMode=!!(data&&data.shared_mode);
+  }catch(e){sharedMode=false}
 }
+async function setupUserMenu(){
+  try{
+    var me=await fetch('/api/auth/me',{cache:'no-store'}).then(function(r){return r.json()});
+    if(me&&me.shared_mode){
+      var footer=tr('l.footerShared');
+      var full=document.getElementById('list-footer');
+      var about=document.getElementById('list-footer-about');
+      if(full)full.textContent=footer;
+      if(about)about.textContent=footer;
+    }
+    if(!me||!me.shared_mode||!me.authenticated)return;
+    var box=document.getElementById('user-menu');
+    document.getElementById('user-name').textContent=me.role==='admin'?tr('a.adminHeading'):((me.user&&me.user.username)||'');
+    box.hidden=false;
+    document.getElementById('logout').onclick=async function(){await fetch('/api/auth/logout',{method:'POST'});location.replace('/login')};
+    document.getElementById('change-password').hidden=me.role!=='user';
+    document.getElementById('change-password').onclick=async function(){
+      var current=prompt(tr('a.currentPassword'));
+      if(current==null)return;
+      var next=prompt(tr('a.newPassword'));
+      if(!next)return;
+      var res=await fetch('/api/auth/change-password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({current_password:current,new_password:next})});
+      var data=await res.json().catch(function(){return {}});
+      say(res.ok?tr('a.passwordChanged'):(data.error||tr('a.requestFailed')),res.ok);
+    };
+  }catch(e){}
+}
+setupUserMenu();
 async function openAgentHandoff(url){
   agentHandoffLink=String(url||'');
   agentHandoffUrl.textContent=agentHandoffLink;

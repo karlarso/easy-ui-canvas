@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!--UIC-I18N-->
+<link rel="icon" href="data:,">
+<title data-i18n="a.adminTitle">Admin · Easy UI Canvas</title>
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;background:#f5f6f8;color:#1f2430}
+header,main{padding:20px 24px}
+h1{margin:0 0 8px;font-size:22px}
+section{background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:16px;margin:0 0 16px}
+label{display:block;margin:8px 0 4px;font-size:13px}
+input,select{font:inherit;padding:6px 8px;border:1px solid #d1d5db;border-radius:8px}
+button{font:inherit;padding:6px 12px;border:1px solid #d1d5db;border-radius:8px;background:#fff;cursor:pointer}
+button.primary{background:#2563eb;border-color:#2563eb;color:#fff}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px;border-bottom:1px solid #eef0f3;white-space:nowrap}
+#msg{color:#b91c1c;min-height:20px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<header>
+<h1 data-i18n="a.adminHeading">Admin</h1>
+<p><a href="/" data-i18n="a.backList">Canvas list</a></p>
+</header>
+<main>
+<section id="login-panel">
+<h2 data-i18n="a.adminLogin">Admin sign in</h2>
+<form id="admin-login">
+<label for="secret" data-i18n="a.adminSecret">Admin secret</label>
+<input id="secret" type="password" autocomplete="current-password" required>
+<p><button class="primary" type="submit" data-i18n="a.loginSubmit">Sign in</button></p>
+</form>
+</section>
+<section id="app-panel" hidden>
+<h2 data-i18n="a.users">Users</h2>
+<form id="create-user" class="row">
+<div><label for="new-username" data-i18n="a.username">Username</label><input id="new-username" required></div>
+<div><label for="new-password" data-i18n="a.password">Password</label><input id="new-password" type="password" required></div>
+<button class="primary" type="submit" data-i18n="a.createUser">Create user</button>
+</form>
+<table><thead><tr><th data-i18n="a.username">Username</th><th data-i18n="a.status">Status</th><th data-i18n="a.actions">Actions</th></tr></thead><tbody id="user-rows"></tbody></table>
+<h2 data-i18n="a.canvases">Canvases</h2>
+<table><thead><tr><th>ID</th><th data-i18n="l.colName">Name</th><th data-i18n="a.owner">Owner</th><th data-i18n="a.actions">Actions</th></tr></thead><tbody id="canvas-rows"></tbody></table>
+<p><button type="button" id="admin-logout" data-i18n="a.logout">Log out</button></p>
+</section>
+<p id="msg" role="alert"></p>
+</main>
+<script>
+(function(){
+'use strict';
+var msg=document.getElementById('msg'),loginPanel=document.getElementById('login-panel'),appPanel=document.getElementById('app-panel');
+function say(text){msg.textContent=text||''}
+async function api(method,path,body){
+  var opts={method:method,headers:{'Content-Type':'application/json'},cache:'no-store'};
+  if(body!==undefined)opts.body=JSON.stringify(body);
+  var res=await fetch(path,opts);
+  var data=await res.json().catch(function(){return {}});
+  if(!res.ok)throw new Error(data.error||tr('a.requestFailed'));
+  return data;
+}
+function showApp(){loginPanel.hidden=true;appPanel.hidden=false}
+async function refresh(){
+  var data=await api('GET','/api/admin/canvases');
+  var users=data.users||[];
+  var userRows=document.getElementById('user-rows');
+  userRows.replaceChildren();
+  users.forEach(function(user){
+    var trEl=document.createElement('tr');
+    trEl.innerHTML='<td></td><td></td><td></td>';
+    trEl.children[0].textContent=user.username;
+    trEl.children[1].textContent=user.disabled?tr('a.disabled'):tr('a.enabled');
+    var reset=document.createElement('button');reset.type='button';reset.textContent=tr('a.resetPassword');
+    reset.onclick=async function(){var next=prompt(tr('a.resetPrompt',{name:user.username}));if(!next)return;try{await api('POST','/api/admin/users/'+encodeURIComponent(user.id)+'/password',{password:next});say('');await refresh()}catch(e){say(e.message)}};
+    var toggle=document.createElement('button');toggle.type='button';toggle.textContent=user.disabled?tr('a.enable'):tr('a.disable');
+    toggle.onclick=async function(){try{await api('POST','/api/admin/users/'+encodeURIComponent(user.id)+'/'+(user.disabled?'enable':'disable'),{});await refresh()}catch(e){say(e.message)}};
+    trEl.children[2].append(reset,toggle);
+    userRows.append(trEl);
+  });
+  var canvasRows=document.getElementById('canvas-rows');
+  canvasRows.replaceChildren();
+  (data.canvases||[]).concat(data.archived||[]).forEach(function(c){
+    var trEl=document.createElement('tr');
+    trEl.innerHTML='<td></td><td></td><td></td><td></td>';
+    trEl.children[0].textContent=c.display_id||c.id;
+    trEl.children[1].textContent=c.name||'';
+    var sel=document.createElement('select');
+    var none=document.createElement('option');none.value='';none.textContent=tr('a.noOwner');sel.append(none);
+    users.forEach(function(user){var opt=document.createElement('option');opt.value=user.id;opt.textContent=user.username;sel.append(opt)});
+    sel.value=c.owner_id||'';
+    var save=document.createElement('button');save.type='button';save.textContent=tr('a.reassign');
+    save.onclick=async function(){try{await api('POST','/api/admin/canvases/'+encodeURIComponent(c.id)+'/owner',{owner_id:sel.value||null});await refresh()}catch(e){say(e.message)}};
+    trEl.children[2].append(sel);trEl.children[3].append(save);
+    canvasRows.append(trEl);
+  });
+}
+document.getElementById('admin-login').addEventListener('submit',async function(e){
+  e.preventDefault();say('');
+  try{await api('POST','/api/admin/login',{password:document.getElementById('secret').value});showApp();await refresh()}catch(err){say(err.message)}
+});
+document.getElementById('create-user').addEventListener('submit',async function(e){
+  e.preventDefault();say('');
+  try{await api('POST','/api/admin/users',{username:document.getElementById('new-username').value,password:document.getElementById('new-password').value});e.target.reset();await refresh()}catch(err){say(err.message)}
+});
+document.getElementById('admin-logout').onclick=async function(){await fetch('/api/auth/logout',{method:'POST'});location.reload()};
+fetch('/api/auth/me',{cache:'no-store'}).then(function(r){return r.json()}).then(function(me){
+  if(me&&me.role==='admin'){showApp();return refresh()}
+}).catch(function(){});
+})();
+</script>
+</body>
+</html>
