@@ -44,7 +44,7 @@ A small local web canvas for **exploring UI designs**: put several HTML screens 
 ## ✨ Why use it
 
 - 🔌 **Works with any AI coding tool.** Any assistant that can read files and run commands (Claude Code, Cursor, Codex and others) can use it, so you can switch tools or models without switching canvas.
-- 🏠 **No account, no token, your data stays on your machine.** It needs only the Python standard library: no cloud service, no build step, and one sentence is enough for your AI to deploy it. You decide who can reach it; there is no login, so share it only on a network you trust (see the Security section below).
+- 🏠 **No sign-up, no cloud service, your data stays on your machine.** It needs only the Python standard library and no build step; one sentence is enough for your AI to deploy it. You decide who can reach it; the web UI has no login, so share it only on a network you trust (see the Security section below).
 - ⚡ **Fast, precise feedback.** A comment is anchored to a specific element, so your AI knows exactly what you mean when it reads it. Once deployed, the whole loop from asking for a screen to commenting on individual elements runs smoothly.
 - 🧱 **The design is real HTML/CSS, not an image.** You can reuse it directly as code, so there is no separate design-to-development step.
 
@@ -178,6 +178,7 @@ macOS and Linux are supported. On Windows use WSL. Autostart is optional; see [D
 
 - By default every server listens on `127.0.0.1` only, and requests with a non-loopback `Host` header are refused (protection against DNS rebinding). Write endpoints accept same-origin requests only.
 - To open the canvas to other devices (for example a phone on your Wi-Fi) you must ask for it: `--host 0.0.0.0`, `--host <address>`, `--host auto` (detected LAN/VPN addresses) or `UI_CANVAS_BIND`. Do this only on networks you trust. The command output states whether each URL is local-only.
+- Optional non-empty `UI_CANVAS_TOKEN` (the process environment wins over a `.env` file; an empty value counts as unset). When it is set, `uic` remote writes must send a matching `Authorization: Bearer` header; when it is unset, those writes are refused. The web UI still has no login. Clients can store the token with `uic config set … --token`, or pass `--token` on a single call.
 - Frame HTML is written by you or your agent; never import untrusted third-party pages as frames (scripts in fragments do not run, but CSS and markup do).
 
 ## 🌐 Language
