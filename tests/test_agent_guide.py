@@ -72,6 +72,8 @@ class AgentGuideTest(unittest.TestCase):
         for marker in MARKERS:
             self.assertIn(marker, EN, marker)
             self.assertIn(marker, ZH, marker)
+        self.assertIn('Design System sits immediately left of Canvases / Archived', EN)
+        self.assertIn('\u300c\u8bbe\u8ba1\u7cfb\u7edf\u300d\u7d27\u6328\u5728\u300c\u753b\u5e03 / \u5df2\u5f52\u6863\u300d\u5de6\u4fa7', ZH)
 
     def test_opening_tells_list_from_canvas_by_healthz(self):
         """The guide starts by reading /healthz, on the list and on a canvas port."""
