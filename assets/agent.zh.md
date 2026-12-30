@@ -276,6 +276,34 @@ python3 "<runtime>/app/scripts/canvas.py" reply --canvas 1 --comment-id <id> --s
 
 从使用者给的交接 ZIP 继续设计：解压，读 `HANDOFF.md` 和 `DESIGN.md`（若有），然后 `new --name '<project.json 里的 name>' --from <解压目录> --bind "<bind>"`。新画布没有评论。若拿交接 ZIP 直接开发，读包内的 `HANDOFF.md`、`DESIGN.md`（若有）、`project.json`、`frames/` 与 `previews/`，包内只含该版本，没有历史版本或评论。
 
+## 设计系统镜像
+
+这份列表可以保存一份设计系统镜像。人们在 `<origin>/ds/` 打开自动渲染的展示页。先读这份独立规范：
+
+```text
+GET <origin>/ds/spec.md
+GET <origin>/ds/spec.md?lang=en
+GET <origin>/ds/spec.md?lang=zh
+```
+
+规范写明了必需文件（`design-system.json`、`tokens.css`、`components.css`，以及可选的 `components.js`）、JSON 结构、`:root` / `[data-theme="dark"]` 规则、校验门槛和命令行。先生成能通过校验的目录，再推送。安装镜像时不要改画布、`canvas.json`、`project.json`、快照或 ZIP 导出。
+
+```bash
+uic ds spec --server <origin>
+uic ds validate ./my-design-system
+uic ds push ./my-design-system --server <origin>
+```
+
+在运行目录所在机器上：
+
+```bash
+python3 "<runtime>/app/scripts/canvas.py" ds spec --runtime-dir "<runtime>" --list-port <port>
+python3 "<runtime>/app/scripts/canvas.py" ds validate ./my-design-system --runtime-dir "<runtime>" --list-port <port>
+python3 "<runtime>/app/scripts/canvas.py" ds push ./my-design-system --runtime-dir "<runtime>" --list-port <port>
+```
+
+`PUT <origin>/api/design-system` 使用与其他远程写入相同的 `UI_CANVAS_TOKEN`。推送失败时，上一份镜像保持不变。镜像文件也可以从 `/ds/design-system.json`、`/ds/tokens.css`、`/ds/components.css` 和 `/ds/components.js` 读取。
+
 ## 语言
 
 列表、每块画布、`/m/`、服务器错误和命令行共用一份已保存的语言。

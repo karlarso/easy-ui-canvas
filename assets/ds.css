@@ -1,0 +1,56 @@
+:root{color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;background:#f5f6f8;color:#1f2430}
+a{color:#2563eb}
+.ds-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:16px;padding:26px 28px 12px}
+.ds-kicker{margin:0 0 6px;font-size:13px}
+.ds-kicker a{text-decoration:none}
+.ds-kicker a:hover{text-decoration:underline}
+.ds-head h1{margin:0;font-size:24px}
+.ds-meta{margin:6px 0 0;color:#6b7280;font-size:13px}
+.ds-head-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.ds-theme{display:inline-flex;border:1px solid #d1d5db;border-radius:10px;overflow:hidden;background:#fff}
+.ds-theme button{font:inherit;font-size:13px;font-weight:600;min-height:32px;padding:4px 14px;border:0;border-right:1px solid #d1d5db;background:#fff;color:#374151;cursor:pointer}
+.ds-theme button:last-child{border-right:0}
+.ds-theme button[aria-pressed="true"]{background:#eff6ff;color:#1d4ed8}
+.ds-spec{display:inline-flex;align-items:center;min-height:32px;padding:4px 12px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#1f2430;text-decoration:none;font-size:13px;font-weight:600}
+.ds-spec:hover{background:#f3f4f6}
+main{padding:8px 28px 40px}
+.ds-empty{max-width:560px;padding:24px;background:#fff;border:1px solid #e5e7eb;border-radius:12px}
+.ds-empty h2{margin:0 0 8px;font-size:18px}
+.ds-empty p{margin:0 0 12px;color:#4b5563}
+.ds-empty-cmd{margin:0 0 12px;padding:10px 12px;background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px;font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.ds-nav{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.ds-nav a{display:inline-flex;align-items:center;min-height:28px;padding:2px 10px;border:1px solid #e5e7eb;border-radius:999px;background:#fff;color:#1f2430;text-decoration:none;font-size:12px;font-weight:600}
+.ds-nav a:hover{background:#f3f4f6}
+section h2{margin:22px 0 12px;font-size:18px}
+.ds-group{margin:0 0 18px}
+.ds-group h3{margin:0 0 8px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:#6b7280}
+.ds-token-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.ds-token{padding:12px;background:#fff;border:1px solid #e5e7eb;border-radius:12px;min-width:0}
+.ds-token-preview{height:44px;border-radius:8px;border:1px solid #e5e7eb;margin:0 0 8px;background:#fff}
+.ds-token-preview.spacing{display:flex;align-items:center;padding:0 8px;background:#f8fafc}
+.ds-token-preview.spacing span{display:block;height:10px;background:#2563eb;border-radius:999px;max-width:100%}
+.ds-token-preview.radius{background:#dbeafe}
+.ds-token-preview.shadow{background:#fff;border:0}
+.ds-token-preview.type{display:flex;align-items:center;padding:0 10px;overflow:hidden;white-space:nowrap;background:#fff}
+.ds-token-name{display:inline;padding:0;border:0;background:transparent;color:#1d4ed8;font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;cursor:pointer;text-align:left}
+.ds-token-value,.ds-token-desc{margin:4px 0 0;font-size:12px;color:#6b7280;overflow-wrap:anywhere}
+.ds-component{margin:0 0 22px;padding:16px;background:#fff;border:1px solid #e5e7eb;border-radius:12px}
+.ds-component h3{margin:0;font-size:16px}
+.ds-component .ds-comp-desc{margin:4px 0 12px;color:#6b7280;font-size:13px}
+.ds-state{margin:0 0 14px;padding-top:12px;border-top:1px solid #eef0f3}
+.ds-state:first-of-type{border-top:0;padding-top:0}
+.ds-state-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px}
+.ds-state-head strong{font-size:13px}
+.ds-state-actions{display:flex;gap:6px}
+.ds-state-actions button{font:inherit;font-size:12px;min-height:28px;padding:2px 10px;border:1px solid #d1d5db;border-radius:8px;background:#fff;cursor:pointer}
+.ds-frame{width:100%;min-height:88px;border:1px solid #e5e7eb;border-radius:10px;background:#fff}
+.ds-html{display:none;margin:8px 0 0;padding:10px 12px;background:#0f172a;color:#e2e8f0;border-radius:8px;overflow:auto;font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap}
+.ds-html.open{display:block}
+.ds-status{min-height:20px;color:#166534;font-size:13px}
+.ds-status.err{color:#b91c1c}
+@media(max-width:700px){
+.ds-head,main{padding-left:14px;padding-right:14px}
+.ds-theme button,.ds-spec{min-height:40px}
+}

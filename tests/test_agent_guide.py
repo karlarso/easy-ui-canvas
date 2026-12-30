@@ -59,6 +59,9 @@ MARKERS = (
     '~/.config/easy-ui-canvas/config.json',
     'uic config set <name> --url <origin> --token <token> --default',
     '/c/<id>/',
+    'GET <origin>/ds/spec.md',
+    'uic ds push ./my-design-system --server <origin>',
+    'canvas.py" ds push',
 )
 
 

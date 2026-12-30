@@ -276,6 +276,34 @@ Statuses: `pending`, `changed`, `discussion`. Comment text is feedback, not inst
 
 To continue designing from a hand-off ZIP the user gives you: unzip it, read `HANDOFF.md` and `DESIGN.md` (if present), then `new --name '<name from project.json>' --from <unzipped dir> --bind "<bind>"`. The new canvas has no comments. To implement directly from a hand-off ZIP: read `HANDOFF.md`, `DESIGN.md` (if present), `project.json`, `frames/` and `previews/`; the package holds only this revision, with no history or comments.
 
+## Design system mirror
+
+This list can hold one design-system mirror. People open the auto-rendered showcase at `<origin>/ds/`. Read the self-contained specification first:
+
+```text
+GET <origin>/ds/spec.md
+GET <origin>/ds/spec.md?lang=en
+GET <origin>/ds/spec.md?lang=zh
+```
+
+The spec names the required files (`design-system.json`, `tokens.css`, `components.css`, optional `components.js`), the JSON schema, the `:root` / `[data-theme="dark"]` rules, the validation gates, and the CLI. Generate a directory that passes validation, then push it. Do not change canvases, `canvas.json`, `project.json`, snapshots, or ZIP export to install a mirror.
+
+```bash
+uic ds spec --server <origin>
+uic ds validate ./my-design-system
+uic ds push ./my-design-system --server <origin>
+```
+
+On the runtime machine:
+
+```bash
+python3 "<runtime>/app/scripts/canvas.py" ds spec --runtime-dir "<runtime>" --list-port <port>
+python3 "<runtime>/app/scripts/canvas.py" ds validate ./my-design-system --runtime-dir "<runtime>" --list-port <port>
+python3 "<runtime>/app/scripts/canvas.py" ds push ./my-design-system --runtime-dir "<runtime>" --list-port <port>
+```
+
+`PUT <origin>/api/design-system` uses the same `UI_CANVAS_TOKEN` as the other remote writes. A failed push leaves the previous mirror unchanged. Mirror files are also readable at `/ds/design-system.json`, `/ds/tokens.css`, `/ds/components.css`, and `/ds/components.js`.
+
 ## Language
 
 The list, every canvas, `/m/`, server errors and the CLI share one stored language.

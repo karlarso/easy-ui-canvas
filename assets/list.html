@@ -45,6 +45,9 @@ td.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-si
 .stopped{background:#e5e7eb;color:#374151}
 .unresponsive{background:#fee2e2;color:#991b1b}
 .archived{background:#e0e7ff;color:#3730a3}
+.agent-entry .ds-link{display:inline-flex;align-items:center;min-height:32px;padding:4px 12px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#1f2430;font:inherit;font-size:13px;font-weight:600;text-decoration:none;white-space:nowrap}
+.agent-entry .ds-link:hover{background:#f3f4f6}
+.agent-entry .ds-link:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
 .agent-entry .views{display:inline-flex;flex:0 0 auto;margin-left:auto;border:1px solid #d1d5db;border-radius:10px;overflow:hidden;background:#fff}
 .views button{font:inherit;font-size:13px;font-weight:600;min-height:32px;padding:4px 14px;border:0;border-right:1px solid #d1d5db;background:#fff;color:#374151;cursor:pointer}
 .views button:last-child{border-right:0}
@@ -197,7 +200,7 @@ header h1{font-size:20px}
 .repo-link{width:40px;height:40px}
 .repo-link svg{width:20px;height:20px}
 #summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.agent-entry .custom-btn,.agent-actions a,.agent-actions button{min-height:44px;padding:8px 14px;font-size:15px}
+.agent-entry .custom-btn,.agent-entry .ds-link,.agent-actions a,.agent-actions button{min-height:44px;padding:8px 14px;font-size:15px}
 .agent-entry .hint{flex:1 1 10em;min-width:8em}
 .agent-custom{max-width:none}
 .agent-custom-actions button{min-height:44px;font-size:15px}
@@ -221,7 +224,7 @@ footer{padding:0 14px 20px}
 <a class="repo-link" id="github-repo" href="https://github.com/karlarso/easy-ui-canvas" target="_blank" rel="noopener noreferrer" data-i18n-aria-label="l.githubRepo" data-i18n-title="l.githubRepo" aria-label="GitHub repository" title="GitHub repository"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
 </div>
 </div>
-<div class="agent-entry"><div class="agent-actions" role="group" data-i18n-aria-label="l.agentGuideGroup" aria-label="Agent guide"><a class="for-agents" href="/agent" data-i18n="l.agentGuide" data-i18n-title="l.forAgentsTitle" title="How an agent lists, starts and edits canvases on this server">Agent Guide</a><button type="button" id="agent-copy" data-i18n="l.agentCopy" data-i18n-title="l.agentCopyHint" title="Choose an address, then copy the link or a handoff instruction">Copy</button></div> <button type="button" id="agent-custom-open" class="custom-btn" data-i18n="l.agentCustom" data-i18n-title="l.agentCustomTitle" title="Markdown appended to /agent.md for every canvas on this list" aria-expanded="false" aria-controls="agent-custom">Additional instructions</button> <span class="hint" data-i18n="l.agentHint">Agents fetch /agent.md on this list</span><div class="views" role="group" data-i18n-aria-label="l.viewLabel" aria-label="Which canvases to list"><button type="button" id="view-active" aria-pressed="true" data-i18n="l.viewActive">Canvases</button><button type="button" id="view-archived" aria-pressed="false" data-i18n="l.viewArchived">Archived</button></div></div>
+<div class="agent-entry"><div class="agent-actions" role="group" data-i18n-aria-label="l.agentGuideGroup" aria-label="Agent guide"><a class="for-agents" href="/agent" data-i18n="l.agentGuide" data-i18n-title="l.forAgentsTitle" title="How an agent lists, starts and edits canvases on this server">Agent Guide</a><button type="button" id="agent-copy" data-i18n="l.agentCopy" data-i18n-title="l.agentCopyHint" title="Choose an address, then copy the link or a handoff instruction">Copy</button></div> <a class="ds-link" href="/ds/" data-i18n="l.designSystem" data-i18n-title="l.designSystemTitle" title="Open the design system showcase">Design System</a> <button type="button" id="agent-custom-open" class="custom-btn" data-i18n="l.agentCustom" data-i18n-title="l.agentCustomTitle" title="Markdown appended to /agent.md for every canvas on this list" aria-expanded="false" aria-controls="agent-custom">Additional instructions</button> <span class="hint" data-i18n="l.agentHint">Agents fetch /agent.md on this list</span><div class="views" role="group" data-i18n-aria-label="l.viewLabel" aria-label="Which canvases to list"><button type="button" id="view-active" aria-pressed="true" data-i18n="l.viewActive">Canvases</button><button type="button" id="view-archived" aria-pressed="false" data-i18n="l.viewArchived">Archived</button></div></div>
 <div id="agent-custom" class="agent-custom" hidden>
 <label for="agent-custom-text" data-i18n="l.agentCustomHelp">One Markdown note for this whole list. It is appended to /agent.md in both languages, under Additional instructions. Leave it empty to remove it. At most 64 KiB.</label>
 <textarea id="agent-custom-text" rows="8"></textarea>
