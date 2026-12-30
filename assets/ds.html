@@ -9,13 +9,20 @@
 <link rel="stylesheet" href="/tool/ds.css">
 </head>
 <body>
-<header class="ds-head">
-  <div class="ds-head-main">
-    <p class="ds-kicker"><a href="/" data-i18n="ds.back">Canvas list</a></p>
-    <h1 id="ds-name" data-i18n="ds.titleShort">Design System</h1>
-    <p id="ds-meta" class="ds-meta"></p>
+<header class="ds-top">
+  <div class="ds-top-main">
+    <a class="ds-back" href="/" data-i18n="ds.back">Canvas list</a>
+    <div class="ds-brand">
+      <h1 id="ds-name" data-i18n="ds.titleShort">Design System</h1>
+      <p id="ds-meta" class="ds-meta"></p>
+    </div>
   </div>
-  <div class="ds-head-tools">
+  <div class="ds-top-tools">
+    <button type="button" id="ds-menu" class="ds-menu" hidden data-i18n="ds.menu" data-i18n-aria-label="ds.menu" aria-expanded="false" aria-controls="ds-sidebar">Menu</button>
+    <label class="ds-search-wrap">
+      <span class="ds-sr" data-i18n="ds.search">Search</span>
+      <input id="ds-search" class="ds-search" type="search" data-i18n-placeholder="ds.searchPlaceholder" placeholder="Search tokens and components" autocomplete="off">
+    </label>
     <div class="ds-theme" id="ds-theme" hidden>
       <button type="button" id="ds-theme-light" aria-pressed="true" data-i18n="ds.light">Light</button>
       <button type="button" id="ds-theme-dark" aria-pressed="false" data-i18n="ds.dark">Dark</button>
@@ -23,26 +30,25 @@
     <a class="ds-spec" href="/ds/spec.md" data-i18n="ds.spec">Specification</a>
   </div>
 </header>
-<main id="ds-main">
-  <section id="ds-empty" class="ds-empty" hidden>
-    <h2 data-i18n="ds.emptyTitle">No design system installed</h2>
-    <p data-i18n="ds.emptyBody">Read the specification, then push a mirror directory with the CLI.</p>
-    <pre class="ds-empty-cmd">uic ds push &lt;dir&gt;</pre>
-    <p><a href="/ds/spec.md" data-i18n="ds.spec">Specification</a></p>
-  </section>
-  <div id="ds-content" hidden>
-    <nav id="ds-nav" class="ds-nav" hidden></nav>
-    <section id="ds-tokens">
-      <h2 data-i18n="ds.tokens">Design Tokens</h2>
+<div id="ds-shell" class="ds-shell" hidden>
+  <aside id="ds-sidebar" class="ds-sidebar" hidden>
+    <nav id="ds-nav" class="ds-nav" aria-label="Design system"></nav>
+  </aside>
+  <main id="ds-main" class="ds-main">
+    <section id="ds-empty" class="ds-empty" hidden>
+      <h2 data-i18n="ds.emptyTitle">No design system installed</h2>
+      <p data-i18n="ds.emptyBody">Read the specification, then push a mirror directory with the CLI.</p>
+      <pre class="ds-empty-cmd">uic ds push &lt;dir&gt;</pre>
+      <p><a href="/ds/spec.md" data-i18n="ds.spec">Specification</a></p>
+    </section>
+    <div id="ds-content" hidden>
+      <div id="ds-stage-head" class="ds-stage-head"></div>
       <div id="ds-token-groups"></div>
-    </section>
-    <section id="ds-components">
-      <h2 data-i18n="ds.components">Components</h2>
       <div id="ds-component-list"></div>
-    </section>
-  </div>
-  <p id="ds-status" class="ds-status" role="status"></p>
-</main>
+    </div>
+    <p id="ds-status" class="ds-status" role="status"></p>
+  </main>
+</div>
 <script src="/tool/ds.js"></script>
 </body>
 </html>
