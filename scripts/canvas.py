@@ -1086,6 +1086,8 @@ MAX_CANVAS_NUMBER = 10**15 - 1  # 15 digits; keeps directory names short even if
 EXIT_PORT_IN_USE = 98
 LAUNCH_LABEL = 'com.easy-ui-canvas.list'
 APP_FILES = ('scripts/canvas.py', 'scripts/uic.py', 'scripts/export_ui.py', 'scripts/export-ui.cjs', 'scripts/ui-canvas-list.plist.template')
+# Static files under /tool/. euc-ui.css is the shared token layer for the list, canvas, /m/, and exports.
+TOOL_ASSETS = ('canvas.js', 'canvas.css', 'euc-ui.css', 'favicon.svg', 'i18n.js', 'preview.js')
 APP_DIRS = ('assets', 'examples')
 # List-wide notes appended to /agent and /agent.md on the list and on each canvas.
 # One file, both languages, fixed name in the runtime root (never a caller-supplied path).
@@ -3373,9 +3375,11 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
                 self.end_headers()
                 return
             return self.send_page(BUNDLE / 'assets/canvas.html')
+        if path in ('/favicon.svg', '/favicon.ico'):
+            return self.send_file(BUNDLE / 'assets' / 'favicon.svg')
         if path.startswith('/tool/'):
             name = path.removeprefix('/tool/')
-            if name not in ('canvas.js', 'canvas.css', 'i18n.js', 'preview.js'):
+            if name not in TOOL_ASSETS:
                 return self.send_error(404)
             return self.send_file(BUNDLE / 'assets' / name)
         try:
@@ -4069,6 +4073,8 @@ class ListHandler(Handler):
                 return self.reply(200, self.list_healthz())
             if path in ('/', '/index.html'):
                 return self.page()
+            if path in ('/favicon.svg', '/favicon.ico'):
+                return self.send_file(BUNDLE / 'assets' / 'favicon.svg')
             if path in ('/agent', '/agent/'):
                 return self.send_agent_page()
             if path == '/agent.md':
@@ -4085,7 +4091,7 @@ class ListHandler(Handler):
                 return self.reply(200, update_check_payload())
             if path.startswith('/tool/'):
                 name = path.removeprefix('/tool/')
-                if name not in ('canvas.js', 'canvas.css', 'i18n.js', 'preview.js'):
+                if name not in TOOL_ASSETS:
                     return self.send_error(404)
                 return self.send_file(BUNDLE / 'assets' / name)
             if path == '/api/canvases':

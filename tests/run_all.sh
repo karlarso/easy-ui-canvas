@@ -8,6 +8,7 @@ status=0
 run() { echo "== $*"; "$@" || status=1; }
 run python3 tests/test_i18n.py
 run python3 tests/test_list_layout.py
+run python3 tests/test_euc_ui.py
 run python3 tests/test_app_version.py
 run python3 tests/test_update_check.py
 run python3 tests/test_agent_guide.py

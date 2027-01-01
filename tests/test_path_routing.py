@@ -93,6 +93,7 @@ class PathRoutingTest(unittest.TestCase):
         self.assertEqual(request(self.base + '/c/%s/api/project' % cid)[0], 200)
         self.assertEqual(request(self.base + '/tool/canvas.js')[0], 200)
         self.assertEqual(request(self.base + '/tool/preview.js')[0], 200)
+        self.assertEqual(request(self.base + '/tool/euc-ui.css')[0], 200)
         status, hosts, _ = request(self.base + '/api/preview-hosts')
         self.assertEqual(status, 200)
         self.assertIn('addresses', json.loads(hosts))

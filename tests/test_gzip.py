@@ -106,6 +106,7 @@ class CanvasGzipTest(unittest.TestCase):
         self.assertIn(b'<html', self.assertGzipped('/', 'text/html'))
         self.assertGzipped('/tool/canvas.js', 'text/javascript')
         self.assertGzipped('/tool/canvas.css', 'text/css')
+        self.assertGzipped('/tool/euc-ui.css', 'text/css')
         self.assertGzipped('/m/', 'text/html')
         self.assertGzipped('/api/snapshots/r1/frames/f1.html', 'text/html')
 
@@ -170,7 +171,7 @@ class ListGzipTest(unittest.TestCase):
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def test_list_page_and_script_are_compressed(self):
-        for path in ('/', '/tool/i18n.js'):
+        for path in ('/', '/tool/i18n.js', '/tool/euc-ui.css'):
             status, plain_headers, plain = fetch(self.port, path)
             status2, headers, raw = fetch(self.port, path, 'gzip')
             if status != 200:

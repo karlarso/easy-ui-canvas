@@ -53,6 +53,7 @@ def canvas_shell_html(bundle, project, pages, design, lang):
     """The canvas document, with this snapshot inlined and tool URLs made relative. One visual template."""
     bundle = Path(bundle)
     html = (bundle / 'assets' / 'canvas.html').read_text(encoding='utf-8')
+    html = html.replace('href="/tool/euc-ui.css"', 'href="assets/euc-ui.css"', 1)
     html = html.replace('href="/tool/canvas.css"', 'href="assets/canvas.css"', 1)
     html = html.replace('src="/tool/preview.js"', 'src="assets/preview.js"', 1)
     html = html.replace('src="/tool/canvas.js"', 'src="assets/canvas.js"', 1)
@@ -108,6 +109,7 @@ def write_mobile_preview(stage, config, pages, bundle, tr, lang):
 <meta name="referrer" content="no-referrer">
 <base href="../">
 <title>%s · %s</title>
+<link rel="stylesheet" href="assets/euc-ui.css">
 <link rel="stylesheet" href="assets/canvas.css">
 </head>
 <body class="m-body">
@@ -156,7 +158,7 @@ def build_export(root, bundle, tr=None, lang='en'):
         for name in ('frames', 'pages', 'assets', 'previews'):
             (stage / name).mkdir()
         (stage / 'project.json').write_bytes(config_bytes)
-        for asset in ('canvas.css', 'canvas.js', 'i18n.js', 'preview.js'):
+        for asset in ('euc-ui.css', 'canvas.css', 'canvas.js', 'i18n.js', 'preview.js'):
             (stage / 'assets' / asset).write_bytes((bundle / 'assets' / asset).read_bytes())
         media = root / 'media'
         if media.is_dir():
@@ -188,7 +190,7 @@ def build_export(root, bundle, tr=None, lang='en'):
             rendered = offline_fragment(source)
             fid, title = escape(frame['id'], quote=True), escape(frame['title'])
             width, height = frame['width'], frame['height']
-            page = f'''<!doctype html><html lang="{document_lang(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="../"><title>{title}</title><link rel="stylesheet" href="assets/canvas.css"><style>body{{display:block;height:auto;overflow:auto;margin:0;background:var(--bg)}}.design-frame{{width:{width}px;margin:0}}.design-frame>.phone{{width:{width}px;height:{height}px;border-radius:0;border:0;cursor:default}}</style></head><body><article class="design-frame" data-frame-id="{fid}"><div class="phone">{rendered}</div></article></body></html>'''
+            page = f'''<!doctype html><html lang="{document_lang(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="../"><title>{title}</title><link rel="stylesheet" href="assets/euc-ui.css"><link rel="stylesheet" href="assets/canvas.css"><style>body{{display:block;height:auto;overflow:auto;margin:0;background:var(--bg)}}.design-frame{{width:{width}px;margin:0}}.design-frame>.phone{{width:{width}px;height:{height}px;border-radius:0;border:0;cursor:default}}</style></head><body><article class="design-frame" data-frame-id="{fid}"><div class="phone">{rendered}</div></article></body></html>'''
             (stage / 'pages' / (frame['id'] + '.html')).write_text(page)
             pages[frame['id']] = rendered
             by_path[frame['path']] = rendered

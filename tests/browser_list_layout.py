@@ -147,7 +147,9 @@ class ListLayoutBrowser(ServerTest):
           return sameRow && views.left >= hint.right - 1 && views.right <= entry.right + 1;
         }'''), 'Canvases / Archived should sit on the right of the For agents row')
         self.assertEqual(page.evaluate('() => getComputedStyle(document.querySelector(".head-bar")).flexDirection'), 'row')
-        self.assertNotEqual(page.evaluate('() => getComputedStyle(document.querySelector("#table th:nth-child(4)")).display'), 'none')
+        self.assertNotEqual(page.evaluate('() => getComputedStyle(document.querySelector("#table th:nth-child(5)")).display'), 'none')
+        self.assertGreaterEqual(page.evaluate('() => document.querySelector(".head-bar").getBoundingClientRect().height'), 56)
+        self.assertLessEqual(page.evaluate('() => document.querySelector(".head-bar").getBoundingClientRect().height'), 72)
         self.assertGreater(page.locator('#rows .actions button, #rows .actions .mlink').count(), 0)
         self.assertGreater(page.locator('#rows a.mlink', has_text='Mobile preview').count(), 0)
         self.assertIn('/m/', page.locator('#rows a.mlink', has_text='Mobile preview').first.get_attribute('href'))
@@ -212,7 +214,7 @@ class ListLayoutBrowser(ServerTest):
         }'''), 'the switch should wrap inside the For agents row, not add a blank row')
         self.assertEqual(page.evaluate('() => getComputedStyle(document.querySelector("#table")).display'), 'none')
         self.assertEqual(page.evaluate('() => getComputedStyle(document.querySelector("#cards")).display'), 'flex')
-        self.assertEqual(page.evaluate('() => getComputedStyle(document.querySelector(".head-bar")).flexDirection'), 'column')
+        self.assertEqual(page.evaluate('() => getComputedStyle(document.querySelector(".head-bar")).flexWrap'), 'wrap')
         self.assertEqual(page.locator('.card').count(), page.locator('#rows tr[data-id]').count())
         self.assert_no_overflow(page)
         self.assert_header_clear(page)
@@ -659,7 +661,8 @@ class ListLayoutBrowser(ServerTest):
               if (row) {
                 const link = row.querySelector('.name a, .name .plain');
                 const sub = row.querySelector('.name .sub');
-                const createdCell = row.cells[2];
+                const projectCell = row.querySelector('.project');
+                const createdCell = row.cells[3];
                 const actions = row.querySelector('td.actions');
                 const buttons = [...row.querySelectorAll('.row-actions > *')].map(el => {
                   const box = el.getBoundingClientRect();
@@ -677,9 +680,9 @@ class ListLayoutBrowser(ServerTest):
                   nameLines: lines(link),
                   nameTitle: link.getAttribute('title'),
                   nameClipped: link.scrollWidth > link.clientWidth + 1,
-                  subLines: sub ? lines(sub) : 0,
-                  subTitle: sub ? sub.getAttribute('title') : '',
-                  subClipped: sub ? sub.scrollWidth > sub.clientWidth + 1 : false,
+                  subLines: projectCell ? lines(projectCell) : (sub ? lines(sub) : 0),
+                  subTitle: projectCell ? (projectCell.getAttribute('title') || projectCell.textContent) : (sub ? sub.getAttribute('title') : ''),
+                  subClipped: projectCell ? projectCell.scrollWidth > projectCell.clientWidth + 1 : (sub ? sub.scrollWidth > sub.clientWidth + 1 : false),
                   createdTitle: createdCell.getAttribute('title'),
                   createdText: createdCell.textContent,
                   createdClipped: createdCell.scrollWidth > createdCell.clientWidth + 1,
@@ -717,7 +720,7 @@ class ListLayoutBrowser(ServerTest):
             self.assertFalse(report['overflow'], report)
             if width > 700:
                 self.assertTrue(report['shown'], report)
-                self.assertEqual([cell['lines'] for cell in report['header']], [1, 1, 1, 1], report)
+                self.assertEqual([cell['lines'] for cell in report['header']], [1, 1, 1, 1, 1], report)
                 self.assertTrue(all(cell['nowrap'] for cell in report['header']), report)
                 self.assertTrue(all(not cell['clipped'] for cell in report['header']), report)
                 data = report['data']
@@ -743,7 +746,7 @@ class ListLayoutBrowser(ServerTest):
                 self.assertEqual(buttons[2]['text'], DICT[lang]['l.more'], report)
                 if width >= 1024:
                     self.assertFalse(data['createdClipped'], report)
-                    self.assertGreater(data['nameW'], report['header'][3]['w'], report)
+                    self.assertGreater(data['nameW'], report['header'][4]['w'], report)
             else:
                 self.assertFalse(report['shown'], report)
                 narrow = report['narrow']
@@ -788,7 +791,7 @@ class ListLayoutBrowser(ServerTest):
               };
             }''')
             self.assertFalse(check_headers['overflow'], check_headers)
-            self.assertEqual(check_headers['lines'], [1, 1, 1, 1], check_headers)
+            self.assertEqual(check_headers['lines'], [1, 1, 1, 1, 1], check_headers)
             self.assertEqual(page.errors, [])
 
     def test_lock_from_more_on_wide_and_narrow(self):

@@ -73,6 +73,7 @@ class ExportMobileTest(unittest.TestCase):
         (self.root / 'project.json').write_text(json.dumps(self.config), encoding='utf-8')
         self.stage = self.tmp / 'stage'
         (self.stage / 'assets').mkdir(parents=True)
+        shutil.copy(ROOT / 'assets' / 'euc-ui.css', self.stage / 'assets' / 'euc-ui.css')
         shutil.copy(ROOT / 'assets' / 'canvas.css', self.stage / 'assets' / 'canvas.css')
         (self.stage / 'media').mkdir()
         shutil.copy(self.root / 'media' / 'dot.png', self.stage / 'media' / 'dot.png')
@@ -96,6 +97,7 @@ class ExportMobileTest(unittest.TestCase):
         self.assertNotIn('tailscale', page.lower())
         self.assertNotRegex(page, r'https?://')
         self.assertIn('<base href="../">', page)
+        self.assertIn('href="assets/euc-ui.css"', page)
         self.assertIn('href="assets/canvas.css"', page)
         self.assertIn('function mobileLoadFrame', page)
         self.assertIn('function flowClickAction', page)

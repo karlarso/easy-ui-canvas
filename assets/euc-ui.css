@@ -1,0 +1,107 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Shared Easy UI Canvas tokens and host-chrome control primitives.
+   Host rules stay on chrome selectors and .euc-* utilities so they never
+   restyle .phone / .frame / board-note / user canvas content. */
+
+:root {
+  color-scheme: light;
+  --euc-bg: #f6f7f9;
+  --euc-surface: #ffffff;
+  --euc-surface2: #f0f2f4;
+  --euc-hover: #f0f2f4;
+  --euc-line: #e4e7eb;
+  --euc-line2: #d5d9de;
+  --euc-fg: #2c3a45;
+  --euc-muted: #56626c;
+  --euc-accent: #1385d8;
+  --euc-accent-fg: #ffffff;
+  --euc-accent-soft: rgba(19, 133, 216, .10);
+  --euc-link: #0f72bd;
+  --euc-stage: #e7eaee;
+  --euc-dot: #d1d6dc;
+  --euc-green: #17894b;
+  --euc-amber: #b36b00;
+  --euc-red: #ce6355;
+  --euc-comment: #a25ad7;
+  --euc-toolbar-h: 48px;
+  --euc-list-bar-h: 64px;
+  --euc-control-h: 30px;
+  --euc-radius: 6px;
+  --euc-shadow-float: 0 8px 24px rgba(15, 27, 36, .14);
+  --euc-shadow-frame: 0 10px 28px rgba(15, 27, 36, .10);
+}
+
+body.dark {
+  color-scheme: dark;
+  --euc-bg: #191d21;
+  --euc-surface: #21262b;
+  --euc-surface2: #272d32;
+  --euc-hover: #272d32;
+  --euc-line: #2e353b;
+  --euc-line2: #3b444c;
+  --euc-fg: #c9d1d8;
+  --euc-muted: #b4bdc5;
+  --euc-accent: #4a96ce;
+  --euc-accent-fg: #0d1216;
+  --euc-accent-soft: rgba(74, 150, 206, .16);
+  --euc-link: #6fb5e3;
+  --euc-stage: #15191d;
+  --euc-dot: #2e353b;
+  --euc-green: #62b786;
+  --euc-amber: #c79a50;
+  --euc-red: #d9958a;
+  --euc-shadow-float: 0 10px 28px rgba(0, 0, 0, .42);
+  --euc-shadow-frame: 0 12px 32px rgba(0, 0, 0, .38);
+}
+
+/* Host chrome only. Never match descendants of .phone, .frame content, or .board-note. */
+:where(.toolbar, .head-bar, .agent-entry, .head-tools, .list-bar, #history-banner, #history-menu, #zoom-menu, .frame-title, #flow-bar, #comments, body > dialog, #pp-addr-menu, .menu-float) :is(.euc-btn, .euc-icon-btn, .euc-select) {
+  box-sizing: border-box;
+  height: var(--euc-control-h);
+  min-height: var(--euc-control-h);
+  border-radius: var(--euc-radius);
+  font: inherit;
+}
+
+:where(.toolbar, #history-menu, #zoom-menu, #flow-bar, #comments, body > dialog) .euc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border: 1px solid var(--euc-line);
+  background: var(--euc-surface);
+  color: var(--euc-fg);
+  cursor: pointer;
+}
+
+:where(.toolbar, #comments, body > dialog) .euc-btn.euc-btn-primary {
+  background: var(--euc-accent);
+  border-color: var(--euc-accent);
+  color: var(--euc-accent-fg);
+}
+
+:where(.toolbar, .agent-entry, #view-switch, .views, .comment-tools) .euc-seg {
+  display: inline-flex;
+  align-items: stretch;
+  height: var(--euc-control-h);
+  padding: 2px;
+  border: 0;
+  border-radius: var(--euc-radius);
+  background: var(--euc-surface2);
+  overflow: hidden;
+}
+
+:where(.toolbar, .agent-entry, #view-switch, .views, .comment-tools) .euc-seg > button {
+  height: calc(var(--euc-control-h) - 4px);
+  min-height: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--euc-fg);
+}
+
+:where(.toolbar, .agent-entry, #view-switch, .views, .comment-tools) .euc-seg > button[aria-pressed="true"],
+:where(.toolbar, .agent-entry, #view-switch, .views, .comment-tools) .euc-seg > button[aria-selected="true"] {
+  background: var(--euc-accent);
+  color: var(--euc-accent-fg);
+}
