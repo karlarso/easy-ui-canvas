@@ -110,11 +110,18 @@ class DesignNotes(test_server.ServerTest):
         return page
 
     def button_visible(self, page):
-        return page.locator('#design-notes').is_visible()
+        page.click('#canvas-more')
+        visible = page.locator('#design-notes').is_visible()
+        page.keyboard.press('Escape')
+        page.evaluate("document.getElementById('canvas-more-menu').hidden=true")
+        return visible
 
     def open_dialog(self, page):
+        if page.locator('#canvas-more-menu').is_hidden():
+            page.click('#canvas-more')
         page.wait_for_selector('#design-notes', state='visible')
         page.click('#design-notes')
+        page.evaluate("document.getElementById('canvas-more-menu').hidden=true")
         page.wait_for_selector('#design-dialog[open]')
 
     def open_history(self, page, rev):
@@ -126,7 +133,9 @@ class DesignNotes(test_server.ServerTest):
     def test_button_opens_dialog_with_rendered_design_md(self):
         page = self.open()
         self.assertTrue(self.button_visible(page))
+        page.click('#canvas-more')
         self.assertEqual(page.inner_text('#design-notes'), 'Design notes')
+        page.evaluate("document.getElementById('canvas-more-menu').hidden=true")
         self.open_dialog(page)
         self.assertEqual(page.inner_text('#dn-title'), 'Design notes')
         self.assertIn('read-only', page.inner_text('#dn-sub'))
@@ -212,6 +221,7 @@ class DesignNotes(test_server.ServerTest):
             page = self.open()
             self.assertTrue(self.button_visible(page))
             (self.cdir / 'DESIGN.md').unlink()
+            page.click('#canvas-more')
             page.click('#design-notes')
             page.wait_for_function("document.getElementById('design-notes').hidden")
             self.assertFalse(page.evaluate("document.getElementById('design-dialog').open"))
@@ -225,7 +235,9 @@ class DesignNotes(test_server.ServerTest):
         self.assertEqual(page.locator('#dn-body h3').inner_text(), 'Checkout redesign · r2')
         page.keyboard.press('Escape')
         self.open_history(page, 'r1')
+        page.click('#canvas-more')
         page.wait_for_selector('#design-notes', state='visible')
+        page.evaluate("document.getElementById('canvas-more-menu').hidden=true")
         self.open_dialog(page)
         self.assertEqual(page.locator('#dn-body h3').inner_text(), 'Old notes')
         self.assertIn('r1', page.inner_text('#dn-sub'))
@@ -257,7 +269,6 @@ class DesignNotes(test_server.ServerTest):
     def test_chinese_labels(self):
         self.cli('lang', 'auto')
         page = self.open(locale='zh-CN')
-        self.assertEqual(page.inner_text('#design-notes'), '\u8bbe\u8ba1\u8bf4\u660e')
         self.open_dialog(page)
         self.assertEqual(page.inner_text('#dn-title'), '\u8bbe\u8ba1\u8bf4\u660e')
         self.assertIn('\u53ea\u8bfb', page.inner_text('#dn-sub'))

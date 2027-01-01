@@ -55,9 +55,7 @@ class ListLayoutMarkupTest(unittest.TestCase):
         self.assertIn("tr('l.restore'", HTML)
         self.assertIn("'/restore'", HTML)
         self.assertLess(HTML.index('class="views"'), HTML.index('<main'))
-        entry = HTML.split('class="agent-entry"', 1)[1].split('id="agent-custom"', 1)[0]
-        self.assertIn('class="views"', entry)
-        self.assertIn('id="view-archived"', entry)
+        self.assertIn('id="view-archived"', HTML)
         self.assertIn('margin-left:auto', compact)
         self.assertNotIn('.views{display:flex;width:100%}', compact)
         menu = HTML.split('function fillMenu', 1)[1].split('function moreControl', 1)[0]
@@ -65,7 +63,7 @@ class ListLayoutMarkupTest(unittest.TestCase):
         self.assertNotIn("tr('l.open'", menu)
         self.assertLess(menu.index("tr('l.lock'"), menu.index('removeButton'))
         self.assertLess(menu.index("tr('l.unlock'"), menu.index('removeButton'))
-        self.assertIn("button(tr('l.restore'),'item'", menu)
+        self.assertIn("tr('l.restore'", HTML)
         self.assertIn("+'/lock'", HTML)
         self.assertIn("+'/unlock'", HTML)
         self.assertIn('if(!menuVisible()&&!previewDialogOpen()&&!agentCopyDialogOpen())refresh()', HTML)
@@ -74,20 +72,22 @@ class ListLayoutMarkupTest(unittest.TestCase):
         self.assertIn('floatDesktopMenu', HTML)
         self.assertNotIn('.menu-float', media_blocks(HTML)[0][1])
         row = HTML.split('function renderRow', 1)[1].split('function renderCard', 1)[0]
-        self.assertLess(row.index("renameControl(c,'rlink'"), row.index("previewControl(c,'mlink')"))
-        self.assertLess(row.index("previewControl(c,'mlink')"), row.index('moreControl'))
+        live = row.split('}else{', 1)[1]
+        self.assertLess(live.index("renameControl(c,'rlink'"), live.index("previewControl(c,'mlink')"))
+        self.assertLess(live.index("previewControl(c,'mlink')"), live.index('moreControl'))
         self.assertIn('fillMenu', row)
         card = HTML.split('function renderCard', 1)[1].split('function render', 1)[0]
-        self.assertLess(card.index("renameControl(c,'rlink'"), card.index("previewControl(c,'primary')"))
-        self.assertLess(card.index("previewControl(c,'primary')"), card.index('moreControl'))
-        self.assertLess(card.index("previewControl(c,'primary')"), card.index('fillMenu'))
-        self.assertNotIn("tr('l.open'", HTML)
+        live = card.split('}else{', 1)[1]
+        self.assertLess(live.index("renameControl(c,'rlink'"), live.index("previewControl(c,'primary')"))
+        self.assertLess(live.index("previewControl(c,'primary')"), live.index('moreControl'))
+        self.assertLess(live.index("previewControl(c,'primary')"), live.index('fillMenu'))
+        self.assertIn("tr('l.open'", HTML)
         self.assertIn("tr('l.more'", HTML)
         self.assertIn("renameCanvas(c)", HTML)
         self.assertNotIn('l.renameMissing', HTML)
-        self.assertIn("tr('l.cardMeta'", HTML)
+        self.assertIn('id="rename-dialog"', HTML)
         self.assertIn('window.confirm(text)', HTML)
-        self.assertIn('window.prompt(', HTML)
+        self.assertNotIn('window.prompt(', HTML)
         self.assertIn("'/rename'", HTML)
         self.assertNotIn('float:right', compact)
         self.assertNotIn("'/start'", HTML)
@@ -103,8 +103,8 @@ class ListLayoutMarkupTest(unittest.TestCase):
         self.assertIn("fetch('/api/update-check'", HTML)
         self.assertIn('target="_blank"', HTML)
         self.assertIn('rel="noopener noreferrer"', HTML)
-        self.assertIn('data-i18n="l.aboutSecurity"', HTML)
-        self.assertIn('class="footer-about"', HTML)
+        self.assertIn('data-i18n="l.footerSafe"', HTML)
+        self.assertIn('id="footer-count"', HTML)
         self.assertIn('href="/agent"', HTML)
         self.assertIn('data-i18n="l.agentGuide"', HTML)
         self.assertIn('id="agent-copy"', HTML)
@@ -119,8 +119,8 @@ class ListLayoutMarkupTest(unittest.TestCase):
         self.assertIn("tr('l.agentCopyUic',{url:origin||url})", HTML)
         self.assertIn("fetch('/healthz'", HTML)
         self.assertIn('openAgentHandoff(choice.url)', HTML)
-        self.assertIn('l.agentHint', HTML)
-        self.assertLess(HTML.index('class="agent-entry"'), HTML.index('<main'))
+        self.assertIn('id="agent-custom"', HTML)
+        self.assertLess(HTML.index('id="agent-copy"'), HTML.index('<main'))
 
     def test_github_repo_link_is_list_header_only(self):
         compact = re.sub(r'\s+', '', HTML)
@@ -137,7 +137,7 @@ class ListLayoutMarkupTest(unittest.TestCase):
         self.assertIn('<svg viewBox="0 0 16 16"', HTML)
         self.assertNotIn('cdn.', HTML.lower())
         self.assertNotIn('fontawesome', HTML.lower())
-        head = HTML.split('<div class="head-bar">', 1)[1].split('class="agent-entry"', 1)[0]
+        head = HTML.split('<div class="head-bar">', 1)[1].split('<div class="mobile-tools">', 1)[0]
         self.assertLess(head.index('class="lang"'), head.index('id="github-repo"'))
         self.assertIn('.repo-link{', compact)
         self.assertIn('.repo-link:hover{background:var(--euc-hover)}', compact)
@@ -160,15 +160,16 @@ class ListLayoutMarkupTest(unittest.TestCase):
         self.assertNotIn('overflow-x:scroll', compact)
         self.assertNotIn('overflow-wrap:anywhere', compact)
         self.assertIn('class="c-name"', HTML)
-        self.assertIn('@container (max-width:800px)', HTML)
+        self.assertIn('@container (max-width:900px)', HTML)
         self.assertIn('link.title=String(c.name)', HTML)
         self.assertIn('node.title=text', HTML)
-        self.assertIn('created.title=createdText', HTML)
+        self.assertIn('timeTd.title=timeText', HTML)
+        self.assertIn('class="c-project"', HTML)
         row = HTML.split('function renderRow', 1)[1].split('function renderCard', 1)[0]
-        self.assertIn('subLine', row)
+        self.assertIn('projectText', row)
         card = HTML.split('function renderCard', 1)[1].split('function render', 1)[0]
-        self.assertIn('subLine', card)
-        self.assertIn('meta.title=metaText', card)
+        self.assertIn('cardMeta', card)
+        self.assertIn('text.title=metaText', card)
 
 
 if __name__ == '__main__':

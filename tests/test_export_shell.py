@@ -288,7 +288,9 @@ def browser(base, root, live_zip, old_index, live_project):
             assert got['notes'] == expected['notes'], (got['notes'], expected['notes'])
             assert got['groups'] == ['Now']
             assert 'DESIGN-LIVE' not in page.locator('#design-dialog').inner_text()
+            page.evaluate("document.getElementById('canvas-more-menu').hidden=false")
             page.click('#design-notes')
+            page.evaluate("document.getElementById('canvas-more-menu').hidden=true")
             page.wait_for_selector('#design-dialog[open]')
             assert 'DESIGN-LIVE' in page.locator('#dn-body').inner_text()
             page.keyboard.press('Escape')
@@ -300,7 +302,7 @@ def browser(base, root, live_zip, old_index, live_project):
             assert page.locator('#flow-bar .fb-hint').count() == 0
             page.locator('#board .flow-current [data-ui-id="back"]').click()
             page.wait_for_selector('#board>.frame.flow-current[data-frame-id="home"]')
-            page.click('#flow-back')
+            page.locator('#board>.frame[data-frame-id="home"] [data-goto="hub"]').click()
             page.wait_for_selector('#board>.frame.flow-current[data-frame-id="hub"]')
             if shots.is_dir():
                 page.screenshot(path=str(shots / 'export-shell-flow.png'))

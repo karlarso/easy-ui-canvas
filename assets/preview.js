@@ -258,6 +258,7 @@ function openPreview(frame){
  });
 }
 let copyTimer=0;
+if($('pp-cancel'))$('pp-cancel').onclick=()=>ppDialog.close();
 $('pp-copy').onclick=async()=>{
  const input=$('pp-url'),url=input.value;if(!url)return;
  const ok=await copyText(url);

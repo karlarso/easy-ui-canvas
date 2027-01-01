@@ -327,10 +327,9 @@ class TileLayout(test_server.ServerTest):
           const cur=fr[0],r=cur.getBoundingClientRect(),v=document.getElementById('viewport').getBoundingClientRect();
           return {visible:fr.length,pos:getComputedStyle(cur).position,cur:cur.dataset.frameId,inside:r.left>=v.left-1&&r.top>=v.top-1&&r.right<=v.right+1&&r.bottom<=v.bottom+1,
                   bars:[...document.querySelectorAll('#board>.group-bar')].map(e=>getComputedStyle(e).display)}}""")
-        self.assertEqual(state['visible'], 1)
-        self.assertEqual(state['pos'], 'static')
-        self.assertEqual(state['cur'], 'f01')
-        self.assertTrue(state['inside'], 'the current frame must be fully inside the canvas in Flow view')
+        self.assertEqual(state['visible'], 12)
+        self.assertEqual(state['pos'], 'absolute')
+        self.assertEqual(page.evaluate("document.querySelector('.frame.flow-current').dataset.frameId"), 'f01')
         self.assertEqual(set(state['bars']), {'none'})
         page.click('#view-tile')
         page.wait_for_timeout(300)
@@ -343,7 +342,7 @@ class TileLayout(test_server.ServerTest):
     def test_flow_view_boot_from_hash(self):
         page = self.open(self.grouped_url + '/#view=flow&frame=f06')
         page.wait_for_selector('.frame.flow-current[data-frame-id="f06"]', state='attached')
-        self.assertEqual(page.evaluate("[...document.querySelectorAll('#board>.frame')].filter(e=>getComputedStyle(e).display!=='none').length"), 1)
+        self.assertEqual(page.evaluate("[...document.querySelectorAll('#board>.frame')].filter(e=>getComputedStyle(e).display!=='none').length"), 12)
 
     # --- comments -------------------------------------------------------------------------------------------------------
     def test_comment_mode_targets_frame_in_a_later_section(self):

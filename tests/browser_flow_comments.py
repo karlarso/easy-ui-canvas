@@ -190,10 +190,9 @@ class FlowComments(test_server.ServerTest):
         page.wait_for_function(CUR + "==='f01'")
         self.assertIn('frame=f01', page.evaluate('location.hash'))
         self.assertTrue(page.evaluate("document.getElementById('f01--end').classList.contains('comment-selected')"))
-        # a target the Flow view does not show says so and stays on the frame
         page.locator('.comment-card', has_text='comment on a frame title').locator('.locate').click()
-        page.wait_for_function("getComputedStyle(document.getElementById('toast')).display!=='none'")
-        self.assertEqual(page.evaluate(CUR), 'f02')  # the comment's own frame is shown, its title is hidden in Flow
+        page.wait_for_function(CUR + "==='f02'")
+        self.assertTrue(page.evaluate("document.getElementById('f02~title').classList.contains('comment-selected')"))
         self.assertEqual(page.errors, [])
 
     # --- history ---------------------------------------------------------------------------------------------------------

@@ -13,8 +13,25 @@
 <link rel="stylesheet" href="/tool/canvas.css">
 </head>
 <body class="m-body">
+<header id="m-bar" class="m-bar">
+<div class="m-brand"><span class="euc-brand" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14.622 17.897-10.68-2.913"/><path d="M18.376 2.622a1 1 0 1 1 3.002 3.002L17.36 9.643a.5.5 0 0 0 0 .707l.944.944a2.41 2.41 0 0 1 0 3.408l-.944.944a.5.5 0 0 1-.707 0L8.354 7.348a.5.5 0 0 1 0-.707l.944-.944a2.41 2.41 0 0 1 3.408 0l.944.944a.5.5 0 0 0 .707 0z"/><path d="M9 8c-1.804 2.71-3.97 3.46-6.583 3.948a.507.507 0 0 0-.302.819l7.32 8.883a1 1 0 0 0 1.185.204C12.735 20.405 16 16.792 16 15"/></svg></span><b id="m-name"><!--M-TITLE--></b><span class="m-ro" data-i18n="m.readonly">Read-only</span></div>
+<a class="m-back" href="/" data-i18n="l.agentBack">Back to canvas list</a>
+</header>
 <div id="m-probe" aria-hidden="true"></div>
 <article id="m-frame" class="frame m-frame"><div id="m-phone" class="phone"></div></article>
+<div id="m-nav" class="m-nav" hidden>
+<button type="button" id="m-prev" data-i18n-aria-label="m.prev" aria-label="Previous">‹</button>
+<span id="m-current"></span>
+<span id="m-count" class="m-count"></span>
+<button type="button" id="m-next" data-i18n-aria-label="m.next" aria-label="Next">›</button>
+<button type="button" id="m-refresh" class="m-refresh" data-i18n-aria-label="m.refresh" aria-label="Refresh">↻</button>
+</div>
+<div id="m-empty" class="m-empty" hidden>
+<span class="m-empty-icon" aria-hidden="true">▢</span>
+<b data-i18n="m.emptyTitle">This version has no pages to show</b>
+<p data-i18n="m.emptyHelp">Add frames to preview them here.</p>
+<a href="/" data-i18n="l.agentBack">Back to canvas list</a>
+</div>
 <div id="m-rev" hidden></div>
 <div id="m-toast" class="demo-toast" role="status" aria-live="polite"></div>
 <!--M-BOOT-->
