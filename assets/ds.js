@@ -143,16 +143,36 @@
     frame.style.transform = 'scale(' + scale + ')';
     $('ds-readout').textContent = device.w + ' × ' + device.h + ' · ' + Math.round(scale * 100) + '%';
   }
+  var TYPE_SENTENCE = '清晰克制的界面排版 · The quick brown fox jumps over the lazy dog 0123456789';
+  var TYPE_PARAGRAPH = '好的设计系统让产品在每一次迭代中保持一致的阅读节奏与视觉层次。Good typography balances Chinese and English rhythm, line height, and contrast across both light and dark themes.';
+  function applyTypeToken(node, token) {
+    var value = activeValue(token);
+    var name = String(token.name || '').toLowerCase();
+    if (name.indexOf('size') !== -1) node.style.fontSize = value;
+    else if (name.indexOf('weight') !== -1) node.style.fontWeight = value;
+    else if (name.indexOf('line') !== -1 || name.indexOf('leading') !== -1) node.style.lineHeight = value;
+    else node.style.fontFamily = value;
+  }
+  function typeSpecimen(token) {
+    var box = document.createElement('div');
+    box.className = 'ds-type-specimen';
+    var sentence = document.createElement('p');
+    sentence.className = 'ds-type-sentence';
+    sentence.textContent = TYPE_SENTENCE;
+    var paragraph = document.createElement('p');
+    paragraph.className = 'ds-type-paragraph';
+    paragraph.textContent = TYPE_PARAGRAPH;
+    applyTypeToken(sentence, token);
+    applyTypeToken(paragraph, token);
+    box.appendChild(sentence);
+    box.appendChild(paragraph);
+    return box;
+  }
   function previewNode(token) {
     var box = document.createElement('div');
     box.className = 'ds-token-preview ' + token.category;
     var value = activeValue(token);
-    if (token.category === 'typography') {
-      box.textContent = 'Aa Bb Cc';
-      if (token.name.indexOf('size') !== -1) box.style.fontSize = value;
-      else if (token.name.indexOf('line') !== -1) box.style.lineHeight = value;
-      else box.style.fontFamily = value;
-    } else if (token.category === 'spacing') {
+    if (token.category === 'spacing') {
       var bar = document.createElement('span');
       bar.style.width = value;
       box.appendChild(bar);
@@ -213,8 +233,9 @@
         list.className = 'ds-row-list';
         items.forEach(function (token) {
           var row = document.createElement('article');
-          row.className = 'ds-token-row';
-          row.appendChild(previewNode(token));
+          row.className = category === 'typography' ? 'ds-type-card' : 'ds-token-row';
+          if (category === 'typography') row.appendChild(typeSpecimen(token));
+          else row.appendChild(previewNode(token));
           var meta = document.createElement('div');
           meta.appendChild(nameButton(token));
           if (token.description) {

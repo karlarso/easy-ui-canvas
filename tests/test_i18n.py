@@ -99,6 +99,8 @@ class NoStrayChineseTest(unittest.TestCase):
                         continue  # name of the Chinese option in the language selector
                     if rel == 'docs/project-format.md' and 'element label is `Group:' in line:
                         continue  # parenthetical Chinese label of a group-bar comment
+                    if rel == 'assets/ds.js' and ('TYPE_SENTENCE' in line or 'TYPE_PARAGRAPH' in line):
+                        continue  # bilingual typography specimen shown in the design-system Tokens tab
                     offenders.append('%s:%d' % (rel, number))
         self.assertEqual(offenders, [])
 

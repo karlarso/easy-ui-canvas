@@ -119,6 +119,16 @@ class ListFixture:
 
 
 class SampleAndSchemaTest(unittest.TestCase):
+    def test_typography_specimen_is_bilingual(self):
+        source = (ROOT / 'assets' / 'ds.js').read_text(encoding='utf-8')
+        self.assertIn('The quick brown fox jumps over the lazy dog 0123456789', source)
+        self.assertIn('Good typography balances Chinese and English rhythm', source)
+        self.assertIn('ds-type-sentence', source)
+        self.assertIn('ds-type-paragraph', source)
+        css = (ROOT / 'assets' / 'ds.css').read_text(encoding='utf-8')
+        self.assertIn('.ds-type-sentence', css)
+        self.assertIn('color:var(--euc-ds-fg)', css.replace(' ', ''))
+
     def test_sample_passes_both_validators(self):
         files, errors = canvas_mod.validate_design_system_dir(SAMPLE)
         self.assertEqual(errors, [])
@@ -221,7 +231,45 @@ class SampleAndSchemaTest(unittest.TestCase):
         self.assertTrue(any('html' in item for item in errors), errors)
 
 
+COLLIDING_VARS = (
+    '--muted', '--secondary', '--accent', '--card', '--popover', '--border',
+    '--fg', '--bg', '--primary', '--surface', '--background', '--color-muted',
+    '--color-border', '--color-fg',
+)
+
+
+def colliding_var_uses(text):
+    hits = []
+    for name in COLLIDING_VARS:
+        needle = 'var(' + name
+        if needle in text:
+            hits.append(needle)
+    return hits
+
+
 class InstallAndHttpTest(unittest.TestCase):
+    def assert_showcase_css_is_namespaced(self, base, light_preview):
+        status, shell = request(base + '/tool/ds.css')
+        self.assertEqual(status, 200)
+        self.assertEqual(colliding_var_uses(shell), [], shell)
+        self.assertIn('--euc-ds-muted:', shell)
+        self.assertIn('--euc-ds-fg:', shell)
+        disk = (ROOT / 'assets' / 'ds.css').read_text(encoding='utf-8')
+        self.assertEqual(colliding_var_uses(disk), [], disk)
+        self.assertNotIn('var(--muted', light_preview)
+        self.assertNotIn('var(--color-muted', light_preview)
+        self.assertNotIn('var(--border', light_preview)
+        self.assertNotIn('var(--color-border', light_preview)
+        self.assertIn('--euc-sim-title:#0f172a', light_preview)
+        self.assertIn('--euc-sim-label:#475569', light_preview)
+        self.assertIn('--euc-sim-divider:rgba(15,23,42,.12)', light_preview)
+        status, dark_preview = request(base + '/ds/preview/button?theme=dark')
+        self.assertEqual(status, 200)
+        self.assertIn('--euc-sim-title:#f8fafc', dark_preview)
+        self.assertIn('--euc-sim-label:#94a3b8', dark_preview)
+        self.assertIn('--euc-sim-divider:rgba(248,250,252,.16)', dark_preview)
+        self.assertEqual(colliding_var_uses(dark_preview.replace('var(--background', '').replace('var(--color-background', '').replace('var(--color-bg', '')), [])
+
     def test_empty_showcase_spec_and_missing_files(self):
         fixture = ListFixture().start({})
         self.addCleanup(fixture.stop)
@@ -315,6 +363,7 @@ class InstallAndHttpTest(unittest.TestCase):
         self.assertIn('sim-states', board)
         self.assertIn('btn-primary', board)
         self.assertIn('btn-secondary', board)
+        self.assert_showcase_css_is_namespaced(fixture.base, board)
 
         before = (installed / 'tokens.css').read_text(encoding='utf-8')
         status, body = request(fixture.base + '/api/design-system', 'PUT', bad, fixture.bearer())

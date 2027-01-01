@@ -4368,15 +4368,19 @@ def render_ds_component_preview(runtime, component_id, theme):
         blocks.append('<section class="sim-state"><h2>%s</h2>%s<div class="sim-live">%s</div></section>' % (label, note_html, state.get('html')))
     style = (
         '<style>'
-        'html,body{margin:0;min-height:100%;background:var(--color-bg,#fff);color:var(--color-fg,#0f172a);'
-        'font:15px/1.5 var(--font-sans,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif)}'
+        'html{--euc-sim-title:#0f172a;--euc-sim-label:#475569;--euc-sim-divider:rgba(15,23,42,.12);'
+        '--euc-sim-canvas:var(--background,var(--color-background,var(--color-bg,#ffffff)))}'
+        'html[data-theme="dark"]{--euc-sim-title:#f8fafc;--euc-sim-label:#94a3b8;--euc-sim-divider:rgba(248,250,252,.16);'
+        '--euc-sim-canvas:var(--background,var(--color-background,var(--color-bg,#0a0a0a)))}'
+        'html,body{margin:0;min-height:100%;background:var(--euc-sim-canvas);color:var(--euc-sim-title);'
+        'font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}'
         '.sim-doc{padding:24px}'
-        '.sim-doc h1{margin:0 0 8px;font-size:22px;line-height:1.25}'
-        '.sim-desc,.sim-note{margin:0 0 12px;color:var(--color-muted,#64748b);font-size:13px}'
-        '.sim-doc hr{border:0;border-top:1px solid var(--color-border,#e2e8f0);margin:0 0 20px}'
+        '.sim-doc h1{margin:0 0 8px;font-size:22px;line-height:1.25;color:var(--euc-sim-title)}'
+        '.sim-desc,.sim-note{margin:0 0 12px;color:var(--euc-sim-label);font-size:13px}'
+        '.sim-doc hr{border:0;border-top:1px solid var(--euc-sim-divider);margin:0 0 20px}'
         '.sim-states{display:flex;flex-wrap:wrap;gap:20px 24px}'
         '.sim-state{min-width:min(100%,220px);flex:1 1 220px}'
-        '.sim-state h2{margin:0 0 8px;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--color-muted,#64748b)}'
+        '.sim-state h2{margin:0 0 8px;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--euc-sim-label)}'
         '</style>'
     )
     return (
