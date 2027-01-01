@@ -183,6 +183,7 @@ html.m-html,body.m-body{height:100%;margin:0;overflow:hidden;overscroll-behavior
 body.m-body{position:fixed;inset:0;width:100%}
 #m-frame{position:absolute;left:0;top:0;transform-origin:0 0;width:390px;height:100%}
 #m-frame .phone{width:100%;height:100%;border:0;border-radius:0;outline:0}
+#m-theme{position:fixed;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));z-index:5;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--fg);padding:6px 10px;font:13px/1.2 inherit}
 #m-probe{position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
 #m-rev{position:fixed;left:calc(env(safe-area-inset-left,0px) + 8px);bottom:calc(env(safe-area-inset-bottom,0px) + 4px);z-index:20;font-size:10px;line-height:16px;padding:0 7px;border-radius:8px;background:#fff4d6;color:#5c3d00;opacity:.8;pointer-events:none}
 #m-rev[hidden]{display:none}

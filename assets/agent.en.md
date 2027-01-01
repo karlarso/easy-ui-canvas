@@ -161,7 +161,7 @@ Local create on the runtime machine:
 python3 "<runtime>/app/scripts/canvas.py" new --name 'My canvas' --runtime-dir "<runtime>" --list-port <port> --bind "<bind>"
 ```
 
-Optional `--from example`, `--from example-en`, `--from example-zh`, or `--from <project dir>`, and `--project-path <repo note>`. The next number is `#1`, `#2`, … inside this runtime only. `new` copies `project.json`, `DESIGN.md` (if present), `README.md` (if present), `frames/` and `media/` from `--from`. It does not copy `pages/`, `previews/`, `index.html` or `HANDOFF.md`.
+Optional `--from example`, `--from example-en`, `--from example-zh`, or `--from <project dir>`, and `--project-path <repo note>`. The next number is `#1`, `#2`, … inside this runtime only. `new` copies `project.json`, `DESIGN.md` (if present), `README.md` (if present), `frames/` and `media/` from `--from`. It does not copy `pages/`, `previews/`, `index.html` or `HANDOFF.md`. When a design-system mirror is installed, `new` and `uic create` set `project.json` `"design_system": true`. Pass `--no-design-system` to opt out, or `--design-system` to opt in.
 
 Read the returned `urls`, absolute `dir`, `id` and `display_id`. Then replace the example frames with the user's design. If several canvases match a name the user gave you, ask before editing.
 
@@ -170,7 +170,7 @@ Read the returned `urls`, absolute `dir`, `id` and `display_id`. Then replace th
 Canvas root: `<runtime>/canvases/<id>/` (the absolute `dir` from `new`, or `<runtime>/canvases/` plus the list `dir` name). Legacy `canvases/<port>-<id>/` is still read.
 
 - `canvas.json` — list metadata. `id` is the stored form. Do not change `id` or `id_scheme`. Change `name` only through rename. `locked` (boolean; missing means unlocked) and `locked_at` (set on lock, null or absent when unlocked) stay in this file. `archived_at` is set when the canvas is archived and omitted after restore. `locked_at` and `archived_at` are mutually exclusive. Rename keeps lock fields. Do not keep a separate lock list.
-- `project.json` — the design. `id` is the project id (leave it). `name` must match `canvas.json` after a rename. `revision` is a string such as `v1`. `frames` is a non-empty array of `{id, title, width, height, path, group?, state?}`. `path` is an `.html` file under `frames/`. Width and height are CSS px, 100–4000. Optional `flow_start` (a frame id), `columns` (default 3), `notes`.
+- `project.json` — the design. `id` is the project id (leave it). `name` must match `canvas.json` after a rename. `revision` is a string such as `v1`. `frames` is a non-empty array of `{id, title, width, height, path, group?, state?}`. `path` is an `.html` file under `frames/`. Width and height are CSS px, 100–4000. Optional `flow_start` (a frame id), `columns` (default 3), `notes`. Optional boolean `design_system` (default false when omitted): when true, the host injects the mirror CSS/JS and frames should reuse tokens and components.
 - `frames/*.html` — declarative fragments. Mark elements you will track with `data-ui-id` and `data-ui-label`. Ids are unique inside a frame and stay stable across revisions for the same element. Do not use `data-ui-id="screen"`; that name is reserved for the whole frame. Scope CSS with `[data-frame-id="<frame id>"]`. No global CSS, no global ids, no scripts (scripts do not run). Host chrome styles for buttons, SVG icons and form controls do not apply inside `.phone` or notes; size and style those in the frame. Do not draw phone chrome (clock, battery, signal, notch, status bar, home indicator). Do not define `--canvas-fg` or `--canvas-muted`.
 - `media/` — the design's images. Reference them as `/project/media/<file>`.
 - `DESIGN.md` — design and feature specification for the **current revision** (read-only for people; spec for continuing design and dev handoff; see "Design document: `DESIGN.md`" below). Describe only the current revision—**never** append version history; each `snapshot` archives that revision's `DESIGN.md` into `snapshots/<revision>/DESIGN.md`. `GET <canvas-origin>/api/design` returns `{"markdown":"..."}` or `{"markdown":null}` (depends on a readable `project.json`; 413 if too large).
@@ -286,7 +286,7 @@ GET <origin>/ds/spec.md?lang=en
 GET <origin>/ds/spec.md?lang=zh
 ```
 
-The spec names the required files (`design-system.json`, `tokens.css`, `components.css`, optional `components.js`), the JSON schema, the `:root` / `[data-theme="dark"]` rules, the validation gates, and the CLI. Generate a directory that passes validation, then push it. Do not change canvases, `canvas.json`, `project.json`, snapshots, or ZIP export to install a mirror.
+The spec names the required files (`design-system.json`, `tokens.css`, `components.css`, optional `components.js`), the JSON schema, the `:root` / `[data-theme="dark"]` rules, the validation gates, and the CLI. Generate a directory that passes validation, then push it. Installing a mirror does not rewrite existing canvases. Bind a canvas with `project.json` `"design_system": true`.
 
 ```bash
 uic ds spec --server <origin>
@@ -303,6 +303,18 @@ python3 "<runtime>/app/scripts/canvas.py" ds push ./my-design-system --runtime-d
 ```
 
 `PUT <origin>/api/design-system` uses the same `UI_CANVAS_TOKEN` as the other remote writes. A failed push leaves the previous mirror unchanged. Mirror files are also readable at `/ds/design-system.json`, `/ds/tokens.css`, `/ds/components.css`, and `/ds/components.js`.
+
+When a mirror is installed, read the compact cheat sheet before drawing frames:
+
+```text
+GET <origin>/ds/summary.md
+```
+
+```bash
+uic ds summary --server <origin>
+```
+
+On a bound canvas (`"design_system": true`), the host auto-injects `/ds/tokens.css` and `/ds/components.css` (and `components.js` when present). Do not repeat those `<link>` tags in `frames/*.html`. Reuse token variables and the component HTML from the summary. Do not hardcode colours, spacing, or radii. Dark mode is `data-theme="dark"` on each `.phone`; the host syncs that from the canvas Light/Dark control. Snapshots freeze `_ds/`, so a later mirror update does not restyle history.
 
 ## Language
 

@@ -60,6 +60,10 @@ MARKERS = (
     'uic config set <name> --url <origin> --token <token> --default',
     '/c/<id>/',
     'GET <origin>/ds/spec.md',
+    'GET <origin>/ds/summary.md',
+    'uic ds summary --server <origin>',
+    'design_system',
+    '--no-design-system',
     'uic ds push ./my-design-system --server <origin>',
     'canvas.py" ds push',
 )
