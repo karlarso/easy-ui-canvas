@@ -105,3 +105,74 @@ body.dark {
   background: var(--euc-accent);
   color: var(--euc-accent-fg);
 }
+
+/* Shared host dialogs and menus. Scoped so they never restyle .phone / .frame content. */
+body > dialog {
+  box-sizing: border-box;
+  border: 1px solid var(--euc-line);
+  background: var(--euc-surface);
+  color: var(--euc-fg);
+  border-radius: 12px;
+  padding: 18px 20px;
+  box-shadow: var(--euc-shadow-float);
+}
+
+body > dialog::backdrop {
+  background: rgba(15, 27, 36, .40);
+}
+
+body > dialog .panel-top h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+body > dialog .panel-top button {
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--euc-radius);
+  background: transparent;
+  color: var(--euc-muted);
+  font-size: 20px;
+  line-height: 30px;
+}
+
+body > dialog :is(button, input, select, textarea) {
+  font: inherit;
+}
+
+body > dialog :is(input, select, textarea) {
+  box-sizing: border-box;
+  border: 1px solid var(--euc-line2);
+  border-radius: var(--euc-radius);
+  background: var(--euc-bg);
+  color: var(--euc-fg);
+}
+
+body > dialog :is(input, select, textarea):focus {
+  outline: none;
+  border-color: var(--euc-accent);
+  box-shadow: 0 0 0 2px var(--euc-accent-soft);
+}
+
+body > dialog .editor-actions button,
+body > dialog .handoff-block button,
+body > dialog .handoff-actions button {
+  box-sizing: border-box;
+  min-height: 30px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--euc-radius);
+}
+
+:where(#history-menu, #zoom-menu, #pp-addr-menu, .comment-more-menu, .menu-float) {
+  border: 1px solid var(--euc-line);
+  border-radius: 8px;
+  background: var(--euc-surface);
+  color: var(--euc-fg);
+  box-shadow: var(--euc-shadow-float);
+}

@@ -22,6 +22,7 @@ CANVAS_CSS = (ROOT / 'assets' / 'canvas.css').read_text(encoding='utf-8')
 LIST = (ROOT / 'assets' / 'list.html').read_text(encoding='utf-8')
 CANVAS_HTML = (ROOT / 'assets' / 'canvas.html').read_text(encoding='utf-8')
 MOBILE = (ROOT / 'assets' / 'mobile.html').read_text(encoding='utf-8')
+AGENT = (ROOT / 'assets' / 'agent.html').read_text(encoding='utf-8')
 
 TOKENS = {
     '--euc-bg': ('#f6f7f9', '#191d21'),
@@ -75,6 +76,8 @@ class EucUiTokenTest(unittest.TestCase):
         self.assertIn('href="/tool/euc-ui.css"', LIST)
         self.assertIn('href="/tool/euc-ui.css"', CANVAS_HTML)
         self.assertIn('href="/tool/euc-ui.css"', MOBILE)
+        self.assertIn('href="/tool/euc-ui.css"', AGENT)
+        self.assertIn('m14.622 17.897-10.68-2.913', AGENT)
         self.assertLess(CANVAS_HTML.index('/tool/euc-ui.css'), CANVAS_HTML.index('/tool/canvas.css'))
         self.assertIn('--bg:var(--euc-bg', CANVAS_CSS)
         self.assertIn('--muted:var(--euc-muted', CANVAS_CSS)
@@ -97,7 +100,9 @@ class EucUiTokenTest(unittest.TestCase):
         self.assertNotIn('Ⅱ', CANVAS_HTML)
         self.assertIn('m14.622 17.897-10.68-2.913', CANVAS_HTML)
         self.assertIn('m14.622 17.897-10.68-2.913', LIST)
+        self.assertIn('m14.622 17.897-10.68-2.913', AGENT)
         self.assertIn('data:image/svg+xml', LIST)
+        self.assertIn('data:image/svg+xml', AGENT)
         self.assertIn('data:image/svg+xml', CANVAS_HTML)
         self.assertNotIn('href="data:,"', LIST)
         self.assertNotIn('href="data:,"', CANVAS_HTML)

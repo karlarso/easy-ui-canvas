@@ -13,7 +13,7 @@ HOST_SCOPES = (
     '.toolbar', '#history-banner', '#history-menu', '#zoom-menu', '.frame-title',
     '.frame-actions', '#flow-bar', '#comments', 'body>dialog', '#pp-addr-menu',
     '.panel-top', '.tools', '.brand-rename', '.comment-tools', '.comment-toolbar',
-    '.comment-card', '.comment-actions', '.comment-inline-editor', '.comment-more-menu',
+    '.comment-card', '.comment-head', '.comment-actions', '.comment-inline-editor', '.comment-more-menu',
     '.bulk-tools', '.bulk-check', '.layer-row', '.editor-actions', '.feedback-actions',
     '.delete-confirmation', '#view-switch', '#pp-qr', '#hist-handoff-dialog', '#export-dialog',
     '#phone-preview-dialog', '#design-dialog', '#shortcuts-dialog', '#editor',
@@ -144,8 +144,8 @@ class HostCssIsolationTest(unittest.TestCase):
         self.assertIn(':where(.toolbar,#history-banner,#history-menu,#zoom-menu,.frame-title,#flow-bar,#comments,body>dialog,#pp-addr-menu)svg{width:24px;height:24px;flex-shrink:0}', compact)
         self.assertIn(':where(.toolbar,#history-banner,#history-menu,#zoom-menu,.frame-title,#flow-bar,#comments,body>dialog,#pp-addr-menu)button{border:1pxsolidvar(--border);background:var(--card);border-radius:6px;padding:8px12px}', compact)
         self.assertIn('#comments{position:fixed;', compact)
-        self.assertIn('body>dialog{border:1pxsolidvar(--border);', compact)
-        self.assertIn(':where(body>dialog,#comments)label{font-size:13px;display:block;margin-bottom:10px}', compact)
+        self.assertIn('body>dialog{border:1pxsolidvar(--euc-line,var(--border));', compact)
+        self.assertIn(':where(body>dialog,#comments)label{font-size:12px;display:block;margin-bottom:6px;color:var(--muted)}', compact)
         self.assertIn(':where(body>dialog,#comments)textarea{', compact)
 
     def test_theme_and_comment_mode_rules_remain(self):

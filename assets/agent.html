@@ -7,35 +7,41 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2232%22%20height%3D%2232%22%20viewBox%3D%220%200%2032%2032%22%3E%20%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%227%22%20fill%3D%22%231385d8%22%2F%3E%20%3Cg%20transform%3D%22translate%284%204%29%22%20fill%3D%22none%22%20stroke%3D%22%23ffffff%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%20%3Cpath%20d%3D%22m14.622%2017.897-10.68-2.913%22%2F%3E%20%3Cpath%20d%3D%22M18.376%202.622a1%201%200%201%201%203.002%203.002L17.36%209.643a.5.5%200%200%200%200%20.707l.944.944a2.41%202.41%200%200%201%200%203.408l-.944.944a.5.5%200%200%201-.707%200L8.354%207.348a.5.5%200%200%201%200-.707l.944-.944a2.41%202.41%200%200%201%203.408%200l.944.944a.5.5%200%200%200%20.707%200z%22%2F%3E%20%3Cpath%20d%3D%22M9%208c-1.804%202.71-3.97%203.46-6.583%203.948a.507.507%200%200%200-.302.819l7.32%208.883a1%201%200%200%200%201.185.204C12.735%2020.405%2016%2016.792%2016%2015%22%2F%3E%20%3C%2Fg%3E%20%3C%2Fsvg%3E" type="image/svg+xml">
 <link rel="alternate" type="text/markdown" href="/agent.md" title="agent.md">
 <title data-i18n="l.agentTitle">For agents · Easy UI Canvas</title>
+<link rel="stylesheet" href="/tool/euc-ui.css">
 <style>
-:root{color-scheme:light}
 *{box-sizing:border-box}
-body{margin:0;font:15px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;background:#f5f6f8;color:#1f2430}
-header{padding:26px 28px 8px}
-.head-bar{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;margin-bottom:8px}
-header h1{margin:0;font-size:22px;min-width:0}
-.links{margin:0;font-size:13px;color:#6b7280}
-.links a{color:#2563eb;font-weight:600;text-decoration:none}
-.links a:hover{text-decoration:underline}
-.lang{flex:0 0 auto;font-size:13px;color:#6b7280;white-space:nowrap}
-.lang select{font:inherit;font-size:13px;padding:2px 6px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#1f2430;max-width:100%}
-main{padding:8px 28px 40px}
-pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:16px 18px}
+body{margin:0;font:15px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;background:var(--euc-surface);color:var(--euc-fg)}
+header{padding:0}
+.head-bar{display:flex;align-items:center;justify-content:space-between;gap:12px 16px;min-height:var(--euc-list-bar-h);height:var(--euc-list-bar-h);padding:0 24px;border-bottom:1px solid var(--euc-line);background:var(--euc-surface)}
+.brand{display:flex;align-items:center;gap:8px;min-width:0}
+.brand .logo{width:22px;height:22px;border-radius:6px;background:var(--euc-accent);color:var(--euc-accent-fg);display:grid;place-items:center;flex:0 0 auto}
+.brand .logo svg{display:block;width:14px;height:14px}
+header h1{margin:0;font-size:18px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lang{flex:0 0 auto;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--euc-muted);white-space:nowrap}
+.lang select{font:inherit;font-size:13px;height:var(--euc-control-h);padding:0 8px;border:1px solid var(--euc-line);border-radius:var(--euc-radius);background:var(--euc-surface);color:var(--euc-fg);max-width:100%}
+.lang select:focus{outline:none;border-color:var(--euc-accent);box-shadow:0 0 0 2px var(--euc-accent-soft)}
+.links{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0;padding:12px 24px 0;font-size:13px}
+.links a{display:inline-flex;align-items:center;height:var(--euc-control-h);padding:0 10px;border:1px solid var(--euc-line);border-radius:var(--euc-radius);background:var(--euc-surface);color:var(--euc-link);font-weight:600;text-decoration:none}
+.links a:hover{background:var(--euc-hover);text-decoration:none}
+.links a:focus-visible{outline:2px solid var(--euc-accent);outline-offset:2px}
+main{padding:12px 24px 40px}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--euc-bg);border:1px solid var(--euc-line);border-radius:8px;padding:16px 18px;color:var(--euc-fg)}
 @media(max-width:700px){
-header{padding:16px 14px 8px}
-.head-bar{flex-direction:column;align-items:stretch;gap:8px}
-header h1{font-size:20px}
-.lang{align-self:flex-end;display:flex;align-items:center;justify-content:flex-end;gap:8px}
-.lang select{min-height:40px;font-size:16px;padding:6px 8px}
-.links a{display:inline-flex;align-items:center;min-height:44px;margin-right:12px}
-main{padding:8px 12px 28px}
+.head-bar{flex-wrap:wrap;height:auto;min-height:var(--euc-list-bar-h);padding:12px 14px}
+header h1{font-size:18px}
+.lang{margin-left:auto}
+.lang select{min-height:40px;height:40px;font-size:16px;padding:6px 8px}
+.links{padding:12px 14px 0}
+.links a{min-height:44px;height:44px;padding:0 12px;font-size:15px}
+main{padding:12px 12px 28px}
+pre{padding:12px 14px;border-radius:8px}
 }
 </style>
 </head>
 <body>
 <header>
 <div class="head-bar">
-<h1 data-i18n="l.forAgents">For agents</h1>
+<div class="brand"><span class="logo" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14.622 17.897-10.68-2.913"/><path d="M18.376 2.622a1 1 0 1 1 3.002 3.002L17.36 9.643a.5.5 0 0 0 0 .707l.944.944a2.41 2.41 0 0 1 0 3.408l-.944.944a.5.5 0 0 1-.707 0L8.354 7.348a.5.5 0 0 1 0-.707l.944-.944a2.41 2.41 0 0 1 3.408 0l.944.944a.5.5 0 0 0 .707 0z"/><path d="M9 8c-1.804 2.71-3.97 3.46-6.583 3.948a.507.507 0 0 0-.302.819l7.32 8.883a1 1 0 0 0 1.185.204C12.735 20.405 16 16.792 16 15"/></svg></span><h1 data-i18n="l.forAgents">For agents</h1></div>
 <div class="lang"><label for="lang-select" data-i18n="l.lang">Language</label> <select id="lang-select"><option value="auto" data-i18n="l.langAuto">Auto (browser)</option><option value="zh">中文</option><option value="en">English</option></select></div>
 </div>
 <p class="links"><a id="agent-raw" href="/agent.md" data-i18n="l.agentRaw">Plain Markdown (/agent.md)</a> <a href="/" data-i18n="l.agentBack">Canvas list</a></p>

@@ -109,6 +109,7 @@ def write_mobile_preview(stage, config, pages, bundle, tr, lang):
 <meta name="referrer" content="no-referrer">
 <base href="../">
 <title>%s · %s</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/euc-ui.css">
 <link rel="stylesheet" href="assets/canvas.css">
 </head>
@@ -158,7 +159,7 @@ def build_export(root, bundle, tr=None, lang='en'):
         for name in ('frames', 'pages', 'assets', 'previews'):
             (stage / name).mkdir()
         (stage / 'project.json').write_bytes(config_bytes)
-        for asset in ('euc-ui.css', 'canvas.css', 'canvas.js', 'i18n.js', 'preview.js'):
+        for asset in ('euc-ui.css', 'favicon.svg', 'canvas.css', 'canvas.js', 'i18n.js', 'preview.js'):
             (stage / 'assets' / asset).write_bytes((bundle / 'assets' / asset).read_bytes())
         media = root / 'media'
         if media.is_dir():
