@@ -175,7 +175,7 @@ class HostCssIsolationBrowser(ServerTest):
         self.assertNotEqual(note['btn']['borderRadius'], '9px')
         host = page.evaluate(HOST_BUTTON)
         self.assertEqual(host['rename'], ['14px', '14px'])
-        self.assertEqual(host['point'], ['14px', '14px'])
+        self.assertEqual(host['point'], ['15px', '15px'])
         self.assertEqual(host['action'], ['16px', '16px'])
         self.assertEqual(host['themeBorder'], '1px')
         page.click('#theme')

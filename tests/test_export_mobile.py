@@ -74,6 +74,7 @@ class ExportMobileTest(unittest.TestCase):
         self.stage = self.tmp / 'stage'
         (self.stage / 'assets').mkdir(parents=True)
         shutil.copy(ROOT / 'assets' / 'canvas.css', self.stage / 'assets' / 'canvas.css')
+        shutil.copy(ROOT / 'assets' / 'euc-ui.css', self.stage / 'assets' / 'euc-ui.css')
         (self.stage / 'media').mkdir()
         shutil.copy(self.root / 'media' / 'dot.png', self.stage / 'media' / 'dot.png')
         pages = {frame['id']: export_ui.offline_fragment((self.root / frame['path']).read_text(encoding='utf-8'))

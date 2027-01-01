@@ -94,8 +94,8 @@ class ArchivedBrowser(ServerTest):
         self.assertEqual(page.locator('#history-banner button', has_text='Restore').count(), 0)
         show_all(page)
         for selector in ('#brand-rename', '#annotate', '#annotate-point', '#annotate-box',
-                         '#copy-feedback', '#export', '#bulk-all', '#bulk-clear', '#bulk-status',
-                         '#bulk-apply', '#bulk-delete'):
+                         '#copy-feedback', '#export', '#bulk-all', '#bulk-clear',
+                         '#bulk-delete'):
             self.assertTrue(page.locator(selector).is_hidden(), selector)
         page.keyboard.press('c')
         self.assertFalse(page.evaluate('() => document.body.classList.contains("comment-mode")'))
@@ -109,7 +109,8 @@ class ArchivedBrowser(ServerTest):
         self.assertEqual(page.locator('#comment-list button', has_text='Delete').count(), 0)
         self.assertGreater(page.locator('#comment-list button', has_text='Copy this comment').count(), 0)
         self.assertGreater(page.locator('#comment-list .locate').count(), 0)
-        self.assertTrue(page.locator('#comment-filter').is_visible())
+        self.assertEqual(page.locator('#comment-filter').count(), 0)
+        self.assertEqual(page.locator('#comment-list select').count(), 0)
         self.assertTrue(page.locator('#history').is_visible())
         self.assertTrue(page.locator('#export-ui').is_visible())
         self.assertTrue(page.locator('#phone-preview').is_visible())

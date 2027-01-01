@@ -817,7 +817,7 @@ class BoardComments(test_server.ServerTest):
         self.assertFalse(page.evaluate("document.body.classList.contains('box-select')"))
         page.hover('#f01--b')
         point_hover = page.evaluate("()=>{const s=getComputedStyle(document.getElementById('f01--b'));return [s.outlineStyle,s.outlineWidth]}")
-        self.assertEqual(point_hover[0], 'dashed')
+        self.assertEqual(point_hover[0], 'solid')
         self.assertNotEqual(point_hover[1], '0px')
         page.click('#annotate-box')
         self.assertTrue(page.evaluate("document.body.classList.contains('box-select')"))

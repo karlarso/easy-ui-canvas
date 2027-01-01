@@ -43,7 +43,7 @@ const FETCHES = [
   "fetch(canvasApi(exportRequestPath(row)))",
   "fetch(canvasApi('/healthz'),{cache:'no-store'})",
   "fetch(canvasApi('/api/comments/'+encodeURIComponent(c.id)),{method:deleting?'DELETE':'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({project_id:project.id,revision,...changes})})",
-  "fetch(canvasApi('/api/comments/batch'),{method:deleting?'DELETE':'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({project_id:project.id,revision,ids,status:$('bulk-status').value})})",
+  "fetch(canvasApi('/api/comments/batch'),{method:deleting?'DELETE':'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({project_id:project.id,revision,ids})})",
   "fetch(canvasApi('/api/comments'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})",
   "fetch(canvasApi('/api/comments?revision='+encodeURIComponent(rev)))",
   "fetch(canvasApi('/api/comments?revision='+encodeURIComponent(revision)))",

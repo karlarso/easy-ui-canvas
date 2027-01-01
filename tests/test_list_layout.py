@@ -42,7 +42,7 @@ class ListLayoutMarkupTest(unittest.TestCase):
     def test_touch_targets_more_menu_and_existing_actions(self):
         compact = re.sub(r'\s+', '', HTML)
         self.assertIn('.card-actions .primary{', HTML)
-        self.assertIn('min-height:44px', HTML)
+        self.assertIn('min-height:40px', HTML)
         self.assertIn('.menu[hidden]{display:none}', compact)
         self.assertIn("previewControl(c,'primary')", HTML)
         self.assertIn('id="phone-preview-dialog"', HTML)
@@ -140,11 +140,11 @@ class ListLayoutMarkupTest(unittest.TestCase):
         head = HTML.split('<div class="head-bar">', 1)[1].split('class="agent-entry"', 1)[0]
         self.assertLess(head.index('class="lang"'), head.index('id="github-repo"'))
         self.assertIn('.repo-link{', compact)
-        self.assertIn('.repo-link:hover{background:#f3f4f6}', compact)
-        self.assertIn('.repo-link:focus-visible{outline:2pxsolid#2563eb;outline-offset:2px}', compact)
+        self.assertIn('.repo-link:hover{background:var(--euc-hover)}', compact)
+        self.assertIn('.repo-link:focus-visible{outline:2pxsolidvar(--euc-accent);outline-offset:2px}', compact)
         narrow = re.sub(r'\s+', '', media_blocks(HTML)[0][1])
-        self.assertIn('.head-tools{align-self:flex-end;flex-wrap:nowrap}', narrow)
-        self.assertIn('.repo-link{width:40px;height:40px}', narrow)
+        self.assertIn('.head-tools{align-self:center;flex-wrap:nowrap}', narrow)
+        self.assertIn('.repo-link{width:30px;height:30px}', narrow)
         canvas = (ROOT / 'assets' / 'canvas.html').read_text(encoding='utf-8')
         self.assertNotIn('id="github-repo"', canvas)
         self.assertNotIn('https://github.com/karlarso/easy-ui-canvas', canvas)
@@ -154,7 +154,7 @@ class ListLayoutMarkupTest(unittest.TestCase):
     def test_table_cells_stay_on_one_line_and_truncate(self):
         compact = re.sub(r'\s+', '', HTML)
         self.assertIn('table-layout:fixed', compact)
-        self.assertIn('th,td{text-align:left;padding:10px14px;border-bottom:1pxsolid#eef0f3;vertical-align:top;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}', compact)
+        self.assertIn('th,td{text-align:left;padding:08px;border-bottom:1pxsolidvar(--euc-line);vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}', compact)
         self.assertIn('.row-actions{display:flex;flex-wrap:nowrap', compact)
         self.assertNotIn('overflow-x:auto', compact)
         self.assertNotIn('overflow-x:scroll', compact)

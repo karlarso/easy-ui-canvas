@@ -124,6 +124,10 @@ function tileLayout(project,titleHeights){
  return{boxes,sections,w:maxW+2*T.pad,h:end+T.pad};
 }
 // </tile-layout>
+function tileProject(proj){
+ if(typeof innerWidth==='number'&&innerWidth<=700)return Object.assign({},proj,{columns:2,groupColumns:null});
+ return proj;
+}
 // <lazy-frames> Desktop start-up camera and which frames to load (only frames near the visible area are fetched). Pure (no DOM); node tests load this block verbatim.
 // initialCamera: the "fit window" scale (centred, at most 100%) when it is at least LAZY.minScale; otherwise LAZY.minScale with the board's top-left corner LAZY.edge px from the viewport's.
 // framesInView: indices of the boxes (board coordinates) that touch the viewport grown by `margin` (a fraction of its size), nearest to the centre first.
@@ -507,9 +511,9 @@ else{const response=await fetch(canvasApi('/api/project'));if(!response.ok)throw
 document.title=project.name+' · '+tr('h.ui_exploration_canvas');document.querySelector('.brand h1').textContent=project.name;document.querySelector('.brand p').textContent=project.id+' / '+project.revision;
 const bulkSelected=new Set();let copyingFeedback=false;let flowMode=false;
 const host=document.getElementById('board');
-// Positions every frame node from tileLayout(proj) (CSS variables --x/--y, used by canvas.css) and adds one title bar per grouped section (a comment target outside every frame: id from groupTitleIds). Returns the nodes in DOM order.
+// Positions every frame node from tileLayout(tileProject(proj)) (CSS variables --x/--y, used by canvas.css) and adds one title bar per grouped section (a comment target outside every frame: id from groupTitleIds). Returns the nodes in DOM order.
 function placeFrames(proj,nodes){
- const L=tileLayout(proj),out=[],ids=groupTitleIds(L.sections),at=(el,x,y)=>{el.style.setProperty('--x',x+'px');el.style.setProperty('--y',y+'px')};
+ const L=tileLayout(tileProject(proj)),out=[],ids=groupTitleIds(L.sections),at=(el,x,y)=>{el.style.setProperty('--x',x+'px');el.style.setProperty('--y',y+'px')};
  for(const [si,sec] of L.sections.entries()){
   if(sec.bar){const bar=document.createElement('div'),label=document.createElement('span');bar.className='group-bar';bar.id=ids[si];bar.dataset.comment=tr('c.groupTitle',{title:sec.group});bar.dataset.group=sec.group;bar.title=sec.group;label.textContent=sec.group;bar.append(label);at(bar,sec.bar.x,sec.bar.y);bar.style.width=sec.bar.w+'px';bar.style.height=sec.bar.h+'px';out.push(bar)}
   for(let k=sec.start;k<sec.start+sec.count;k++){at(nodes[k],L.boxes[k].x,L.boxes[k].y);out.push(nodes[k])}
@@ -518,7 +522,7 @@ function placeFrames(proj,nodes){
 }
 // Builds the notes of `proj` (project.notes): free-standing blocks outside every frame. Same element convention as inside a frame (data-ui-id), host ids start with '~note~'.
 async function buildNotes(proj,urlFor){
- const L=tileLayout(proj);
+ const L=tileLayout(tileProject(proj));
  return Promise.all(boardNotes(proj).map(async n=>{
   const el=document.createElement('div'),base='~note~'+n.id,o=noteOrigin(n,proj,L);el.className='board-note';el.dataset.noteId=n.id;el.id=base;el.style.width=n.width+'px';el.style.setProperty('--x',o.x+'px');el.style.setProperty('--y',o.y+'px');
   el.dataset.comment=tr('c.noteWhole',{title:n.title||n.id});
@@ -550,7 +554,7 @@ function syncTileHeights(proj){
   const prev=header.style.height;header.style.height='auto';const h=header.offsetHeight;header.style.height=prev;return h>0?h:TILE.titleH;
  });
  tileTitleHeights=measured;
- const L=tileLayout(proj,measured),at=(el,x,y)=>{el.style.setProperty('--x',x+'px');el.style.setProperty('--y',y+'px')};
+ const L=tileLayout(tileProject(proj),measured),at=(el,x,y)=>{el.style.setProperty('--x',x+'px');el.style.setProperty('--y',y+'px')};
  const bars=[...host.querySelectorAll(':scope>.group-bar')];let bi=0;
  L.sections.forEach(sec=>{
   if(sec.bar){const bar=bars[bi++];if(bar){at(bar,sec.bar.x,sec.bar.y);bar.style.width=sec.bar.w+'px';bar.style.height=sec.bar.h+'px'}}
@@ -564,7 +568,7 @@ function syncTileHeights(proj){
  host.querySelectorAll(':scope>.board-note').forEach(el=>{const n=notes.find(x=>x.id===el.dataset.noteId);if(!n)return;const o=noteOrigin(n,proj,L);at(el,o.x,o.y)});
  loader.boxes=L.boxes;return true;
 }
-function useBoard(built,proj){loader.gen++;loader.queue.clear();for(const list of loader.waiters.values())list.forEach(done=>done(false));loader.waiters.clear();loader.frames=built.frames;loader.urlFor=built.urlFor;host.replaceChildren(...built.nodes);tileTitleHeights=null;if(!syncTileHeights(proj))loader.boxes=tileLayout(proj).boxes}
+function useBoard(built,proj){loader.gen++;loader.queue.clear();for(const list of loader.waiters.values())list.forEach(done=>done(false));loader.waiters.clear();loader.frames=built.frames;loader.urlFor=built.urlFor;host.replaceChildren(...built.nodes);tileTitleHeights=null;if(!syncTileHeights(proj))loader.boxes=tileLayout(tileProject(proj)).boxes}
 function frameArticleById(id){return loader.frames.find(a=>a.dataset.frameId===id)||null}
 function loaderPump(){
  while(loader.active<LAZY.concurrency&&loader.queue.size){let best=null,pri=Infinity;for(const [a,q] of loader.queue)if(q.pri<pri){pri=q.pri;best=a}loader.queue.delete(best);loadFrame(best)}
@@ -603,7 +607,7 @@ let loadedTimer=0;function frameLoaded(){clearTimeout(loadedTimer);loadedTimer=s
 useBoard(await buildBoard(project,path=>canvasApi('/project/'+path)),project);
 function exportStub(){const node=document.createElement('div');node.hidden=true;return new Proxy(node,{get(target,prop){if(prop==='hidden')return true;if(prop==='open')return false;if(prop==='value')return'';if(prop==='disabled')return true;if(prop==='style')return target.style;if(prop==='classList')return target.classList;if(prop==='dataset')return target.dataset;if(prop==='textContent')return target.textContent;const value=target[prop];if(typeof value==='function')return value.bind(target);if(value!==undefined)return value;if(prop==='then')return undefined;return()=>exportStub()},set(target,prop,value){if(prop==='onclick'||prop==='onsubmit'||prop==='onchange')return true;try{target[prop]=value}catch(e){}return true}})}
 async function readProjectFile(path,url){if(UIC){const html=UIC.pages&&UIC.pages[path];if(typeof html==='string')return html;throw new Error(path)}const res=await fetch(url||canvasApi('/project/'+path),{cache:'no-store'});if(!res.ok)throw new Error(String(res.status));return res.text()}
-const $=id=>{const el=document.getElementById(id);if(el)return el;return UIC?exportStub():el},board=$('board'),vp=$('viewport');let panX=0,panY=0;let scale=.65,commentMode=false,commentSubMode='point',lastCommentSubMode='point',selected=null,regionDraft=null,marquee=null,locateRegionTimer=0,comments=[],liveCommentCount=0,historyRev=null,historyIsLive=false,savedCamera=null;const revision=project.revision;let toastTimer;function toast(msg){$('toast').textContent=msg;$('toast').style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').style.display='none',3200)}function dimensions(){const L=tileLayout(project,tileTitleHeights),notes=[];let w=L.w,h=L.h;board.querySelectorAll(':scope>.board-note').forEach(n=>{if(!n.offsetWidth)return;const b={x:n.offsetLeft,y:n.offsetTop,w:n.offsetWidth,h:n.offsetHeight};notes.push(b);w=Math.max(w,b.x+b.w+TILE.pad);h=Math.max(h,b.y+b.h+TILE.pad)});board.style.width=w+'px';board.style.setProperty('--board-h',h+'px');return{...L,w,h,notes}}
+const $=id=>{const el=document.getElementById(id);if(el)return el;return UIC?exportStub():el},board=$('board'),vp=$('viewport');let panX=0,panY=0;let scale=.65,commentMode=false,commentSubMode='point',lastCommentSubMode='point',selected=null,regionDraft=null,marquee=null,locateRegionTimer=0,comments=[],liveCommentCount=0,historyRev=null,historyIsLive=false,savedCamera=null;const revision=project.revision;let toastTimer;function toast(msg){$('toast').textContent=msg;$('toast').style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').style.display='none',3200)}function dimensions(){const L=tileLayout(tileProject(project),tileTitleHeights),notes=[];let w=L.w,h=L.h;board.querySelectorAll(':scope>.board-note').forEach(n=>{if(!n.offsetWidth)return;const b={x:n.offsetLeft,y:n.offsetTop,w:n.offsetWidth,h:n.offsetHeight};notes.push(b);w=Math.max(w,b.x+b.w+TILE.pad);h=Math.max(h,b.y+b.h+TILE.pad)});board.style.width=w+'px';board.style.setProperty('--board-h',h+'px');return{...L,w,h,notes}}
 function availableWidth(){return vp.clientWidth-(document.body.classList.contains('panel-open')&&innerWidth>1000?340:0)}
 function apply(){board.style.transform=`translate(${panX}px,${panY}px) scale(${scale})`;$('zoom-value').textContent=Math.round(scale*100)+'%';updateMinimapViewport();scheduleVisible()}
 // Start-up camera (also after switching versions): see initialCamera. "Fit window" in the zoom menu still fits the whole board at any scale.
@@ -685,7 +689,7 @@ zoomMenu.addEventListener('click',e=>{const b=e.target.closest('[data-zoom]');if
 document.addEventListener('click',e=>{if(!zoomMenu.hidden&&!e.target.closest('#zoom-menu')&&!e.target.closest('#zoom-trigger'))closeZoomMenu()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!zoomMenu.hidden){closeZoomMenu();zoomBtn.focus()}});
 $('theme').onclick=()=>{document.body.classList.toggle('dark');$('theme').textContent=document.body.classList.contains('dark')?tr('h.light'):tr('h.dark')};function boxSelectActive(){return commentMode&&commentSubMode==='box'&&!flowMode}function syncCommentChrome(){const pointOn=commentMode&&commentSubMode==='point',boxOn=commentMode&&commentSubMode==='box';$('annotate').setAttribute('aria-pressed',String(commentMode));if($('annotate-point'))$('annotate-point').setAttribute('aria-pressed',String(pointOn));if($('annotate-box')){$('annotate-box').setAttribute('aria-pressed',String(boxOn));$('annotate-box').disabled=!!historyRev||flowMode}document.body.classList.toggle('comment-mode',commentMode);document.body.classList.toggle('box-select',boxOn)}function canvasIsArchived(){return !UIC&&!!(liveProject&&liveProject.archived===true)}
-function setMode(on,sub){if(UIC)return;if(on&&historyRev){toast(tr('c.hist.noComment'));return}if(on&&canvasIsArchived()){toast(tr('c.archived.noComment'));return}if(on){let next=sub||lastCommentSubMode||'point';if(flowMode||next!=='box')next='point';commentSubMode=next;lastCommentSubMode=next}commentMode=!!on;if(!commentMode){hideMarquee();regionDraft=null}syncCommentChrome()}function enterCommentSubMode(sub){if(commentMode&&commentSubMode===sub){setMode(false);return}setMode(true,sub)}$('annotate').onclick=()=>{if(commentMode)setMode(false);else setMode(true,lastCommentSubMode)};if($('annotate-point'))$('annotate-point').onclick=()=>enterCommentSubMode('point');if($('annotate-box'))$('annotate-box').onclick=()=>{if(flowMode)return;enterCommentSubMode('box')};function openPanel(){document.body.classList.add('panel-open');$('comments').hidden=false;$('open-comments').setAttribute('aria-expanded','true');renderComments()}function closePanel(){document.body.classList.remove('panel-open');$('comments').hidden=true;$('open-comments').setAttribute('aria-expanded','false')}function togglePanel(){if(UIC)return;if($('comments').hidden)openPanel();else closePanel()}$('open-comments').onclick=togglePanel;$('close-comments').onclick=closePanel;function hideMarquee(){const el=$('region-marquee');if(el)el.hidden=true}function showBoardRect(id,rect,cls){let el=$(id);if(!el){el=document.createElement('div');el.id=id;board.append(el)}el.className=cls;el.hidden=false;el.style.left=rect.x+'px';el.style.top=rect.y+'px';el.style.width=rect.w+'px';el.style.height=rect.h+'px';return el}function clearSelection(){document.querySelectorAll('.comment-selected').forEach(e=>e.classList.remove('comment-selected'));selected=null;regionDraft=null;hideMarquee();const loc=$('region-locate');if(loc)loc.hidden=true;clearTimeout(locateRegionTimer)}function cancel(){$('editor').close();clearSelection();syncEditorChrome(false)}function syncEditorChrome(region){const title=$('editor').querySelector('h2');if(title)title.textContent=region?tr('c.regionEmpty'):tr('h.comment_on_this_element');const layers=document.querySelector('.layer-controls');if(layers)layers.hidden=!!region;if($('copy-element-address'))$('copy-element-address').hidden=!!region}$('cancel').onclick=cancel;$('cancel-bottom').onclick=cancel;$('editor').addEventListener('cancel',clearSelection);board.addEventListener('click',e=>{let el=e.target.closest('[data-comment]');const plan=commentClickPlan({history:!!historyRev||canvasIsArchived(),editorOpen:$('editor').open,flow:flowMode,commentMode,boxSelect:boxSelectActive(),hasTarget:!!el,onButton:!!e.target.closest('button')});if(plan==='close-editor'){$('editor').close();return}if(plan==='block'){e.preventDefault();if(flowMode)e.stopImmediatePropagation();return}if(plan==='hint'){toast(tr('c.demoHint'));return}if(plan!=='select')return;if(e.target.closest('svg'))el=e.target.closest('svg').parentElement.closest('[data-comment]')||el;e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();selectLayer(el);syncEditorChrome(false);$('comment-text').value='';$('comment-form').dataset.clientId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);$('save-error').textContent='';$('editor').show();$('comment-text').focus()},true);async function fetchComments(rev){const res=await fetch(canvasApi('/api/comments?revision='+encodeURIComponent(rev)));if(!res.ok)throw new Error(tr('c.err.comments'));return (await res.json()).comments}async function loadComments(){try{const res=await fetch(canvasApi('/api/comments?revision='+encodeURIComponent(revision)));if(!res.ok)throw new Error(tr('c.err.comments'));comments=(await res.json()).comments;liveCommentCount=comments.length;renderComments()}catch(e){toast(e.message)}}function renderComments(){if(!historyRev)liveCommentCount=comments.length;$('comment-count').textContent=comments.length;$('panel-comment-count').textContent=comments.length;const list=$('comment-list');list.replaceChildren();if(!comments.length){const p=document.createElement('p');p.className='empty-comments';p.textContent=historyRev?tr('c.empty.hist'):tr('c.empty.none');list.append(p)}comments.forEach((c,i)=>{if($('comment-filter').value!=='all'&&c.status!==$('comment-filter').value)return;const item=document.createElement('div');item.className='comment-card';const context=document.createElement('div');context.className='context';const label=document.createTextNode('');label._base=`${i+1}. ${c.frame} / ${c.element}`;label.data=label._base+missingLabel(c);context.append(label);item.dataset.cid=c.id;item._label=label;const p=document.createElement('p');p.textContent=c.text;const state=document.createElement('p');state.textContent=({pending:tr('h.pending'),changed:tr('h.changed'),discussion:tr('h.needs_discussion')}[c.status]||tr('h.pending'))+(c.replies?.length?'\n'+c.replies.map(r=>r.text).join('\n'):'');const time=document.createElement('time');time.textContent=new Date(c.created_at).toLocaleString('zh-CN');const locate=document.createElement('button');locate.className='locate';locate.textContent=tr('c.locate');locate.onclick=()=>locateComment(c);item.append(context,p,state,time);if(historyRev||canvasIsArchived()){const actions=document.createElement('div');actions.className='comment-actions';actions.append(commentCopyButton(c),locate);item.append(actions)}else addCommentManagement(item,c,p,locate);list.append(item)});if(comments.length&&!list.children.length){const empty=document.createElement('p');empty.className='empty-comments';empty.textContent=tr('c.empty.state');list.append(empty)};refreshBulk();const pt=document.querySelector('#comments .panel-top h2');if(pt)pt.firstChild.textContent=historyRev?tr('c.histComments'):tr('h.design_comments')}// The frame a comment belongs to (its frame_id, or the "<frame id>--" prefix of the target), or null for targets outside frames.
+function setMode(on,sub){if(UIC)return;if(on&&historyRev){toast(tr('c.hist.noComment'));return}if(on&&canvasIsArchived()){toast(tr('c.archived.noComment'));return}if(on){let next=sub||lastCommentSubMode||'point';if(flowMode||next!=='box')next='point';commentSubMode=next;lastCommentSubMode=next}commentMode=!!on;if(!commentMode){hideMarquee();regionDraft=null}syncCommentChrome()}function enterCommentSubMode(sub){if(commentMode&&commentSubMode===sub){setMode(false);return}setMode(true,sub)}$('annotate').onclick=()=>{if(commentMode)setMode(false);else setMode(true,lastCommentSubMode)};if($('annotate-point'))$('annotate-point').onclick=()=>enterCommentSubMode('point');if($('annotate-box'))$('annotate-box').onclick=()=>{if(flowMode)return;enterCommentSubMode('box')};function openPanel(){document.body.classList.add('panel-open');$('comments').hidden=false;$('open-comments').setAttribute('aria-expanded','true');renderComments()}function closePanel(){document.body.classList.remove('panel-open');$('comments').hidden=true;$('open-comments').setAttribute('aria-expanded','false')}function togglePanel(){if(UIC)return;if($('comments').hidden)openPanel();else closePanel()}$('open-comments').onclick=togglePanel;$('close-comments').onclick=closePanel;function hideMarquee(){const el=$('region-marquee');if(el)el.hidden=true}function showBoardRect(id,rect,cls){let el=$(id);if(!el){el=document.createElement('div');el.id=id;board.append(el)}el.className=cls;el.hidden=false;el.style.left=rect.x+'px';el.style.top=rect.y+'px';el.style.width=rect.w+'px';el.style.height=rect.h+'px';return el}function clearSelection(){document.querySelectorAll('.comment-selected').forEach(e=>e.classList.remove('comment-selected'));selected=null;regionDraft=null;hideMarquee();const loc=$('region-locate');if(loc)loc.hidden=true;clearTimeout(locateRegionTimer)}function cancel(){$('editor').close();clearSelection();syncEditorChrome(false)}function syncEditorChrome(region){const title=$('editor').querySelector('h2');if(title)title.textContent=region?tr('c.regionEmpty'):tr('h.comment_on_this_element');const layers=document.querySelector('.layer-controls');if(layers)layers.hidden=!!region;if($('copy-element-address'))$('copy-element-address').hidden=!!region}$('cancel').onclick=cancel;$('cancel-bottom').onclick=cancel;$('editor').addEventListener('cancel',clearSelection);board.addEventListener('click',e=>{let el=e.target.closest('[data-comment]');const plan=commentClickPlan({history:!!historyRev||canvasIsArchived(),editorOpen:$('editor').open,flow:flowMode,commentMode,boxSelect:boxSelectActive(),hasTarget:!!el,onButton:!!e.target.closest('button')});if(plan==='close-editor'){$('editor').close();return}if(plan==='block'){e.preventDefault();if(flowMode)e.stopImmediatePropagation();return}if(plan==='hint'){toast(tr('c.demoHint'));return}if(plan!=='select')return;if(e.target.closest('svg'))el=e.target.closest('svg').parentElement.closest('[data-comment]')||el;e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();selectLayer(el);syncEditorChrome(false);$('comment-text').value='';$('comment-form').dataset.clientId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);$('save-error').textContent='';$('editor').show();$('comment-text').focus()},true);async function fetchComments(rev){const res=await fetch(canvasApi('/api/comments?revision='+encodeURIComponent(rev)));if(!res.ok)throw new Error(tr('c.err.comments'));return (await res.json()).comments}async function loadComments(){try{const res=await fetch(canvasApi('/api/comments?revision='+encodeURIComponent(revision)));if(!res.ok)throw new Error(tr('c.err.comments'));comments=(await res.json()).comments;liveCommentCount=comments.length;renderComments()}catch(e){toast(e.message)}}function renderComments(){if(!historyRev)liveCommentCount=comments.length;$('comment-count').textContent=comments.length;$('panel-comment-count').textContent=comments.length;const list=$('comment-list');list.replaceChildren();if(!comments.length){const p=document.createElement('p');p.className='empty-comments';p.textContent=historyRev?tr('c.empty.hist'):tr('c.empty.none');list.append(p)}comments.forEach((c,i)=>{const item=document.createElement('div');item.className='comment-card';const context=document.createElement('div');context.className='context';const label=document.createTextNode('');label._base=`${i+1}. ${c.frame} / ${c.element}`;label.data=label._base+missingLabel(c);context.append(label);item.dataset.cid=c.id;item._label=label;const p=document.createElement('p');p.textContent=c.text;const state=document.createElement('p');state.className='comment-replies';state.textContent=c.replies?.length?c.replies.map(r=>r.text).join('\n'):'';if(!state.textContent)state.hidden=true;const time=document.createElement('time');time.textContent=new Date(c.created_at).toLocaleString('zh-CN');const locate=document.createElement('button');locate.className='locate';locate.textContent=tr('c.locate');locate.onclick=()=>locateComment(c);item.append(context,p,state,time);if(historyRev||canvasIsArchived()){const actions=document.createElement('div');actions.className='comment-actions';actions.append(commentCopyButton(c),locate);item.append(actions)}else addCommentManagement(item,c,p,locate);list.append(item)});;refreshBulk();const pt=document.querySelector('#comments .panel-top h2');if(pt)pt.firstChild.textContent=historyRev?tr('c.histComments'):tr('h.design_comments')}// The frame a comment belongs to (its frame_id, or the "<frame id>--" prefix of the target), or null for targets outside frames.
 function commentArticle(c){const id=c.frame_id||(String(c.target||'').includes('--')?String(c.target).split('--')[0]:'');return id?frameArticleById(id):null}
 // '' when the target is on the board, or when its frame is not loaded yet (we cannot know yet); otherwise the "removed" label.
 function missingLabel(c){if(c&&c.kind==='region')return '';if($(c.target))return '';const a=commentArticle(c);if(a&&a.dataset.load!=='loaded')return '';return historyRev?tr('c.missingInVersion'):tr('c.elementRemoved')}
@@ -695,7 +699,6 @@ if(!el){toast(tr('c.err.elementGone'));return}let k=scale;if(flowMode){const art
 // Comment management never changes the annotation mode or the camera.
 document.addEventListener('click',e=>{if(!e.target.closest('#comment-more'))$('comment-more').open=false});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('comment-more').open=false});
-$('comment-filter').onchange=()=>{bulkSelected.clear();closeBulkConfirmation();renderComments()};
 async function updateComment(c,changes,deleting=false){
  if(historyRev)throw new Error(tr('c.err.histReadonly'));
  if(canvasIsArchived())throw new Error(tr('s.archivedReadonly'));
@@ -708,8 +711,6 @@ async function updateComment(c,changes,deleting=false){
 function addCommentManagement(item,c,body,locate){
  const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.className='comment-check';checkbox.checked=bulkSelected.has(c.id);checkbox.setAttribute('aria-label',tr('c.pickComment',{text:c.text.slice(0,60)}));checkbox.onchange=()=>{if(checkbox.checked)bulkSelected.add(c.id);else bulkSelected.delete(c.id);closeBulkConfirmation();refreshBulk()};item.querySelector('.context').prepend(checkbox);
  const actions=document.createElement('div');actions.className='comment-actions';
- const status=document.createElement('select');status.setAttribute('aria-label',tr('c.statusLabel'));
- Object.entries({pending:tr('h.pending'),changed:tr('h.changed'),discussion:tr('h.needs_discussion')}).forEach(([value,label])=>{const o=document.createElement('option');o.value=value;o.textContent=label;status.append(o)});status.value=c.status||'pending';
  const edit=document.createElement('button');edit.textContent=tr('c.edit');edit.type='button';
  const remove=document.createElement('button');remove.textContent=tr('c.delete');remove.type='button';remove.className='delete-comment';
  const error=document.createElement('p');error.className='comment-error';error.setAttribute('role','alert');
@@ -719,26 +720,25 @@ function addCommentManagement(item,c,body,locate){
  const cancel=document.createElement('button');cancel.textContent=tr('h.cancel');cancel.type='button';
  editor.append(textarea,save,cancel);
  let busy=false;
- async function commit(changes,deleting=false){if(busy)return;busy=true;error.textContent='';[status,edit,remove,save,cancel].forEach(el=>el.disabled=true);try{await updateComment(c,changes,deleting)}catch(e){error.textContent=tr('c.retry',{msg:e.message});status.value=c.status||'pending'}finally{busy=false;[status,edit,remove,save,cancel].forEach(el=>el.disabled=false)}}
- status.onchange=()=>commit({status:status.value});
+ async function commit(changes,deleting=false){if(busy)return;busy=true;error.textContent='';[edit,remove,save,cancel].forEach(el=>el.disabled=true);try{await updateComment(c,changes,deleting)}catch(e){error.textContent=tr('c.retry',{msg:e.message})}finally{busy=false;[edit,remove,save,cancel].forEach(el=>el.disabled=false)}}
  edit.onclick=()=>{textarea.value=c.text;editor.hidden=false;body.hidden=true;actions.hidden=true;error.textContent='';textarea.focus()};
  cancel.onclick=()=>{editor.hidden=true;body.hidden=false;actions.hidden=false;error.textContent=''};
  save.onclick=()=>{const text=textarea.value.trim();if(!text){error.textContent=tr('c.needText');return}void commit({text})};
  bindCommentInput(textarea,()=>{if(!busy)save.click()});
  remove.onclick=()=>commit({},true);
- actions.append(commentCopyButton(c),locate,status,edit,remove);item.append(actions,editor,error);
+ actions.append(commentCopyButton(c),locate,edit,remove);item.append(actions,editor,error);
 }
 function selectedComments(){return comments.filter(c=>bulkSelected.has(c.id))}
-function visibleComments(){return comments.filter(c=>$('comment-filter').value==='all'||c.status===$('comment-filter').value)}
+function visibleComments(){return comments}
 function refreshBulk(){
- if(historyRev||canvasIsArchived()){['copy-feedback','export','bulk-all','bulk-clear','bulk-apply','bulk-delete'].forEach(id=>$(id).disabled=true);$('comments').querySelector('.bulk-tools').hidden=true;return}
+ if(historyRev||canvasIsArchived()){['copy-feedback','export','bulk-all','bulk-clear','bulk-delete'].forEach(id=>$(id).disabled=true);$('comments').querySelector('.bulk-tools').hidden=true;return}
  $('bulk-all').disabled=false;
  const visible=visibleComments();const valid=new Set(comments.map(c=>c.id));for(const id of bulkSelected)if(!valid.has(id))bulkSelected.delete(id);
  $('copy-feedback').disabled=!bulkSelected.size||copyingFeedback;$('export').disabled=!bulkSelected.size;$('bulk-count').textContent=tr('c.selected',{n:bulkSelected.size});$('comments').querySelector('.bulk-tools').hidden=!bulkSelected.size;
  $('bulk-all').checked=visible.length>0&&visible.every(c=>bulkSelected.has(c.id));
  $('bulk-all').indeterminate=visible.some(c=>bulkSelected.has(c.id))&&!$('bulk-all').checked;
  $('bulk-all').disabled=!visible.length;
- ['bulk-clear','bulk-apply','bulk-delete'].forEach(id=>$(id).disabled=!bulkSelected.size);
+ ['bulk-clear','bulk-delete'].forEach(id=>$(id).disabled=!bulkSelected.size);
 }
 $('bulk-all').onchange=()=>{visibleComments().forEach(c=>{if($('bulk-all').checked)bulkSelected.add(c.id);else bulkSelected.delete(c.id)});closeBulkConfirmation();renderComments()};
 $('bulk-clear').onclick=()=>{bulkSelected.clear();closeBulkConfirmation();renderComments()};
@@ -748,17 +748,16 @@ async function manageBulk(deleting){
  const ids=[...bulkSelected];bulkBusy=true;$('bulk-error').textContent='';$('bulk-dialog-error').textContent='';
  const controls=[...$('comments').querySelectorAll('button,input,select,textarea'),...$('bulk-confirm').querySelectorAll('button')];controls.forEach(el=>el.disabled=true);
  try{
-  const res=await fetch(canvasApi('/api/comments/batch'),{method:deleting?'DELETE':'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({project_id:project.id,revision,ids,status:$('bulk-status').value})});
+  const res=await fetch(canvasApi('/api/comments/batch'),{method:deleting?'DELETE':'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({project_id:project.id,revision,ids})});
   const data=await res.json();if(!res.ok)throw new Error(data.error||tr('c.err.bulk'));
   const updates=new Map(data.comments.map(c=>[c.id,c]));
   comments=deleting?comments.filter(c=>!updates.has(c.id)):comments.map(c=>updates.get(c.id)||c);
-  bulkSelected.clear();closeBulkConfirmation();renderComments();toast(deleting?tr('c.bulkDeleted',{n:ids.length}):tr('c.bulkMarked',{n:ids.length}));
+  bulkSelected.clear();closeBulkConfirmation();renderComments();toast(tr('c.bulkDeleted',{n:ids.length}));
  }catch(e){($('bulk-confirm').open?$('bulk-dialog-error'):$('bulk-error')).textContent=tr('c.selectionKept',{msg:e.message})}
  finally{bulkBusy=false;controls.forEach(el=>el.disabled=false);refreshBulk()}
 }
 function closeBulkConfirmation(){if($('bulk-confirm').open)$('bulk-confirm').close()}
 $('bulk-confirm').addEventListener('cancel',e=>{if(bulkBusy)e.preventDefault()});
-$('bulk-apply').onclick=()=>manageBulk(false);
 $('bulk-delete').onclick=()=>{$('bulk-confirm-label').textContent=tr('c.bulkConfirm',{n:bulkSelected.size});$('bulk-dialog-error').textContent='';$('bulk-confirm').showModal()};
 $('bulk-cancel-delete').onclick=()=>{closeBulkConfirmation()};
 $('bulk-confirm-delete').onclick=()=>manageBulk(true);
@@ -867,7 +866,7 @@ $('export').onclick=()=>{
  download(new Blob([JSON.stringify({project_id:project.id,revision,comments:rows},null,2)],{type:'application/json'}),'ui-comments.json');
  toast(tr('c.exportedComments',{n:rows.length}))
 };
-window.addEventListener('resize',()=>{rebuildMinimap();apply()});  // the camera is kept; newly uncovered frames load
+window.addEventListener('resize',()=>{if(syncTileHeights(project))dimensions();rebuildMinimap();apply()});  // the camera is kept; newly uncovered frames load
 
 
 // Minimap chrome: one camera (panX/panY/scale). Thumbnail only when the frame set changes (resize, history switch).
@@ -893,7 +892,7 @@ document.addEventListener('keydown',e=>{
  if(historyRev||canvasIsArchived()||$('comments').hidden||editingTarget(e.target)||document.querySelector('dialog[open]')||copyingFeedback)return;
  e.preventDefault();
  if(!comments.length){toast(tr('c.nothingToCopy'));return}
- $('comment-filter').value='all';bulkSelected.clear();comments.forEach(c=>bulkSelected.add(c.id));
+ bulkSelected.clear();comments.forEach(c=>bulkSelected.add(c.id));
  closeBulkConfirmation();renderComments();$('copy-feedback').click();
 });
 // C toggles annotation; D toggles the comments panel outside editing/dialogs.

@@ -117,7 +117,7 @@ Real captures from a running instance, using the bundled example project (a thre
 
 ![Comment mode: the primary button is selected and the comment box is open](docs/images/canvas-add-comment.png)
 
-**Comments panel**: all feedback in one place, with status and "copy for AI".
+**Comments panel**: all feedback in one place, with "copy for AI".
 
 ![Comments panel with two comments](docs/images/canvas-comments-panel.png)
 
@@ -128,7 +128,7 @@ Real captures from a running instance, using the bundled example project (a thre
 ## 🧩 Features
 
 - 🗂️ **Multi-frame canvas**: tile view with zoom, pan, minimap and fit-to-window; frames are plain HTML/CSS fragments you or an agent write.
-- 💬 **Element comments**: click any element (or the whole frame, a frame title, a group title bar, or a free-standing note on the board), write feedback, track it as pending / changed / needs discussion, copy it for an AI, and reply from the command line.
+- 💬 **Element comments**: click any element (or the whole frame, a frame title, a group title bar, or a free-standing note on the board), write feedback, copy it for an AI, and reply from the command line.
 - 📱 **Flow view and phone preview**: mark buttons with `data-goto` to make a prototype clickable inside the canvas and at `/m/` on a phone (QR code included). In the canvas Flow view you can also turn on comment mode and comment on the screen you are looking at (clicks select instead of jumping); `/m/` stays read-only. Give the scrolling element of several states of one page the same `data-keep-scroll="name"` to keep the scroll position when jumping between them.
 - ⚡ **Large canvases open fast**: only the frames near the view are fetched (a few at a time, nearest first) and HTML/JS/CSS/JSON are gzip-compressed; the board starts at a readable zoom instead of shrinking everything to fit.
 - 📝 **Design notes**: put a `DESIGN.md` next to `project.json` and a "Design notes" button shows it read-only (also the copy kept in a history version).

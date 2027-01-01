@@ -1,0 +1,235 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Shared Easy UI Canvas tokens and host-chrome primitives.
+   Host rules stay on chrome selectors and .euc-* / .e-* utilities so they never
+   restyle .phone / .frame / .board-note / user canvas content. */
+
+:root {
+  color-scheme: light;
+  --euc-bg: #f6f7f9;
+  --euc-surface: #ffffff;
+  --euc-surface2: #f0f2f4;
+  --euc-hover: #f0f2f4;
+  --euc-line: #e4e7eb;
+  --euc-line2: #d5d9de;
+  --euc-fg: #2c3a45;
+  --euc-muted: #56626c;
+  --euc-accent: #1385d8;
+  --euc-accent-fg: #ffffff;
+  --euc-accent-soft: rgba(19, 133, 216, .10);
+  --euc-link: #0f72bd;
+  --euc-stage: #e7eaee;
+  --euc-dot: #d1d6dc;
+  --euc-green: #17894b;
+  --euc-amber: #b36b00;
+  --euc-red: #ce6355;
+  --euc-shadow: 0 1px 2px rgba(15, 27, 36, .07);
+  --euc-float-shadow: 0 8px 24px rgba(15, 27, 36, .14);
+  --euc-toolbar-h: 48px;
+  --euc-list-bar-h: 64px;
+  --euc-control-h: 30px;
+  --euc-radius: 6px;
+  --euc-modal-radius: 12px;
+}
+
+body.dark {
+  color-scheme: dark;
+  --euc-bg: #191d21;
+  --euc-surface: #21262b;
+  --euc-surface2: #272d32;
+  --euc-hover: #272d32;
+  --euc-line: #2e353b;
+  --euc-line2: #3b444c;
+  --euc-fg: #c9d1d8;
+  --euc-muted: #b4bdc5;
+  --euc-accent: #4a96ce;
+  --euc-accent-fg: #0d1216;
+  --euc-accent-soft: rgba(74, 150, 206, .16);
+  --euc-link: #6fb5e3;
+  --euc-stage: #15191d;
+  --euc-dot: #2e353b;
+  --euc-green: #62b786;
+  --euc-amber: #c79a50;
+  --euc-red: #d9958a;
+  --euc-shadow: none;
+  --euc-float-shadow: 0 8px 24px rgba(0, 0, 0, .4);
+}
+
+.euc-brand,
+.e-brand {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: #1385d8;
+  color: #fff;
+}
+
+.euc-brand svg,
+.e-brand svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+}
+
+/* Host chrome only. Never match descendants of .phone, .frame content, or .board-note. */
+:where(.toolbar, .head-bar, .agent-entry, .head-tools, .list-bar, #history-banner, #history-menu, #zoom-menu, .frame-title, #flow-bar, #comments, body > dialog, #pp-addr-menu, .menu-float, .agent-page, .m-chrome) :is(.euc-btn, .euc-icon-btn, .e-b, .euc-select) {
+  box-sizing: border-box;
+  height: var(--euc-control-h);
+  min-height: var(--euc-control-h);
+  border-radius: var(--euc-radius);
+  font: inherit;
+}
+
+:where(.toolbar, #history-menu, #zoom-menu, #flow-bar, #comments, body > dialog, .head-bar, .agent-entry, .agent-page) .euc-btn,
+:where(.toolbar, #history-menu, #zoom-menu, #flow-bar, #comments, body > dialog, .head-bar, .agent-entry, .agent-page) .e-b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--euc-line);
+  background: var(--euc-surface);
+  color: var(--euc-fg);
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+:where(.toolbar, #comments, body > dialog, .head-bar, .agent-entry, .agent-page) :is(.euc-btn, .e-b).euc-btn-primary,
+:where(.toolbar, #comments, body > dialog, .head-bar, .agent-entry, .agent-page) :is(.euc-btn, .e-b).e-primary {
+  background: var(--euc-accent);
+  border-color: var(--euc-accent);
+  color: var(--euc-accent-fg);
+  font-weight: 600;
+}
+
+:where(.toolbar, .agent-entry, #view-switch, .views, .comment-tools) .euc-seg,
+:where(.toolbar, .agent-entry, #view-switch, .views, .comment-tools) .e-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: var(--euc-control-h);
+  padding: 2px;
+  border: 0;
+  border-radius: var(--euc-radius);
+  background: var(--euc-surface2);
+}
+
+:where(.toolbar, .agent-entry, #view-switch, .views, .comment-tools) :is(.euc-seg, .e-seg) > button {
+  height: 26px;
+  min-height: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--euc-muted);
+}
+
+:where(.toolbar, .agent-entry, #view-switch, .views, .comment-tools) :is(.euc-seg, .e-seg) > button[aria-pressed="true"],
+:where(.toolbar, .agent-entry, #view-switch, .views, .comment-tools) :is(.euc-seg, .e-seg) > button.on {
+  background: var(--euc-accent);
+  color: var(--euc-accent-fg);
+  font-weight: 600;
+}
+
+:where(.toolbar, .comment-tools, .zoom-group) .euc-group,
+:where(.toolbar, .comment-tools, .zoom-group) .e-group {
+  display: inline-flex;
+  align-items: stretch;
+  height: 30px;
+  border: 1px solid var(--euc-line);
+  border-radius: 6px;
+  background: var(--euc-surface);
+  overflow: hidden;
+}
+
+:where(.toolbar, .comment-tools, .zoom-group) :is(.euc-group, .e-group) > button {
+  height: 28px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  margin: 0;
+}
+
+:where(.toolbar, .comment-tools, .zoom-group) :is(.euc-group, .e-group) > button + button {
+  border-left: 1px solid var(--euc-line);
+}
+
+body > dialog {
+  box-sizing: border-box;
+  border: 1px solid var(--euc-line);
+  background: var(--euc-surface);
+  color: var(--euc-fg);
+  border-radius: 12px;
+  padding: 18px 20px;
+  box-shadow: var(--euc-float-shadow);
+}
+
+body > dialog::backdrop {
+  background: rgba(15, 27, 36, .40);
+}
+
+body > dialog .panel-top h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 30px;
+}
+
+body > dialog .panel-top button {
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--euc-radius);
+  background: transparent;
+  color: var(--euc-muted);
+  font-size: 20px;
+  line-height: 30px;
+}
+
+body > dialog :is(button, input, select, textarea) {
+  font: inherit;
+}
+
+body > dialog :is(input, select, textarea) {
+  box-sizing: border-box;
+  border: 1px solid var(--euc-line2);
+  border-radius: var(--euc-radius);
+  background: var(--euc-surface);
+  color: var(--euc-fg);
+}
+
+body > dialog :is(input, select, textarea):focus {
+  outline: 2px solid var(--euc-accent);
+  outline-offset: 0;
+  border-color: var(--euc-accent);
+  box-shadow: 0 0 0 4px var(--euc-accent-soft);
+}
+
+body > dialog .editor-actions button,
+body > dialog .handoff-block button,
+body > dialog .handoff-actions button {
+  box-sizing: border-box;
+  min-height: 30px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--euc-radius);
+}
+
+:where(#history-menu, #zoom-menu, #pp-addr-menu, .comment-more-menu, .menu-float, #rows .menu, #cards .menu) {
+  border: 1px solid var(--euc-line);
+  border-radius: 8px;
+  background: var(--euc-surface);
+  color: var(--euc-fg);
+  box-shadow: var(--euc-float-shadow);
+}
+
+.euc-dotgrid {
+  background-color: var(--euc-stage);
+  background-image: radial-gradient(var(--euc-dot) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
