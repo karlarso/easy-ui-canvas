@@ -27,6 +27,7 @@ run python3 tests/test_remote_canvas_api.py
 run python3 tests/test_uic_cli.py
 run python3 tests/test_export_mobile.py
 run python3 tests/test_export_version.py
+run python3 tests/test_host_css_isolation.py
 if command -v node >/dev/null 2>&1; then run node tests/wheel_router.test.js; else echo "SKIP: node not found"; fi
 if command -v node >/dev/null 2>&1; then run node tests/tile_layout.test.js; fi
 if command -v node >/dev/null 2>&1; then run node tests/board_notes.test.js; fi
@@ -54,4 +55,5 @@ run python3 tests/browser_design_notes.py
 run python3 tests/browser_frame_ref.py
 run python3 tests/browser_clipboard_fallback.py
 run python3 tests/browser_archived.py
+run python3 tests/browser_host_css_isolation.py
 exit $status
