@@ -10,6 +10,7 @@ from __future__ import print_function
 import argparse
 import json
 import os
+import re
 import shutil
 import sqlite3
 import sys
@@ -820,6 +821,335 @@ def read_put_bytes(args):
     return data
 
 
+
+# Design-system mirror validation. Kept in this standalone file so a copied uic.py
+# can validate and push without importing canvas.py.
+DS_REQUIRED_FILES = ('design-system.json', 'tokens.css', 'components.css')
+DS_OPTIONAL_FILES = ('components.js',)
+DS_TOKEN_CATEGORIES = ('color', 'typography', 'spacing', 'radius', 'shadow', 'other')
+DS_THEMES = ('light', 'dark')
+DS_COMPONENT_ID_RE = __import__('re').compile(r'^[a-z0-9-]+$')
+DS_TOKEN_NAME_RE = __import__('re').compile(r'^--[A-Za-z0-9_-]+$')
+DS_FILE_LIMIT = 8 * 1024 * 1024
+_DS_RE = __import__('re')
+_DS_CSS_COMMENT_RE = _DS_RE.compile(r'/\*.*?\*/', _DS_RE.S)
+_DS_TOKEN_DECL_RE = _DS_RE.compile(r'(--[A-Za-z0-9_-]+)\s*:')
+_DS_CDN_RES = (
+    _DS_RE.compile(r'@import\s+(?:url\()?["\']?\s*https?://', _DS_RE.I),
+    _DS_RE.compile(r'url\(\s*["\']?\s*https?://', _DS_RE.I),
+    _DS_RE.compile(r'<link\b[^>]*https?://', _DS_RE.I),
+    _DS_RE.compile(r'<script\b[^>]*\bsrc\s*=\s*["\']?\s*https?://', _DS_RE.I),
+)
+
+
+def _ds_is_int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _ds_nonempty_str(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _ds_optional_str(value):
+    return value is None or isinstance(value, str)
+
+
+def _ds_strip_css_comments(text):
+    return _DS_CSS_COMMENT_RE.sub('', text or '')
+
+
+def _ds_extract_blocks(css, opener):
+    text = _ds_strip_css_comments(css)
+    blocks = []
+    for match in opener.finditer(text):
+        start = match.end() - 1
+        depth = 0
+        for index in range(start, len(text)):
+            char = text[index]
+            if char == '{':
+                depth += 1
+            elif char == '}':
+                depth -= 1
+                if depth == 0:
+                    blocks.append(text[start + 1:index])
+                    break
+    return blocks
+
+
+def _ds_declared_tokens(css_fragment):
+    return set(_DS_TOKEN_DECL_RE.findall(css_fragment or ''))
+
+
+def _ds_root_tokens(css):
+    found = set()
+    for block in _ds_extract_blocks(css, _DS_RE.compile(r':root\s*\{')):
+        found.update(_ds_declared_tokens(block))
+    return found
+
+
+def _ds_dark_tokens(css):
+    opener = _DS_RE.compile(r'\[data-theme\s*=\s*["\']dark["\']\]\s*\{')
+    blocks = _ds_extract_blocks(css, opener)
+    found = set()
+    for block in blocks:
+        found.update(_ds_declared_tokens(block))
+    return found, bool(blocks)
+
+
+def _ds_cdn_hits(label, text):
+    blob = text or ''
+    for pattern in _DS_CDN_RES:
+        if pattern.search(blob):
+            return ['%s contains an external http(s) URL' % label]
+    return []
+
+
+def read_design_system_dir(path):
+    root = Path(path)
+    errors = []
+    files = {}
+    if not root.is_dir():
+        return {}, ['mirror directory not found: %s' % root]
+    for name in DS_REQUIRED_FILES:
+        target = root / name
+        if target.is_symlink() or not target.is_file():
+            errors.append('missing required file: %s' % name)
+            continue
+        try:
+            data = target.read_bytes()
+        except OSError as error:
+            errors.append('cannot read %s: %s' % (name, error))
+            continue
+        if len(data) > DS_FILE_LIMIT:
+            errors.append('%s is larger than %d bytes' % (name, DS_FILE_LIMIT))
+            continue
+        try:
+            files[name] = data.decode('utf-8')
+        except UnicodeDecodeError:
+            errors.append('%s is not valid UTF-8' % name)
+    optional = root / 'components.js'
+    if optional.exists():
+        if optional.is_symlink() or not optional.is_file():
+            errors.append('components.js must be a regular file')
+        else:
+            try:
+                data = optional.read_bytes()
+            except OSError as error:
+                errors.append('cannot read components.js: %s' % error)
+            else:
+                if len(data) > DS_FILE_LIMIT:
+                    errors.append('components.js is larger than %d bytes' % DS_FILE_LIMIT)
+                else:
+                    try:
+                        files['components.js'] = data.decode('utf-8')
+                    except UnicodeDecodeError:
+                        errors.append('components.js is not valid UTF-8')
+    return files, errors
+
+
+def validate_design_system_files(files):
+    errors = []
+    for name in DS_REQUIRED_FILES:
+        if name not in files or not isinstance(files.get(name), str):
+            errors.append('missing required file: %s' % name)
+    if errors:
+        return errors
+    try:
+        manifest = json.loads(files['design-system.json'])
+    except ValueError:
+        return ['design-system.json is not valid JSON']
+    if not isinstance(manifest, dict):
+        return ['design-system.json must be a JSON object']
+
+    if not _ds_is_int(manifest.get('schema_version')) or manifest.get('schema_version') != 1:
+        errors.append('schema_version must be the integer 1')
+    if not _ds_nonempty_str(manifest.get('name')):
+        errors.append('name must be a non-empty string')
+    for key in ('version', 'source', 'updated_at'):
+        if key in manifest and manifest.get(key) is not None and not isinstance(manifest.get(key), str):
+            errors.append('%s must be a string' % key)
+
+    themes = manifest.get('themes')
+    if not isinstance(themes, list) or not themes:
+        errors.append('themes must be a non-empty list')
+        themes = []
+    else:
+        cleaned = []
+        for item in themes:
+            if item not in DS_THEMES:
+                errors.append('themes values must be "light" or "dark"')
+            else:
+                cleaned.append(item)
+        if 'light' not in cleaned:
+            errors.append('themes must include "light"')
+        themes = cleaned
+
+    tokens = manifest.get('tokens')
+    token_names = []
+    if not isinstance(tokens, list):
+        errors.append('tokens must be a list')
+        tokens = []
+    for index, token in enumerate(tokens):
+        prefix = 'tokens[%d]' % index
+        if not isinstance(token, dict):
+            errors.append('%s must be an object' % prefix)
+            continue
+        name = token.get('name')
+        if not isinstance(name, str) or not DS_TOKEN_NAME_RE.match(name):
+            errors.append('%s.name must start with --' % prefix)
+        else:
+            if name in token_names:
+                errors.append('duplicate token name: %s' % name)
+            token_names.append(name)
+        if token.get('category') not in DS_TOKEN_CATEGORIES:
+            errors.append('%s.category must be one of %s' % (prefix, ', '.join(DS_TOKEN_CATEGORIES)))
+        if not _ds_nonempty_str(token.get('value')):
+            errors.append('%s.value must be a non-empty string' % prefix)
+        if 'dark_value' in token and token.get('dark_value') is not None and not _ds_nonempty_str(token.get('dark_value')):
+            errors.append('%s.dark_value must be a non-empty string when present' % prefix)
+        if not _ds_optional_str(token.get('description')):
+            errors.append('%s.description must be a string' % prefix)
+
+    components = manifest.get('components')
+    component_ids = []
+    if not isinstance(components, list):
+        errors.append('components must be a list')
+        components = []
+    for index, component in enumerate(components):
+        prefix = 'components[%d]' % index
+        if not isinstance(component, dict):
+            errors.append('%s must be an object' % prefix)
+            continue
+        cid = component.get('id')
+        if not isinstance(cid, str) or not DS_COMPONENT_ID_RE.match(cid):
+            errors.append('%s.id must match ^[a-z0-9-]+$' % prefix)
+        else:
+            if cid in component_ids:
+                errors.append('duplicate component id: %s' % cid)
+            component_ids.append(cid)
+        if not _ds_nonempty_str(component.get('name')):
+            errors.append('%s.name must be a non-empty string' % prefix)
+        if not _ds_optional_str(component.get('category')):
+            errors.append('%s.category must be a string' % prefix)
+        if not _ds_optional_str(component.get('description')):
+            errors.append('%s.description must be a string' % prefix)
+        states = component.get('states')
+        if not isinstance(states, list) or not states:
+            errors.append('%s.states must be a non-empty list' % prefix)
+            continue
+        for sindex, state in enumerate(states):
+            sp = '%s.states[%d]' % (prefix, sindex)
+            if not isinstance(state, dict):
+                errors.append('%s must be an object' % sp)
+                continue
+            if not _ds_nonempty_str(state.get('name')):
+                errors.append('%s.name must be a non-empty string' % sp)
+            if not _ds_optional_str(state.get('description')):
+                errors.append('%s.description must be a string' % sp)
+            if not _ds_nonempty_str(state.get('html')):
+                errors.append('%s.html must be a non-empty string' % sp)
+            else:
+                errors.extend(_ds_cdn_hits('%s.html' % sp, state.get('html')))
+
+    tokens_css = files.get('tokens.css') or ''
+    root_tokens = _ds_root_tokens(tokens_css)
+    if not root_tokens and ':root' not in _ds_strip_css_comments(tokens_css):
+        errors.append('tokens.css must declare light tokens in a :root block')
+    dark_tokens, has_dark = _ds_dark_tokens(tokens_css)
+    if 'dark' in themes and not has_dark:
+        errors.append('tokens.css must contain a [data-theme="dark"] block when themes includes dark')
+    declared = _ds_declared_tokens(_ds_strip_css_comments(tokens_css))
+    for token in tokens:
+        if not isinstance(token, dict):
+            continue
+        name = token.get('name')
+        if not isinstance(name, str) or not DS_TOKEN_NAME_RE.match(name):
+            continue
+        if name not in root_tokens and name not in declared:
+            errors.append('token %s is declared in design-system.json but missing from tokens.css' % name)
+        elif name not in root_tokens:
+            errors.append('token %s must be defined in the :root block of tokens.css' % name)
+        if token.get('dark_value') and name not in dark_tokens:
+            errors.append('token %s has dark_value but is not defined in the [data-theme="dark"] block' % name)
+
+    errors.extend(_ds_cdn_hits('tokens.css', files.get('tokens.css')))
+    errors.extend(_ds_cdn_hits('components.css', files.get('components.css')))
+    if 'components.js' in files:
+        errors.extend(_ds_cdn_hits('components.js', files.get('components.js')))
+    seen = set()
+    unique = []
+    for item in errors:
+        if item not in seen:
+            seen.add(item)
+            unique.append(item)
+    return unique
+
+
+def validate_design_system_dir(path):
+    files, errors = read_design_system_dir(path)
+    if errors:
+        return files, errors
+    return files, validate_design_system_files(files)
+
+
+def ds_payload_from_files(files):
+    payload = {
+        'design-system.json': files['design-system.json'],
+        'tokens.css': files['tokens.css'],
+        'components.css': files['components.css'],
+    }
+    if 'components.js' in files:
+        payload['components.js'] = files['components.js']
+    return payload
+
+
+def report_ds_errors(errors):
+    for item in errors:
+        sys.stderr.write(item + '\n')
+    raise UicError('design system validation failed')
+
+
+def cmd_ds_spec(args, config):
+    remote = default_remote(config, args)
+    if remote is None:
+        raise UicError('Pass --server or set a default server')
+    url = remote['origin'] + '/ds/spec.md'
+    lang = getattr(args, 'lang', None)
+    if lang:
+        url += '?lang=' + lang
+    _status, body, _headers = http_request('GET', url, raw=True)
+    sys.stdout.buffer.write(body)
+    if body and not body.endswith(b'\n'):
+        sys.stdout.buffer.write(b'\n')
+
+
+def cmd_ds_validate(args):
+    source = Path(args.mirror_dir).expanduser()
+    files, errors = validate_design_system_dir(source)
+    if errors:
+        report_ds_errors(errors)
+    emit({'ok': True, 'dir': str(source.resolve()), 'files': sorted(files)})
+
+
+def cmd_ds_push(args, config):
+    source = Path(args.mirror_dir).expanduser()
+    files, errors = validate_design_system_dir(source)
+    if errors:
+        report_ds_errors(errors)
+    remote = default_remote(config, args)
+    if remote is None:
+        raise UicError('Pass --server or set a default server')
+    token = explicit_token(args)
+    if token is None:
+        token = remote.get('token') or token_for_origin(config, remote['origin'], args)
+    try:
+        _status, body, _headers = http_request(
+            'PUT', remote['origin'] + '/api/design-system', token=token, body=ds_payload_from_files(files))
+    except UicError as error:
+        raise error
+    emit(body if isinstance(body, dict) else {'installed': True})
+
+
 def cmd_config(args):
     path = config_path(args.config)
     data = load_config(path)
@@ -1114,6 +1444,19 @@ def build_parser():
     add_common(snap, suppress=True)
     snap.add_argument('target')
     snap.add_argument('--label')
+
+    ds = sub.add_parser('ds', help='design system mirror commands')
+    add_common(ds, suppress=True)
+    ds_sub = ds.add_subparsers(dest='ds_command')
+    ds_spec = ds_sub.add_parser('spec', help='print the design system mirror specification')
+    add_common(ds_spec, suppress=True)
+    ds_spec.add_argument('--lang', choices=['zh', 'en'])
+    ds_validate = ds_sub.add_parser('validate', help='validate a local design system directory')
+    add_common(ds_validate, suppress=True)
+    ds_validate.add_argument('mirror_dir')
+    ds_push = ds_sub.add_parser('push', help='validate and push a design system mirror')
+    add_common(ds_push, suppress=True)
+    ds_push.add_argument('mirror_dir')
     return parser
 
 
@@ -1155,6 +1498,17 @@ def main(argv=None):
             cmd_reply(args, config)
         elif args.command == 'snapshot':
             cmd_snapshot(args, config)
+        elif args.command == 'ds':
+            if not getattr(args, 'ds_command', None):
+                raise UicError('Pass ds spec, validate, or push')
+            if args.ds_command == 'spec':
+                cmd_ds_spec(args, config)
+            elif args.ds_command == 'validate':
+                cmd_ds_validate(args)
+            elif args.ds_command == 'push':
+                cmd_ds_push(args, config)
+            else:
+                raise UicError('Unknown ds command')
         else:
             raise UicError('Unknown command')
         return 0

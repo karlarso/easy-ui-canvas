@@ -111,7 +111,7 @@ GET <origin>/api/canvases?archived=1
 
 `/m/` 是只读手机预览（宽 390 CSS 像素，窄屏会缩小）。`/m` 会重定向到 `/m/`。每次打开和刷新都从浏览入口开始：`?start=<帧 id>` 且该帧存在，否则用 `project.json` 的 `flow_start`，否则第一帧。刷新不会回到刷新前那一屏，地址栏里的帧哈希也会被去掉。画布里的流程视图不同：那里刷新仍停在哈希对应的那一帧。`/m` 下的 POST、PUT、PATCH、DELETE 都返回 405。手机打不开回环地址。如果给出的 URL 全都是仅本机，就说明预览只在这台机器上可用。不要把 `127.0.0.1` 或 `0.0.0.0` 说成局域网地址。
 
-列表页用同一套主机规则。不论宽窄，操作顺序是「改名」、「手机预览」、「更多」。宽屏上点「手机预览」打开和画布页相同的二维码弹窗，地址是 `/c/<id>/m/`，可选地址来自 `GET /api/preview-hosts`。窄屏（不超过 700px）上「手机预览」是大按钮，直接打开 `/c/<id>/m/`。点画布名称打开画布。「更多」里是锁定或解锁，归档在分隔线下面。锁定的画布在名称旁有锁标记，「更多」里是解锁，没有归档。宽屏的「更多」盖在这一行上面，不把行撑高。窄屏的「更多」仍留在卡片里，卡片跟着变高。「画布 / 已归档」和「给 Agent」在同一行，靠右，不单独占一行；窄屏放不下就跟这一行一起换行。它不替代「手机预览」。已归档那一行，点名称打开 `/c/<id>/`，外面的「手机预览」可用，「恢复」在「更多」里。已归档的画布没有锁定，也没有改名。恢复之前画布页只读：评论、改名、回复和快照写入都会被拒绝。
+列表页用同一套主机规则。不论宽窄，操作顺序是「改名」、「手机预览」、「更多」。宽屏上点「手机预览」打开和画布页相同的二维码弹窗，地址是 `/c/<id>/m/`，可选地址来自 `GET /api/preview-hosts`。窄屏（不超过 700px）上「手机预览」是大按钮，直接打开 `/c/<id>/m/`。点画布名称打开画布。「更多」里是锁定或解锁，归档在分隔线下面。锁定的画布在名称旁有锁标记，「更多」里是解锁，没有归档。宽屏的「更多」盖在这一行上面，不把行撑高。窄屏的「更多」仍留在卡片里，卡片跟着变高。「设计系统」紧挨在「画布 / 已归档」左侧，二者和「给 Agent」在同一行，靠右，不单独占一行；窄屏放不下就跟这一行一起换行。它不替代「手机预览」。已归档那一行，点名称打开 `/c/<id>/`，外面的「手机预览」可用，「恢复」在「更多」里。已归档的画布没有锁定，也没有改名。恢复之前画布页只读：评论、改名、回复和快照写入都会被拒绝。
 
 ## 锁定、改名、移除、恢复
 
@@ -275,6 +275,34 @@ python3 "<runtime>/app/scripts/canvas.py" reply --canvas 1 --comment-id <id> --s
 `GET <canvas-origin>/api/export-ui` 下载当前版本的 ZIP：离线页面、截图、`project.json`、`HANDOFF.md`，以及 `m/index.html`。画布上的导出按钮会先弹窗。每次打开都默认选中最新版本（实时画布），不是正在看的历史版本，也不是上次选的那个。确认后才下载所选版本。取消和 Esc 只关弹窗，不下载，也不改画布。`GET <canvas-origin>/api/export-ui?rev=<快照 id>` 只导出那份快照。id 不存在或读不到是错误，不会改导出实时文件。帧、`flow_start` 和 `media/` 都来自那份快照；快照之后才加的图片不会在里面。不带 `rev` 时仍是实时画布。首页是这一版画布（平铺、流程、这一份 `DESIGN.md`）。手机打开首页会进入包内手机预览。电脑上的「手机预览」在 http(s) 网站给出本包 `m/index.html` 的二维码和链接，用文件打开时直接进入该页。它从和 `/m/` 相同的画面开始（地址里的 `?start=` 指向已有帧时用它，否则 `flow_start`，否则第一帧），并跟随 `data-goto`，包括返回。它不请求画布服务。没有 `data-goto` 的按钮不会提交任何数据。导出过程中设计变了，或截图失败，整次导出失败。ZIP 里没有评论。截图需要 Node.js、Playwright 和 Chromium 或 Google Chrome，不要替使用者安装，除非对方要求。因为缺这些工具而失败时，说明原因并停下。
 
 从使用者给的交接 ZIP 继续设计：解压，读 `HANDOFF.md` 和 `DESIGN.md`（若有），然后 `new --name '<project.json 里的 name>' --from <解压目录> --bind "<bind>"`。新画布没有评论。若拿交接 ZIP 直接开发，读包内的 `HANDOFF.md`、`DESIGN.md`（若有）、`project.json`、`frames/` 与 `previews/`，包内只含该版本，没有历史版本或评论。
+
+## 设计系统镜像
+
+这份列表可以保存一份设计系统镜像。人们在 `<origin>/ds/` 打开自动渲染的展示页。先读这份独立规范：
+
+```text
+GET <origin>/ds/spec.md
+GET <origin>/ds/spec.md?lang=en
+GET <origin>/ds/spec.md?lang=zh
+```
+
+规范写明了必需文件（`design-system.json`、`tokens.css`、`components.css`，以及可选的 `components.js`）、JSON 结构、`:root` / `[data-theme="dark"]` 规则、校验门槛和命令行。先生成能通过校验的目录，再推送。安装镜像时不要改画布、`canvas.json`、`project.json`、快照或 ZIP 导出。
+
+```bash
+uic ds spec --server <origin>
+uic ds validate ./my-design-system
+uic ds push ./my-design-system --server <origin>
+```
+
+在运行目录所在机器上：
+
+```bash
+python3 "<runtime>/app/scripts/canvas.py" ds spec --runtime-dir "<runtime>" --list-port <port>
+python3 "<runtime>/app/scripts/canvas.py" ds validate ./my-design-system --runtime-dir "<runtime>" --list-port <port>
+python3 "<runtime>/app/scripts/canvas.py" ds push ./my-design-system --runtime-dir "<runtime>" --list-port <port>
+```
+
+`PUT <origin>/api/design-system` 使用与其他远程写入相同的 `UI_CANVAS_TOKEN`。推送失败时，上一份镜像保持不变。镜像文件也可以从 `/ds/design-system.json`、`/ds/tokens.css`、`/ds/components.css` 和 `/ds/components.js` 读取。
 
 ## 语言
 

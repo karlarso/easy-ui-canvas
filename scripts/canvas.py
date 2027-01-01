@@ -14,6 +14,8 @@ Fixed runtime directory (~/ui-canvas-runtime or $UI_CANVAS_RUNTIME):
                           if an older copy overwrites app/
   AGENT.custom.md         optional list-wide Markdown appended to /agent and /agent.md.
                           Outside app/, so ensure-list and an app upgrade do not remove it.
+  design-system/          optional single design-system mirror (design-system.json, tokens.css,
+                          components.css, optional components.js). Served at /ds/.
 A single list service (default port 4042) serves the list at / and every canvas at /c/<id>/.
 `remove` writes canvas.json `archived_at` and leaves the directory in canvases/
 (it is not deleted). A canvas with canvas.json `locked: true` cannot be archived
@@ -3948,6 +3950,496 @@ def query_trash_name(handler):
         return None
     return raw if isinstance(raw, str) else None
 
+
+# ---------------------------------------------------------------------------
+# Design system mirror (one per runtime, served at /ds/)
+# ---------------------------------------------------------------------------
+DS_DIR_NAME = 'design-system'
+DS_REQUIRED_FILES = ('design-system.json', 'tokens.css', 'components.css')
+DS_OPTIONAL_FILES = ('components.js',)
+DS_FILE_NAMES = DS_REQUIRED_FILES + DS_OPTIONAL_FILES
+DS_TOKEN_CATEGORIES = ('color', 'typography', 'spacing', 'radius', 'shadow', 'other')
+DS_THEMES = ('light', 'dark')
+DS_COMPONENT_ID_RE = re.compile(r'^[a-z0-9-]+$')
+DS_TOKEN_NAME_RE = re.compile(r'^--[A-Za-z0-9_-]+$')
+DS_FILE_LIMIT = 8 * 1024 * 1024
+DS_BODY_LIMIT = 16 * 1024 * 1024
+DS_PREVIEW_RE = re.compile(r'^/ds/preview/([^/]+)/(\d+)/?$')
+DS_COMPONENT_PREVIEW_RE = re.compile(r'^/ds/preview/([^/]+)/?$')
+_DS_CSS_COMMENT_RE = re.compile(r'/\*.*?\*/', re.S)
+_DS_TOKEN_DECL_RE = re.compile(r'(--[A-Za-z0-9_-]+)\s*:')
+_DS_CDN_RES = (
+    re.compile(r'@import\s+(?:url\()?["\']?\s*https?://', re.I),
+    re.compile(r'url\(\s*["\']?\s*https?://', re.I),
+    re.compile(r'<link\b[^>]*https?://', re.I),
+    re.compile(r'<script\b[^>]*\bsrc\s*=\s*["\']?\s*https?://', re.I),
+)
+
+
+def design_system_dir(runtime):
+    return Path(runtime) / DS_DIR_NAME
+
+
+def _ds_is_int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _ds_nonempty_str(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _ds_optional_str(value):
+    return value is None or isinstance(value, str)
+
+
+def _ds_strip_css_comments(text):
+    return _DS_CSS_COMMENT_RE.sub('', text or '')
+
+
+def _ds_extract_blocks(css, opener):
+    text = _ds_strip_css_comments(css)
+    blocks = []
+    for match in opener.finditer(text):
+        start = match.end() - 1
+        depth = 0
+        for index in range(start, len(text)):
+            char = text[index]
+            if char == '{':
+                depth += 1
+            elif char == '}':
+                depth -= 1
+                if depth == 0:
+                    blocks.append(text[start + 1:index])
+                    break
+    return blocks
+
+
+def _ds_declared_tokens(css_fragment):
+    return set(_DS_TOKEN_DECL_RE.findall(css_fragment or ''))
+
+
+def _ds_root_tokens(css):
+    found = set()
+    for block in _ds_extract_blocks(css, re.compile(r':root\s*\{')):
+        found.update(_ds_declared_tokens(block))
+    return found
+
+
+def _ds_dark_tokens(css):
+    found = set()
+    opener = re.compile(r'\[data-theme\s*=\s*["\']dark["\']\]\s*\{')
+    for block in _ds_extract_blocks(css, opener):
+        found.update(_ds_declared_tokens(block))
+    return found, bool(_ds_extract_blocks(css, opener) or opener.search(_ds_strip_css_comments(css)))
+
+
+def _ds_cdn_hits(label, text):
+    errors = []
+    blob = text or ''
+    for pattern in _DS_CDN_RES:
+        if pattern.search(blob):
+            errors.append('%s contains an external http(s) URL' % label)
+            break
+    return errors
+
+
+def read_design_system_dir(path):
+    """Load a mirror directory. Returns (files, errors). files maps names to text."""
+    root = Path(path)
+    errors = []
+    files = {}
+    if not root.is_dir():
+        return {}, ['mirror directory not found: %s' % root]
+    for name in DS_REQUIRED_FILES:
+        target = root / name
+        if target.is_symlink() or not target.is_file():
+            errors.append('missing required file: %s' % name)
+            continue
+        try:
+            data = target.read_bytes()
+        except OSError as error:
+            errors.append('cannot read %s: %s' % (name, error))
+            continue
+        if len(data) > DS_FILE_LIMIT:
+            errors.append('%s is larger than %d bytes' % (name, DS_FILE_LIMIT))
+            continue
+        try:
+            files[name] = data.decode('utf-8')
+        except UnicodeDecodeError:
+            errors.append('%s is not valid UTF-8' % name)
+    optional = root / 'components.js'
+    if optional.exists():
+        if optional.is_symlink() or not optional.is_file():
+            errors.append('components.js must be a regular file')
+        else:
+            try:
+                data = optional.read_bytes()
+            except OSError as error:
+                errors.append('cannot read components.js: %s' % error)
+            else:
+                if len(data) > DS_FILE_LIMIT:
+                    errors.append('components.js is larger than %d bytes' % DS_FILE_LIMIT)
+                else:
+                    try:
+                        files['components.js'] = data.decode('utf-8')
+                    except UnicodeDecodeError:
+                        errors.append('components.js is not valid UTF-8')
+    return files, errors
+
+
+def normalize_design_system_payload(payload):
+    """Turn a PUT body into the same file map used by directory validation."""
+    errors = []
+    files = {}
+    if not isinstance(payload, dict):
+        return {}, ['payload must be a JSON object']
+    raw_manifest = payload.get('design-system.json')
+    if raw_manifest is None:
+        errors.append('missing required file: design-system.json')
+    elif isinstance(raw_manifest, dict):
+        files['design-system.json'] = json.dumps(raw_manifest, ensure_ascii=False, indent=2) + '\n'
+    elif isinstance(raw_manifest, str):
+        files['design-system.json'] = raw_manifest
+    else:
+        errors.append('design-system.json must be an object or a JSON string')
+    for name in ('tokens.css', 'components.css'):
+        value = payload.get(name)
+        if value is None:
+            errors.append('missing required file: %s' % name)
+        elif not isinstance(value, str):
+            errors.append('%s must be a string' % name)
+        else:
+            files[name] = value
+    if 'components.js' in payload and payload.get('components.js') is not None:
+        value = payload.get('components.js')
+        if not isinstance(value, str):
+            errors.append('components.js must be a string')
+        else:
+            files['components.js'] = value
+    for name, text in files.items():
+        if len(text.encode('utf-8')) > DS_FILE_LIMIT:
+            errors.append('%s is larger than %d bytes' % (name, DS_FILE_LIMIT))
+    return files, errors
+
+
+def validate_design_system_files(files):
+    """Hard validation gates shared by CLI and PUT /api/design-system. Returns a list of errors."""
+    errors = []
+    for name in DS_REQUIRED_FILES:
+        if name not in files or not isinstance(files.get(name), str):
+            errors.append('missing required file: %s' % name)
+    if errors:
+        return errors
+    try:
+        manifest = json.loads(files['design-system.json'])
+    except ValueError:
+        return ['design-system.json is not valid JSON']
+    if not isinstance(manifest, dict):
+        return ['design-system.json must be a JSON object']
+
+    if not _ds_is_int(manifest.get('schema_version')) or manifest.get('schema_version') != 1:
+        errors.append('schema_version must be the integer 1')
+    if not _ds_nonempty_str(manifest.get('name')):
+        errors.append('name must be a non-empty string')
+    for key in ('version', 'source', 'updated_at'):
+        if key in manifest and manifest.get(key) is not None and not isinstance(manifest.get(key), str):
+            errors.append('%s must be a string' % key)
+
+    themes = manifest.get('themes')
+    if not isinstance(themes, list) or not themes:
+        errors.append('themes must be a non-empty list')
+        themes = []
+    else:
+        cleaned = []
+        for item in themes:
+            if item not in DS_THEMES:
+                errors.append('themes values must be "light" or "dark"')
+            else:
+                cleaned.append(item)
+        if 'light' not in cleaned:
+            errors.append('themes must include "light"')
+        themes = cleaned
+
+    tokens = manifest.get('tokens')
+    token_names = []
+    if not isinstance(tokens, list):
+        errors.append('tokens must be a list')
+        tokens = []
+    for index, token in enumerate(tokens):
+        prefix = 'tokens[%d]' % index
+        if not isinstance(token, dict):
+            errors.append('%s must be an object' % prefix)
+            continue
+        name = token.get('name')
+        if not isinstance(name, str) or not DS_TOKEN_NAME_RE.match(name):
+            errors.append('%s.name must start with --' % prefix)
+        else:
+            if name in token_names:
+                errors.append('duplicate token name: %s' % name)
+            token_names.append(name)
+        if token.get('category') not in DS_TOKEN_CATEGORIES:
+            errors.append('%s.category must be one of %s' % (prefix, ', '.join(DS_TOKEN_CATEGORIES)))
+        if not _ds_nonempty_str(token.get('value')):
+            errors.append('%s.value must be a non-empty string' % prefix)
+        if 'dark_value' in token and token.get('dark_value') is not None and not _ds_nonempty_str(token.get('dark_value')):
+            errors.append('%s.dark_value must be a non-empty string when present' % prefix)
+        if not _ds_optional_str(token.get('description')):
+            errors.append('%s.description must be a string' % prefix)
+
+    components = manifest.get('components')
+    component_ids = []
+    if not isinstance(components, list):
+        errors.append('components must be a list')
+        components = []
+    for index, component in enumerate(components):
+        prefix = 'components[%d]' % index
+        if not isinstance(component, dict):
+            errors.append('%s must be an object' % prefix)
+            continue
+        cid = component.get('id')
+        if not isinstance(cid, str) or not DS_COMPONENT_ID_RE.match(cid):
+            errors.append('%s.id must match ^[a-z0-9-]+$' % prefix)
+        else:
+            if cid in component_ids:
+                errors.append('duplicate component id: %s' % cid)
+            component_ids.append(cid)
+        if not _ds_nonempty_str(component.get('name')):
+            errors.append('%s.name must be a non-empty string' % prefix)
+        if not _ds_optional_str(component.get('category')):
+            errors.append('%s.category must be a string' % prefix)
+        if not _ds_optional_str(component.get('description')):
+            errors.append('%s.description must be a string' % prefix)
+        states = component.get('states')
+        if not isinstance(states, list) or not states:
+            errors.append('%s.states must be a non-empty list' % prefix)
+            continue
+        for sindex, state in enumerate(states):
+            sp = '%s.states[%d]' % (prefix, sindex)
+            if not isinstance(state, dict):
+                errors.append('%s must be an object' % sp)
+                continue
+            if not _ds_nonempty_str(state.get('name')):
+                errors.append('%s.name must be a non-empty string' % sp)
+            if not _ds_optional_str(state.get('description')):
+                errors.append('%s.description must be a string' % sp)
+            if not _ds_nonempty_str(state.get('html')):
+                errors.append('%s.html must be a non-empty string' % sp)
+            else:
+                errors.extend(_ds_cdn_hits('%s.html' % sp, state.get('html')))
+
+    tokens_css = files.get('tokens.css') or ''
+    root_tokens = _ds_root_tokens(tokens_css)
+    if not root_tokens and ':root' not in _ds_strip_css_comments(tokens_css):
+        errors.append('tokens.css must declare light tokens in a :root block')
+    dark_tokens, has_dark = _ds_dark_tokens(tokens_css)
+    if 'dark' in themes and not has_dark:
+        errors.append('tokens.css must contain a [data-theme="dark"] block when themes includes dark')
+    for token in tokens:
+        if not isinstance(token, dict):
+            continue
+        name = token.get('name')
+        if not isinstance(name, str) or not DS_TOKEN_NAME_RE.match(name):
+            continue
+        if name not in root_tokens and name not in _ds_declared_tokens(_ds_strip_css_comments(tokens_css)):
+            errors.append('token %s is declared in design-system.json but missing from tokens.css' % name)
+        elif name not in root_tokens:
+            errors.append('token %s must be defined in the :root block of tokens.css' % name)
+        if token.get('dark_value') and name not in dark_tokens:
+            errors.append('token %s has dark_value but is not defined in the [data-theme="dark"] block' % name)
+
+    errors.extend(_ds_cdn_hits('tokens.css', files.get('tokens.css')))
+    errors.extend(_ds_cdn_hits('components.css', files.get('components.css')))
+    if 'components.js' in files:
+        errors.extend(_ds_cdn_hits('components.js', files.get('components.js')))
+    # Preserve order, drop duplicates.
+    seen = set()
+    unique = []
+    for item in errors:
+        if item not in seen:
+            seen.add(item)
+            unique.append(item)
+    return unique
+
+
+def populate_design_system_manifest(files):
+    """Return a copy of files with updated_at filled when omitted."""
+    out = dict(files)
+    manifest = json.loads(out['design-system.json'])
+    if not isinstance(manifest.get('updated_at'), str) or not manifest.get('updated_at').strip():
+        manifest['updated_at'] = now()
+        out['design-system.json'] = json.dumps(manifest, ensure_ascii=False, indent=2) + '\n'
+    return out, manifest
+
+
+def install_design_system(runtime, files):
+    """Validate, stage, then atomically replace <runtime>/design-system/."""
+    errors = validate_design_system_files(files)
+    if errors:
+        raise CanvasError(tr('s.dsInvalid'), 400, code='dsInvalid')
+    staged_files, manifest = populate_design_system_manifest(files)
+    runtime = Path(runtime)
+    dest = design_system_dir(runtime)
+    staging = runtime / ('.' + DS_DIR_NAME + '.tmp-' + str(os.getpid()) + '-' + secrets.token_hex(3))
+    shutil.rmtree(staging, ignore_errors=True)
+    try:
+        staging.mkdir(parents=True, exist_ok=False)
+        for name in DS_FILE_NAMES:
+            if name not in staged_files:
+                continue
+            (staging / name).write_text(staged_files[name], encoding='utf-8')
+        _replace_tree(staging, dest)
+    except Exception:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+    return {
+        'installed': True,
+        'dir': str(dest),
+        'name': manifest.get('name'),
+        'version': manifest.get('version'),
+        'updated_at': manifest.get('updated_at'),
+        'themes': manifest.get('themes'),
+    }
+
+
+def load_installed_design_system(runtime):
+    dest = design_system_dir(runtime)
+    path = dest / 'design-system.json'
+    if path.is_symlink() or not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def read_installed_ds_file(runtime, name):
+    if name not in DS_FILE_NAMES:
+        return None
+    path = design_system_dir(runtime) / name
+    if path.is_symlink() or not path.is_file():
+        return None
+    return path.read_bytes()
+
+
+def _ds_preview_theme(runtime, theme):
+    manifest = load_installed_design_system(runtime) or {}
+    themes = manifest.get('themes') or []
+    if theme != 'dark' or 'dark' not in themes:
+        return 'light'
+    return 'dark'
+
+
+def _ds_preview_script(runtime):
+    js_path = design_system_dir(runtime) / 'components.js'
+    script = ''
+    if js_path.is_file() and not js_path.is_symlink():
+        script = '<script src="/ds/components.js"></script>'
+    script += (
+        '<script>window.addEventListener("message",function(e){'
+        'var d=e.data||{};if(d.type==="ds-theme"&&(d.theme==="light"||d.theme==="dark"))'
+        'document.documentElement.setAttribute("data-theme",d.theme);});</script>'
+    )
+    return script
+
+
+def render_ds_component_preview(runtime, component_id, theme):
+    manifest = load_installed_design_system(runtime)
+    if not manifest:
+        return None
+    component = None
+    for item in manifest.get('components') or []:
+        if isinstance(item, dict) and item.get('id') == component_id:
+            component = item
+            break
+    if component is None:
+        return None
+    theme = _ds_preview_theme(runtime, theme)
+    title = escape(str(component.get('name') or component_id))
+    desc = component.get('description')
+    desc_html = '<p class="sim-desc">%s</p>' % escape(desc) if isinstance(desc, str) and desc.strip() else ''
+    blocks = []
+    for state in component.get('states') or []:
+        if not isinstance(state, dict) or not isinstance(state.get('html'), str):
+            continue
+        label = escape(str(state.get('name') or ''))
+        note = state.get('description')
+        note_html = '<p class="sim-note">%s</p>' % escape(note) if isinstance(note, str) and note.strip() else ''
+        blocks.append('<section class="sim-state"><h2>%s</h2>%s<div class="sim-live">%s</div></section>' % (label, note_html, state.get('html')))
+    style = (
+        '<style>'
+        'html{--euc-sim-title:#0f172a;--euc-sim-label:#475569;--euc-sim-divider:rgba(15,23,42,.12);'
+        '--euc-sim-canvas:var(--background,var(--color-background,var(--color-bg,#ffffff)))}'
+        'html[data-theme="dark"]{--euc-sim-title:#f8fafc;--euc-sim-label:#94a3b8;--euc-sim-divider:rgba(248,250,252,.16);'
+        '--euc-sim-canvas:var(--background,var(--color-background,var(--color-bg,#0a0a0a)))}'
+        'html,body{margin:0;min-height:100%;background:var(--euc-sim-canvas);color:var(--euc-sim-title);'
+        'font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}'
+        '.sim-doc{padding:24px}'
+        '.sim-doc h1{margin:0 0 8px;font-size:22px;line-height:1.25;color:var(--euc-sim-title)}'
+        '.sim-desc,.sim-note{margin:0 0 12px;color:var(--euc-sim-label);font-size:13px}'
+        '.sim-doc hr{border:0;border-top:1px solid var(--euc-sim-divider);margin:0 0 20px}'
+        '.sim-states{display:flex;flex-wrap:wrap;gap:20px 24px}'
+        '.sim-state{min-width:min(100%,220px);flex:1 1 220px}'
+        '.sim-state h2{margin:0 0 8px;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--euc-sim-label)}'
+        '</style>'
+    )
+    return (
+        '<!doctype html><html lang="en" data-theme="%s"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        '<title>%s</title>'
+        '<link rel="stylesheet" href="/ds/tokens.css">'
+        '<link rel="stylesheet" href="/ds/components.css">'
+        '%s</head><body><div class="sim-doc"><h1>%s</h1>%s<hr><div class="sim-states">%s</div></div>%s</body></html>'
+        % (theme, title, style, title, desc_html, ''.join(blocks), _ds_preview_script(runtime))
+    )
+
+
+def render_ds_preview(runtime, component_id, state_index, theme):
+    manifest = load_installed_design_system(runtime)
+    if not manifest:
+        return None
+    component = None
+    for item in manifest.get('components') or []:
+        if isinstance(item, dict) and item.get('id') == component_id:
+            component = item
+            break
+    if component is None:
+        return None
+    states = component.get('states') or []
+    if state_index < 0 or state_index >= len(states) or not isinstance(states[state_index], dict):
+        return None
+    snippet = states[state_index].get('html')
+    if not isinstance(snippet, str):
+        return None
+    theme = _ds_preview_theme(runtime, theme)
+    script = _ds_preview_script(runtime)
+    title = escape('%s · %s' % (component.get('name') or component_id, states[state_index].get('name') or ''))
+    return (
+        '<!doctype html><html lang="en" data-theme="%s"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        '<title>%s</title>'
+        '<link rel="stylesheet" href="/ds/tokens.css">'
+        '<link rel="stylesheet" href="/ds/components.css">'
+        '</head><body><div class="preview-root">%s</div>%s</body></html>'
+        % (theme, title, snippet, script)
+    )
+
+
+def ds_spec_markdown(lang):
+    name = 'ds-spec.zh.md' if lang == 'zh' else 'ds-spec.en.md'
+    path = BUNDLE / 'assets' / name
+    if not path.is_file():
+        path = BUNDLE / 'assets' / 'ds-spec.en.md'
+    return path.read_text(encoding='utf-8')
+
+
+def validate_design_system_dir(path):
+    files, errors = read_design_system_dir(path)
+    if errors:
+        return files, errors
+    return files, validate_design_system_files(files)
+
+
 class ListHandler(Handler):
     """List page, list API, and every canvas under /c/<id>/. One process, one port."""
     def __init__(self, *args, ctx, **kwargs):
@@ -3991,6 +4483,69 @@ class ListHandler(Handler):
         except CanvasError as error:
             return self.reply(error.status, {'error': str(error)})
         return self.reply(200, {'markdown': stored})
+    def redirect_ds(self):
+        query = urlparse(self.path).query
+        location = '/ds/' + (('?' + query) if query else '')
+        self.send_response(302)
+        self.send_header('Location', location)
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Length', '0')
+        self.end_headers()
+    def send_ds_page(self):
+        target = BUNDLE / 'assets' / 'ds.html'
+        if not target.is_file():
+            return self.send_error(404)
+        data = inject_i18n(target.read_text(encoding='utf-8'), self._list_ctx['runtime']).encode('utf-8')
+        self.send_body(200, data, 'text/html; charset=utf-8', ('Cache-Control', 'no-store'))
+    def send_ds_spec(self):
+        lang, _forced = self.agent_doc_lang()
+        text = ds_spec_markdown(lang)
+        self.send_body(200, text.encode('utf-8'), 'text/markdown; charset=utf-8',
+                       ('Cache-Control', 'no-store'), ('Content-Language', lang),
+                       ('X-Content-Type-Options', 'nosniff'))
+    def send_ds_file(self, name):
+        data = read_installed_ds_file(self._list_ctx['runtime'], name)
+        if data is None:
+            return self.send_error(404)
+        types = {
+            'design-system.json': 'application/json; charset=utf-8',
+            'tokens.css': 'text/css; charset=utf-8',
+            'components.css': 'text/css; charset=utf-8',
+            'components.js': 'text/javascript; charset=utf-8',
+        }
+        self.send_body(200, data, types.get(name, 'application/octet-stream'), ('Cache-Control', 'no-store'))
+    def send_ds_preview(self, component_id, state_index):
+        query = parse_qs(urlparse(self.path).query)
+        theme = (query.get('theme') or ['light'])[0]
+        html = render_ds_preview(self._list_ctx['runtime'], component_id, state_index, theme)
+        if html is None:
+            return self.send_error(404)
+        self.send_body(200, html.encode('utf-8'), 'text/html; charset=utf-8', ('Cache-Control', 'no-store'))
+    def send_ds_component_preview(self, component_id):
+        query = parse_qs(urlparse(self.path).query)
+        theme = (query.get('theme') or ['light'])[0]
+        html = render_ds_component_preview(self._list_ctx['runtime'], component_id, theme)
+        if html is None:
+            return self.send_error(404)
+        self.send_body(200, html.encode('utf-8'), 'text/html; charset=utf-8', ('Cache-Control', 'no-store'))
+    def put_design_system(self):
+        if not same_origin(self):
+            return self.reply(403, {'error': tr('s.originMismatch')})
+        if not self.require_remote_write():
+            return
+        try:
+            payload = read_json_body(self, DS_BODY_LIMIT)
+            files, errors = normalize_design_system_payload(payload)
+            if not errors:
+                errors = validate_design_system_files(files)
+            if errors:
+                return self.reply(400, {'error': tr('s.dsInvalid'), 'errors': errors})
+            with create_lock(self._list_ctx['runtime']):
+                result = install_design_system(self._list_ctx['runtime'], files)
+        except CanvasError as error:
+            body = {'error': str(error)}
+            return self.reply(error.status, body)
+        return self.reply(200, result)
     def list_healthz(self):
         ctx = self._list_ctx
         return {'service': 'ui-canvas-list', 'pid': os.getpid(), 'runtime': str(ctx['runtime']), 'version': ctx['version'],
@@ -4079,15 +4634,31 @@ class ListHandler(Handler):
                 return self.lang_get()
             if path == '/api/agent-custom':
                 return self.agent_custom_get()
+            if path == '/api/design-system':
+                return self.reply(405, {'error': tr('s.methodNotAllowed')})
             if path == '/api/preview-hosts':
                 return self.reply(200, preview_hosts_payload(self._list_ctx.get('listeners') or [], self._list_ctx.get('port')))
             if path == '/api/update-check':
                 return self.reply(200, update_check_payload())
             if path.startswith('/tool/'):
                 name = path.removeprefix('/tool/')
-                if name not in ('canvas.js', 'canvas.css', 'i18n.js', 'preview.js'):
+                if name not in ('canvas.js', 'canvas.css', 'i18n.js', 'preview.js', 'ds.js', 'ds.css'):
                     return self.send_error(404)
                 return self.send_file(BUNDLE / 'assets' / name)
+            if path == '/ds':
+                return self.redirect_ds()
+            if path == '/ds/' or path == '/ds/index.html':
+                return self.send_ds_page()
+            if path == '/ds/spec.md':
+                return self.send_ds_spec()
+            if path in ('/ds/design-system.json', '/ds/tokens.css', '/ds/components.css', '/ds/components.js'):
+                return self.send_ds_file(path.rsplit('/', 1)[-1])
+            preview = DS_PREVIEW_RE.match(path)
+            if preview:
+                return self.send_ds_preview(unquote(preview.group(1)), int(preview.group(2)))
+            component_preview = DS_COMPONENT_PREVIEW_RE.match(path)
+            if component_preview:
+                return self.send_ds_component_preview(unquote(component_preview.group(1)))
             if path == '/api/canvases':
                 if wants_archived(self):
                     items = [public_record(item) for item in scan_archived(self._list_ctx['runtime'])]
@@ -4159,6 +4730,8 @@ class ListHandler(Handler):
             return self.lang_post()
         if path == '/api/agent-custom':
             return self.agent_custom_post()
+        if path == '/api/design-system':
+            return self.reply(405, {'error': tr('s.methodNotAllowed')})
         if self.handle_remote_api('POST'):
             return
         self.mutate('POST')
@@ -4175,6 +4748,9 @@ class ListHandler(Handler):
             return
         if bound:
             return Handler.do_PUT(self)
+        path = urlparse(self.path).path
+        if path == '/api/design-system':
+            return self.put_design_system()
         if self.handle_remote_api('PUT'):
             return
         self.send_error(405)
@@ -4697,6 +5273,14 @@ def build_parser():
     p.add_argument('--yes', action='store_true')
     p = add('lang', tr('cli.lang'))
     p.add_argument('value', nargs='?', choices=['zh', 'en', 'auto'], help=tr('cli.langValue'))
+    p = add('ds', tr('cli.ds'))
+    ds_sub = p.add_subparsers(dest='ds_command', required=True)
+    ds_spec = ds_sub.add_parser('spec', parents=[common], help=tr('cli.dsSpec'))
+    ds_spec.add_argument('--lang', choices=['zh', 'en'], help=tr('cli.langValue'))
+    ds_validate = ds_sub.add_parser('validate', parents=[common], help=tr('cli.dsValidate'))
+    ds_validate.add_argument('dir', type=Path, help=tr('cli.dsDir'))
+    ds_push = ds_sub.add_parser('push', parents=[common], help=tr('cli.dsPush'))
+    ds_push.add_argument('dir', type=Path, help=tr('cli.dsDir'))
     p = add('init', tr('cli.init'))
     p.add_argument('--project-dir', type=Path, required=True)
     for name, help_text in (('comments', tr('cli.comments')), ('reply', tr('cli.reply')), ('snapshot', tr('cli.snapshot'))):
@@ -4719,6 +5303,30 @@ def main(argv=None):
     except CanvasError as error:
         fail(str(error), 3 if error.status == 409 else 1, status=error.status)
 
+def dispatch_ds(args, runtime):
+    action = args.ds_command
+    if action == 'spec':
+        lang = args.lang or current_lang()
+        sys.stdout.write(ds_spec_markdown(lang))
+        if not ds_spec_markdown(lang).endswith('\n'):
+            sys.stdout.write('\n')
+        return
+    source = args.dir.expanduser().resolve()
+    files, errors = validate_design_system_dir(source)
+    if action == 'validate':
+        if errors:
+            fail(tr('s.dsInvalid'), 1, errors=errors)
+        return emit({'ok': True, 'dir': str(source), 'files': sorted(files)})
+    if action == 'push':
+        if errors:
+            fail(tr('s.dsInvalid'), 1, errors=errors)
+        ensure_runtime(runtime)
+        with create_lock(runtime):
+            result = install_design_system(runtime, files)
+        return emit(result)
+    fail(tr('s.dsInvalid'), 1)
+
+
 def dispatch(args, parser):
     command = args.command
     if command == 'list-serve':
@@ -4737,6 +5345,8 @@ def dispatch(args, parser):
         state = lang_state(runtime)
         state['effective'] = cli_lang()
         return emit(state)
+    if command == 'ds':
+        return dispatch_ds(args, runtime)
     if command == 'ensure-list':
         return emit(ensure_list(runtime, list_port, args.bind, args.restart_if_outdated))
     if command == 'new':

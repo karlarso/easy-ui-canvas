@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "name": "Harbor",
+  "version": "1.0.0",
+  "source": "examples/design-system-sample",
+  "updated_at": "2026-12-30T00:00:00+00:00",
+  "themes": ["light", "dark"],
+  "tokens": [
+    {"name": "--color-bg", "category": "color", "value": "#f6f4ef", "dark_value": "#16181d", "description": "Page background"},
+    {"name": "--color-surface", "category": "color", "value": "#ffffff", "dark_value": "#22262e", "description": "Raised surface"},
+    {"name": "--color-fg", "category": "color", "value": "#1c2430", "dark_value": "#eef1f6", "description": "Primary text"},
+    {"name": "--color-muted", "category": "color", "value": "#5c6778", "dark_value": "#9aa3b2", "description": "Secondary text"},
+    {"name": "--color-accent", "category": "color", "value": "#1f6feb", "dark_value": "#6ea8ff", "description": "Accent and focus"},
+    {"name": "--color-accent-fg", "category": "color", "value": "#ffffff", "dark_value": "#0b1220", "description": "Text on accent"},
+    {"name": "--color-border", "category": "color", "value": "#d7d2c8", "dark_value": "#3a4150", "description": "Hairline border"},
+    {"name": "--color-danger", "category": "color", "value": "#c0352b", "dark_value": "#ff8a80", "description": "Danger"},
+    {"name": "--color-success", "category": "color", "value": "#1f7a4d", "dark_value": "#6dcea0", "description": "Success"},
+    {"name": "--font-sans", "category": "typography", "value": "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", "description": "UI sans stack"},
+    {"name": "--font-size-sm", "category": "typography", "value": "13px", "description": "Small text"},
+    {"name": "--font-size-md", "category": "typography", "value": "15px", "description": "Body text"},
+    {"name": "--font-size-lg", "category": "typography", "value": "22px", "description": "Title text"},
+    {"name": "--line-height", "category": "typography", "value": "1.5", "description": "Body line height"},
+    {"name": "--space-1", "category": "spacing", "value": "4px", "description": "Tight gap"},
+    {"name": "--space-2", "category": "spacing", "value": "8px", "description": "Compact gap"},
+    {"name": "--space-3", "category": "spacing", "value": "12px", "description": "Default gap"},
+    {"name": "--space-4", "category": "spacing", "value": "16px", "description": "Section gap"},
+    {"name": "--space-5", "category": "spacing", "value": "24px", "description": "Large gap"},
+    {"name": "--radius-sm", "category": "radius", "value": "6px", "description": "Small corner"},
+    {"name": "--radius-md", "category": "radius", "value": "10px", "description": "Control corner"},
+    {"name": "--radius-lg", "category": "radius", "value": "16px", "description": "Card corner"},
+    {"name": "--shadow-sm", "category": "shadow", "value": "0 1px 2px rgba(28, 36, 48, 0.08)", "dark_value": "0 1px 2px rgba(0, 0, 0, 0.45)", "description": "Subtle lift"},
+    {"name": "--shadow-md", "category": "shadow", "value": "0 8px 24px rgba(28, 36, 48, 0.12)", "dark_value": "0 10px 28px rgba(0, 0, 0, 0.5)", "description": "Card lift"},
+    {"name": "--focus-ring", "category": "other", "value": "0 0 0 3px rgba(31, 111, 235, 0.28)", "dark_value": "0 0 0 3px rgba(110, 168, 255, 0.35)", "description": "Focus ring"}
+  ],
+  "components": [
+    {
+      "id": "button",
+      "name": "Button",
+      "category": "Actions",
+      "description": "Primary, secondary, and disabled actions.",
+      "states": [
+        {"name": "Primary", "description": "Main call to action.", "html": "<button class=\"btn btn-primary\" type=\"button\">Save changes</button>"},
+        {"name": "Secondary", "html": "<button class=\"btn btn-secondary\" type=\"button\">Cancel</button>"},
+        {"name": "Disabled", "html": "<button class=\"btn btn-primary\" type=\"button\" disabled>Save changes</button>"}
+      ]
+    },
+    {
+      "id": "input",
+      "name": "Input",
+      "category": "Forms",
+      "description": "Text field with label, helper, and error.",
+      "states": [
+        {"name": "Default", "html": "<label class=\"field\"><span class=\"field-label\">Email</span><input class=\"input\" type=\"email\" placeholder=\"name@example.com\"></label>"},
+        {"name": "Filled", "html": "<label class=\"field\"><span class=\"field-label\">Email</span><input class=\"input\" type=\"email\" value=\"ada@example.com\"></label>"},
+        {"name": "Error", "description": "Invalid value.", "html": "<label class=\"field field-error\"><span class=\"field-label\">Email</span><input class=\"input\" type=\"email\" value=\"ada@\" aria-invalid=\"true\"><span class=\"field-help\">Enter a valid email address.</span></label>"}
+      ]
+    },
+    {
+      "id": "badge",
+      "name": "Badge",
+      "category": "Data display",
+      "description": "Compact status labels.",
+      "states": [
+        {"name": "Neutral", "html": "<span class=\"badge\">Draft</span>"},
+        {"name": "Success", "html": "<span class=\"badge badge-success\">Published</span>"},
+        {"name": "Danger", "html": "<span class=\"badge badge-danger\">Blocked</span>"}
+      ]
+    },
+    {
+      "id": "card",
+      "name": "Card",
+      "category": "Layout",
+      "description": "Surface for grouped content.",
+      "states": [
+        {"name": "Default", "html": "<article class=\"card\"><h3 class=\"card-title\">Harbor notes</h3><p class=\"card-body\">A quiet surface for a short summary.</p></article>"},
+        {"name": "With action", "html": "<article class=\"card\"><h3 class=\"card-title\">Invite teammate</h3><p class=\"card-body\">Send a link that expires in 24 hours.</p><button class=\"btn btn-primary\" type=\"button\">Send invite</button></article>"}
+      ]
+    },
+    {
+      "id": "alert",
+      "name": "Alert",
+      "category": "Feedback",
+      "description": "Inline status messages.",
+      "states": [
+        {"name": "Info", "html": "<div class=\"alert\" role=\"status\"><strong>Heads up.</strong> Tokens apply to every preview.</div>"},
+        {"name": "Success", "html": "<div class=\"alert alert-success\" role=\"status\"><strong>Saved.</strong> The mirror is ready to review.</div>"},
+        {"name": "Danger", "html": "<div class=\"alert alert-danger\" role=\"alert\"><strong>Could not save.</strong> Check the required fields.</div>"}
+      ]
+    }
+  ]
+}

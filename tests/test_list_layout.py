@@ -58,7 +58,13 @@ class ListLayoutMarkupTest(unittest.TestCase):
         entry = HTML.split('class="agent-entry"', 1)[1].split('id="agent-custom"', 1)[0]
         self.assertIn('class="views"', entry)
         self.assertIn('id="view-archived"', entry)
+        self.assertIn('class="entry-tools"', entry)
+        self.assertIn('class="ds-link"', entry)
+        self.assertLess(entry.index('class="ds-link"'), entry.index('class="views"'))
+        self.assertLess(entry.index('class="hint"'), entry.index('class="ds-link"'))
         self.assertIn('margin-left:auto', compact)
+        self.assertIn('.entry-tools{display:inline-flex', compact)
+        self.assertIn('flex-wrap:wrap', compact)
         self.assertNotIn('.views{display:flex;width:100%}', compact)
         menu = HTML.split('function fillMenu', 1)[1].split('function moreControl', 1)[0]
         self.assertNotIn('renameButton', menu)

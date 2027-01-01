@@ -25,6 +25,7 @@ run python3 tests/test_preview_hosts.py
 run python3 tests/test_remote_write_token.py
 run python3 tests/test_remote_canvas_api.py
 run python3 tests/test_uic_cli.py
+run python3 tests/test_design_system.py
 run python3 tests/test_export_mobile.py
 run python3 tests/test_export_version.py
 run python3 tests/test_host_css_isolation.py
