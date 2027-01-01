@@ -310,6 +310,11 @@ class InstallAndHttpTest(unittest.TestCase):
         self.assertIn('data-theme="dark"', preview)
         self.assertIn('/ds/tokens.css', preview)
         self.assertIn('btn-primary', preview)
+        status, board = request(fixture.base + '/ds/preview/button?theme=light')
+        self.assertEqual(status, 200)
+        self.assertIn('sim-states', board)
+        self.assertIn('btn-primary', board)
+        self.assertIn('btn-secondary', board)
 
         before = (installed / 'tokens.css').read_text(encoding='utf-8')
         status, body = request(fixture.base + '/api/design-system', 'PUT', bad, fixture.bearer())

@@ -9,46 +9,88 @@
 <link rel="stylesheet" href="/tool/ds.css">
 </head>
 <body>
-<header class="ds-top">
-  <div class="ds-top-main">
-    <a class="ds-back" href="/" data-i18n="ds.back">Canvas list</a>
-    <div class="ds-brand">
-      <h1 id="ds-name" data-i18n="ds.titleShort">Design System</h1>
-      <p id="ds-meta" class="ds-meta"></p>
+<div id="ds-app" class="ds-app">
+  <aside id="ds-sidebar" class="cat">
+    <div class="cat-header">
+      <button type="button" id="ds-menu" class="icon-btn menu-btn" hidden data-i18n-aria-label="ds.menu" aria-label="Menu" aria-expanded="false" aria-controls="ds-sidebar">☰</button>
+      <a class="cat-back" href="/" data-i18n="ds.backHome">← Design System</a>
     </div>
-  </div>
-  <div class="ds-top-tools">
-    <button type="button" id="ds-menu" class="ds-menu" hidden data-i18n="ds.menu" data-i18n-aria-label="ds.menu" aria-expanded="false" aria-controls="ds-sidebar">Menu</button>
-    <label class="ds-search-wrap">
-      <span class="ds-sr" data-i18n="ds.search">Search</span>
-      <input id="ds-search" class="ds-search" type="search" data-i18n-placeholder="ds.searchPlaceholder" placeholder="Search tokens and components" autocomplete="off">
-    </label>
-    <div class="ds-theme" id="ds-theme" hidden>
-      <button type="button" id="ds-theme-light" aria-pressed="true" data-i18n="ds.light">Light</button>
-      <button type="button" id="ds-theme-dark" aria-pressed="false" data-i18n="ds.dark">Dark</button>
+    <div class="cat-tabs" id="ds-tabs" hidden>
+      <div class="cat-seg" role="tablist">
+        <button type="button" id="tab-components" role="tab" aria-selected="true"></button>
+        <button type="button" id="tab-tokens" role="tab" aria-selected="false"></button>
+      </div>
     </div>
-    <a class="ds-spec" href="/ds/spec.md" data-i18n="ds.spec">Specification</a>
-  </div>
-</header>
-<div id="ds-shell" class="ds-shell" hidden>
-  <aside id="ds-sidebar" class="ds-sidebar" hidden>
-    <nav id="ds-nav" class="ds-nav" aria-label="Design system"></nav>
+    <div class="cat-search-wrap" id="ds-search-wrap" hidden>
+      <svg class="cat-search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <input id="ds-search" class="cat-search" type="search" data-i18n-placeholder="ds.searchPlaceholder" placeholder="Search tokens and components" autocomplete="off">
+    </div>
+    <div id="ds-nav" class="cat-list" hidden></div>
   </aside>
-  <main id="ds-main" class="ds-main">
-    <section id="ds-empty" class="ds-empty" hidden>
-      <h2 data-i18n="ds.emptyTitle">No design system installed</h2>
-      <p data-i18n="ds.emptyBody">Read the specification, then push a mirror directory with the CLI.</p>
-      <pre class="ds-empty-cmd">uic ds push &lt;dir&gt;</pre>
-      <p><a href="/ds/spec.md" data-i18n="ds.spec">Specification</a></p>
-    </section>
-    <div id="ds-content" hidden>
-      <div id="ds-stage-head" class="ds-stage-head"></div>
-      <div id="ds-token-groups"></div>
-      <div id="ds-component-list"></div>
+  <section class="stage">
+    <header class="stage-bar" id="ds-stage-bar" hidden>
+      <div class="bar-left">
+        <button type="button" id="ds-menu-stage" class="icon-btn menu-btn" hidden data-i18n-aria-label="ds.menu" aria-label="Menu" aria-expanded="false" aria-controls="ds-sidebar">☰</button>
+        <h1 id="ds-stage-title"></h1>
+        <span id="ds-readout" class="readout" hidden></span>
+      </div>
+      <div class="seg-group" id="ds-devices" hidden>
+        <button type="button" data-device="phone" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M11 18h2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span data-i18n="ds.phone">Phone</span>
+        </button>
+        <button type="button" data-device="tablet" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M11 18h2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span data-i18n="ds.tablet">Tablet</span>
+        </button>
+        <button type="button" data-device="desktop" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 20h8M12 16v4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span data-i18n="ds.desktop">Desktop</span>
+        </button>
+      </div>
+      <div class="bar-right">
+        <div class="ds-pill" id="ds-pill" hidden>
+          <span class="ds-pill-dot" id="ds-pill-dot"></span>
+          <span id="ds-pill-name"></span>
+        </div>
+        <div class="theme-seg" id="ds-theme" hidden>
+          <button type="button" id="ds-theme-light" aria-pressed="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3v2M12 19v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M3 12h2M19 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            <span data-i18n="ds.light">Light</span>
+          </button>
+          <button type="button" id="ds-theme-dark" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3.5A8.5 8.5 0 1019.5 14 7 7 0 0116 3.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+            <span data-i18n="ds.dark">Dark</span>
+          </button>
+        </div>
+        <button type="button" id="ds-html" class="icon-btn" hidden data-i18n="ds.html">HTML</button>
+        <a class="icon-btn" id="ds-info" href="/ds/spec.md" data-i18n-title="ds.spec" title="Specification" data-i18n-aria-label="ds.spec" aria-label="Specification">i</a>
+      </div>
+    </header>
+    <div class="stage-canvas" id="ds-canvas">
+      <section id="ds-empty" class="ds-empty" hidden>
+        <h2 data-i18n="ds.emptyTitle">No design system installed</h2>
+        <p data-i18n="ds.emptyBody">Read the specification, then push a mirror directory with the CLI.</p>
+        <pre class="ds-empty-cmd">uic ds push &lt;dir&gt;</pre>
+        <p><a href="/ds/spec.md" data-i18n="ds.spec">Specification</a></p>
+      </section>
+      <div id="ds-sim-wrap" class="sim-wrap" hidden>
+        <div id="ds-sim-shell" class="sim-shell">
+          <iframe id="ds-sim-frame" class="sim-frame" title="Component preview"></iframe>
+        </div>
+      </div>
+      <div id="ds-token-groups" class="token-board" hidden></div>
     </div>
-    <p id="ds-status" class="ds-status" role="status"></p>
-  </main>
+  </section>
+  <aside id="ds-html-drawer" class="html-drawer" hidden>
+    <div class="html-drawer-head">
+      <strong data-i18n="ds.html">HTML</strong>
+      <button type="button" id="ds-html-close" class="icon-btn" data-i18n-aria-label="ds.close" aria-label="Close">×</button>
+    </div>
+    <div id="ds-html-list" class="html-drawer-list"></div>
+  </aside>
 </div>
+<p id="ds-status" class="ds-status" role="status"></p>
 <script src="/tool/ds.js"></script>
 </body>
 </html>

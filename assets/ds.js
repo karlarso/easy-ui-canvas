@@ -1,6 +1,20 @@
 (function () {
   var CATEGORIES = ['color', 'typography', 'spacing', 'radius', 'shadow', 'other'];
-  var state = {manifest: null, theme: 'light', view: null, query: ''};
+  var DEVICES = {
+    phone: {w: 390, h: 844},
+    tablet: {w: 768, h: 1024},
+    desktop: {w: 1280, h: 800}
+  };
+  var state = {
+    manifest: null,
+    tab: 'components',
+    item: '',
+    device: 'phone',
+    theme: 'light',
+    query: '',
+    composing: false,
+    frameKey: ''
+  };
 
   function $(id) { return document.getElementById(id); }
   function categoryLabel(category) {
@@ -17,19 +31,14 @@
     node.className = 'ds-status' + (ok === false ? ' err' : '');
   }
   function copyText(text) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      return navigator.clipboard.writeText(text);
-    }
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
     return new Promise(function (resolve, reject) {
       var area = document.createElement('textarea');
       area.value = text;
       document.body.appendChild(area);
       area.select();
-      try {
-        document.execCommand('copy') ? resolve() : reject();
-      } catch (error) {
-        reject(error);
-      }
+      try { document.execCommand('copy') ? resolve() : reject(); }
+      catch (error) { reject(error); }
       document.body.removeChild(area);
     });
   }
@@ -38,7 +47,26 @@
     return token.value;
   }
   function tokensOf(category) {
-    return (state.manifest.tokens || []).filter(function (token) { return token.category === category; });
+    return ((state.manifest && state.manifest.tokens) || []).filter(function (token) { return token.category === category; });
+  }
+  function components() { return (state.manifest && state.manifest.components) || []; }
+  function tokens() { return (state.manifest && state.manifest.tokens) || []; }
+  function matches(text) {
+    if (!state.query) return true;
+    return String(text || '').toLowerCase().indexOf(state.query) !== -1;
+  }
+  function componentMatches(component) {
+    if (matches(component.name) || matches(component.id) || matches(component.category) || matches(component.description)) return true;
+    return (component.states || []).some(function (item) {
+      return matches(item.name) || matches(item.description);
+    });
+  }
+  function tokenMatches(token) {
+    return matches(token.name) || matches(token.value) || matches(token.dark_value) || matches(token.description) || matches(categoryLabel(token.category));
+  }
+  function firstComponentId() {
+    var list = components();
+    return list.length ? list[0].id : '';
   }
   function firstTokenCategory() {
     for (var i = 0; i < CATEGORIES.length; i++) {
@@ -46,56 +74,74 @@
     }
     return 'all';
   }
-  function componentGroups() {
-    var groups = [];
-    var index = {};
-    (state.manifest.components || []).forEach(function (component) {
-      var key = component.category || tr('ds.uncategorized');
-      if (!index[key]) {
-        index[key] = {name: key, items: []};
-        groups.push(index[key]);
-      }
-      index[key].items.push(component);
-    });
-    return groups;
-  }
-  function matches(text) {
-    if (!state.query) return true;
-    return String(text || '').toLowerCase().indexOf(state.query) !== -1;
-  }
-  function tokenMatches(token) {
-    return matches(token.name) || matches(token.value) || matches(token.dark_value) || matches(token.description) || matches(token.category);
-  }
-  function componentMatches(component) {
-    if (matches(component.name) || matches(component.id) || matches(component.category) || matches(component.description)) return true;
-    return (component.states || []).some(function (item) {
-      return matches(item.name) || matches(item.description) || matches(item.html);
-    });
-  }
-  function parseHash() {
+  function parseState() {
     var raw = (location.hash || '').replace(/^#/, '');
-    if (!raw) return null;
-    var parts = raw.split('/');
-    if (parts[0] === 'tokens') return {kind: 'tokens', category: parts[1] || 'all'};
-    if (parts[0] === 'components') return {kind: 'components'};
-    if (parts[0] === 'component' && parts[1]) return {kind: 'component', id: decodeURIComponent(parts[1])};
-    return null;
+    var params = new URLSearchParams(raw.indexOf('=') !== -1 ? raw : location.search.replace(/^\?/, ''));
+    var tab = params.get('tab');
+    var item = params.get('item');
+    var device = params.get('device');
+    var mode = params.get('mode');
+    if (tab === 'tokens' || tab === 'components') state.tab = tab;
+    if (item) state.item = item;
+    if (DEVICES[device]) state.device = device;
+    if (mode === 'light' || mode === 'dark') state.theme = mode;
   }
-  function defaultView() {
-    if ((state.manifest.tokens || []).length) return {kind: 'tokens', category: firstTokenCategory()};
-    if ((state.manifest.components || []).length) return {kind: 'component', id: state.manifest.components[0].id};
-    return {kind: 'tokens', category: 'all'};
+  function writeState() {
+    var params = new URLSearchParams();
+    params.set('tab', state.tab);
+    if (state.item) params.set('item', state.item);
+    params.set('device', state.device);
+    params.set('mode', state.theme);
+    var next = '#' + params.toString();
+    if (location.hash !== next) history.replaceState(null, '', next);
   }
-  function hashFor(view) {
-    if (view.kind === 'tokens') return '#tokens/' + view.category;
-    if (view.kind === 'components') return '#components';
-    return '#component/' + encodeURIComponent(view.id);
+  function currentComponent() {
+    return components().filter(function (item) { return item.id === state.item; })[0] || null;
   }
-  function setHash(view, replace) {
-    var next = hashFor(view);
-    if (location.hash === next) return;
-    if (replace) history.replaceState(null, '', next);
-    else location.hash = next;
+  function ensureSelection() {
+    if (state.tab === 'tokens') {
+      if (state.item !== 'all' && CATEGORIES.indexOf(state.item) === -1) state.item = firstTokenCategory();
+      if (state.item !== 'all' && !tokensOf(state.item).length) state.item = firstTokenCategory();
+    } else {
+      if (!currentComponent()) state.item = firstComponentId();
+      state.tab = 'components';
+    }
+  }
+  function applyShellTheme() {
+    var dark = state.theme === 'dark' && state.manifest && (state.manifest.themes || []).indexOf('dark') !== -1;
+    if (!dark) state.theme = 'light';
+    document.documentElement.setAttribute('data-theme', state.theme);
+    $('ds-theme-light').setAttribute('aria-pressed', state.theme === 'light' ? 'true' : 'false');
+    $('ds-theme-dark').setAttribute('aria-pressed', state.theme === 'dark' ? 'true' : 'false');
+  }
+  function applyFrameTheme() {
+    var frame = $('ds-sim-frame');
+    try {
+      if (frame.contentDocument && frame.contentDocument.documentElement) {
+        frame.contentDocument.documentElement.setAttribute('data-theme', state.theme);
+      }
+    } catch (error) {}
+    try {
+      if (frame.contentWindow) frame.contentWindow.postMessage({type: 'ds-theme', theme: state.theme}, '*');
+    } catch (error) {}
+  }
+  function layoutSim() {
+    var wrap = $('ds-sim-wrap');
+    var shell = $('ds-sim-shell');
+    var frame = $('ds-sim-frame');
+    if (wrap.hidden) return;
+    var device = DEVICES[state.device] || DEVICES.phone;
+    var availW = Math.max(120, wrap.clientWidth - 40);
+    var availH = Math.max(120, wrap.clientHeight - 40);
+    var scale = Math.min(1, availW / device.w, availH / device.h);
+    var shownW = Math.round(device.w * scale);
+    var shownH = Math.round(device.h * scale);
+    shell.style.width = shownW + 'px';
+    shell.style.height = shownH + 'px';
+    frame.style.width = device.w + 'px';
+    frame.style.height = device.h + 'px';
+    frame.style.transform = 'scale(' + scale + ')';
+    $('ds-readout').textContent = device.w + ' × ' + device.h + ' · ' + Math.round(scale * 100) + '%';
   }
   function previewNode(token) {
     var box = document.createElement('div');
@@ -130,80 +176,64 @@
     });
     return name;
   }
-  function renderTokenCategory(category, items) {
-    var group = document.createElement('section');
-    group.className = 'ds-group';
-    if (category) {
-      var heading = document.createElement('h3');
-      heading.textContent = categoryLabel(category) + ' (' + items.length + ')';
-      group.appendChild(heading);
-    }
-    if (category === 'color' || (!category && items[0] && items[0].category === 'color')) {
-      var grid = document.createElement('div');
-      grid.className = 'ds-swatch-grid';
-      items.forEach(function (token) {
-        var card = document.createElement('article');
-        card.className = 'ds-swatch';
-        var chip = document.createElement('div');
-        chip.className = 'ds-swatch-chip';
-        chip.style.background = activeValue(token);
-        card.appendChild(chip);
-        card.appendChild(nameButton(token));
-        var value = document.createElement('p');
-        value.className = 'ds-token-value';
-        value.textContent = activeValue(token);
-        card.appendChild(value);
-        grid.appendChild(card);
-      });
-      group.appendChild(grid);
-      return group;
-    }
-    var list = document.createElement('div');
-    list.className = 'ds-row-list';
-    items.forEach(function (token) {
-      var row = document.createElement('article');
-      row.className = 'ds-token-row';
-      row.appendChild(previewNode(token));
-      var meta = document.createElement('div');
-      meta.appendChild(nameButton(token));
-      if (token.description) {
-        var desc = document.createElement('p');
-        desc.className = 'ds-token-desc';
-        desc.textContent = token.description;
-        meta.appendChild(desc);
-      }
-      row.appendChild(meta);
-      var value = document.createElement('p');
-      value.className = 'ds-token-value';
-      value.textContent = activeValue(token);
-      row.appendChild(value);
-      list.appendChild(row);
-    });
-    group.appendChild(list);
-    return group;
-  }
-  function renderTokens(view) {
+  function renderTokenBoard() {
     var root = $('ds-token-groups');
-    var list = $('ds-component-list');
     root.textContent = '';
-    list.textContent = '';
-    var cats = view.category === 'all' ? CATEGORIES : [view.category];
+    var cats = state.item === 'all' ? CATEGORIES : [state.item];
     var shown = 0;
     cats.forEach(function (category) {
       var items = tokensOf(category).filter(tokenMatches);
       if (!items.length) return;
       shown += items.length;
-      root.appendChild(renderTokenCategory(view.category === 'all' ? category : category, items));
+      var group = document.createElement('section');
+      group.className = 'ds-group';
+      var heading = document.createElement('h3');
+      heading.textContent = categoryLabel(category) + ' (' + items.length + ')';
+      group.appendChild(heading);
+      if (category === 'color') {
+        var grid = document.createElement('div');
+        grid.className = 'ds-swatch-grid';
+        items.forEach(function (token) {
+          var card = document.createElement('article');
+          card.className = 'ds-swatch';
+          var chip = document.createElement('div');
+          chip.className = 'ds-swatch-chip';
+          chip.style.background = activeValue(token);
+          card.appendChild(chip);
+          card.appendChild(nameButton(token));
+          var value = document.createElement('p');
+          value.className = 'ds-token-value';
+          value.textContent = activeValue(token);
+          card.appendChild(value);
+          grid.appendChild(card);
+        });
+        group.appendChild(grid);
+      } else {
+        var list = document.createElement('div');
+        list.className = 'ds-row-list';
+        items.forEach(function (token) {
+          var row = document.createElement('article');
+          row.className = 'ds-token-row';
+          row.appendChild(previewNode(token));
+          var meta = document.createElement('div');
+          meta.appendChild(nameButton(token));
+          if (token.description) {
+            var desc = document.createElement('p');
+            desc.className = 'ds-token-desc';
+            desc.textContent = token.description;
+            meta.appendChild(desc);
+          }
+          row.appendChild(meta);
+          var value = document.createElement('p');
+          value.className = 'ds-token-value';
+          value.textContent = activeValue(token);
+          row.appendChild(value);
+          list.appendChild(row);
+        });
+        group.appendChild(list);
+      }
+      root.appendChild(group);
     });
-    var head = $('ds-stage-head');
-    head.textContent = '';
-    var title = document.createElement('h2');
-    title.textContent = view.category === 'all' ? tr('ds.allTokens') : categoryLabel(view.category);
-    head.appendChild(title);
-    var meta = document.createElement('p');
-    meta.className = 'ds-stage-meta';
-    meta.textContent = tr('ds.tokens') + ' · ' + shown;
-    head.appendChild(meta);
     if (!shown) {
       var empty = document.createElement('p');
       empty.className = 'ds-empty-filter';
@@ -211,296 +241,234 @@
       root.appendChild(empty);
     }
   }
-  function previewUrl(componentId, index) {
-    return '/ds/preview/' + encodeURIComponent(componentId) + '/' + index + '?theme=' + encodeURIComponent(state.theme);
-  }
-  function sizeFrame(frame) {
-    try {
-      var doc = frame.contentDocument;
-      if (!doc || !doc.body) return;
-      var height = Math.max(doc.body.scrollHeight, doc.documentElement ? doc.documentElement.scrollHeight : 0);
-      frame.style.height = Math.max(56, height) + 'px';
-    } catch (error) {}
-  }
-  function renderState(component, item, index) {
-    var block = document.createElement('article');
-    block.className = 'ds-state';
-    var head = document.createElement('div');
-    head.className = 'ds-state-head';
-    var label = document.createElement('strong');
-    label.textContent = item.name;
-    head.appendChild(label);
-    var actions = document.createElement('div');
-    actions.className = 'ds-state-actions';
-    var toggle = document.createElement('button');
-    toggle.type = 'button';
-    toggle.textContent = tr('ds.showHtml');
-    var copy = document.createElement('button');
-    copy.type = 'button';
-    copy.textContent = tr('ds.copyHtml');
-    actions.appendChild(toggle);
-    actions.appendChild(copy);
-    head.appendChild(actions);
-    block.appendChild(head);
-    if (item.description) {
-      var desc = document.createElement('p');
-      desc.className = 'ds-token-desc';
-      desc.textContent = item.description;
-      block.appendChild(desc);
-    }
-    var frame = document.createElement('iframe');
-    frame.className = 'ds-frame';
-    frame.title = component.name + ' · ' + item.name;
-    frame.src = previewUrl(component.id, index);
-    frame.addEventListener('load', function () {
-      sizeFrame(frame);
-      setTimeout(function () { sizeFrame(frame); }, 50);
-    });
-    block.appendChild(frame);
-    var html = document.createElement('pre');
-    html.className = 'ds-html';
-    html.textContent = item.html;
-    block.appendChild(html);
-    toggle.addEventListener('click', function () {
-      var open = html.classList.toggle('open');
-      toggle.textContent = open ? tr('ds.hideHtml') : tr('ds.showHtml');
-    });
-    copy.addEventListener('click', function () {
-      copyText(item.html).then(function () { say(tr('ds.copied')); }).catch(function () { say(tr('ds.copyFailed'), false); });
-    });
-    return block;
-  }
-  function renderComponent(view) {
-    var root = $('ds-token-groups');
-    var list = $('ds-component-list');
-    root.textContent = '';
-    list.textContent = '';
-    var component = (state.manifest.components || []).filter(function (item) { return item.id === view.id; })[0];
-    var head = $('ds-stage-head');
-    head.textContent = '';
-    if (!component) {
-      head.innerHTML = '';
-      var missing = document.createElement('p');
-      missing.className = 'ds-empty-filter';
-      missing.textContent = tr('ds.noResults');
-      list.appendChild(missing);
-      return;
-    }
-    var title = document.createElement('h2');
-    title.textContent = component.name;
-    head.appendChild(title);
-    var meta = document.createElement('div');
-    meta.className = 'ds-stage-meta';
-    if (component.category) {
-      var badge = document.createElement('span');
-      badge.className = 'ds-badge';
-      badge.textContent = component.category;
-      meta.appendChild(badge);
-    }
-    var count = document.createElement('span');
-    count.textContent = tr('ds.statesN', {n: (component.states || []).length});
-    meta.appendChild(count);
-    head.appendChild(meta);
-    if (component.description) {
-      var desc = document.createElement('p');
-      desc.className = 'ds-token-desc';
-      desc.textContent = component.description;
-      head.appendChild(desc);
-    }
-    var grid = document.createElement('div');
-    grid.className = 'ds-state-grid';
-    var shown = 0;
-    (component.states || []).forEach(function (item, index) {
-      if (!(matches(item.name) || matches(item.description) || matches(item.html) || matches(component.name))) return;
-      shown += 1;
-      grid.appendChild(renderState(component, item, index));
-    });
-    list.appendChild(grid);
-    if (!shown) {
-      var empty = document.createElement('p');
-      empty.className = 'ds-empty-filter';
-      empty.textContent = tr('ds.noResults');
-      list.appendChild(empty);
-    }
-  }
-  function renderAllComponents() {
-    var root = $('ds-token-groups');
-    var list = $('ds-component-list');
-    root.textContent = '';
-    list.textContent = '';
-    var head = $('ds-stage-head');
-    head.textContent = '';
-    var title = document.createElement('h2');
-    title.textContent = tr('ds.allComponents');
-    head.appendChild(title);
-    var items = (state.manifest.components || []).filter(componentMatches);
-    var meta = document.createElement('p');
-    meta.className = 'ds-stage-meta';
-    meta.textContent = tr('ds.components') + ' · ' + items.length;
-    head.appendChild(meta);
-    var grid = document.createElement('div');
-    grid.className = 'ds-overview';
-    items.forEach(function (component) {
-      var link = document.createElement('a');
-      link.href = '#component/' + encodeURIComponent(component.id);
-      var name = document.createElement('strong');
-      name.textContent = component.name;
-      link.appendChild(name);
-      var info = document.createElement('span');
-      info.className = 'ds-token-desc';
-      info.textContent = (component.category ? component.category + ' · ' : '') + tr('ds.statesN', {n: (component.states || []).length});
-      link.appendChild(info);
-      grid.appendChild(link);
-    });
-    list.appendChild(grid);
-    if (!items.length) {
-      var empty = document.createElement('p');
-      empty.className = 'ds-empty-filter';
-      empty.textContent = tr('ds.noResults');
-      list.appendChild(empty);
-    }
-  }
-  function navLink(href, label, count, current) {
-    var link = document.createElement('a');
-    link.href = href;
-    var text = document.createElement('span');
-    text.textContent = label;
-    link.appendChild(text);
-    if (count != null) {
-      var badge = document.createElement('span');
-      badge.className = 'ds-count';
-      badge.textContent = String(count);
-      link.appendChild(badge);
-    }
-    if (current) link.setAttribute('aria-current', 'page');
-    link.addEventListener('click', function () { closeMenu(); });
-    return link;
-  }
-  function renderSidebar() {
+  function renderCatalog() {
     var nav = $('ds-nav');
     nav.textContent = '';
-    var tokens = state.manifest.tokens || [];
-    var components = state.manifest.components || [];
-    if (tokens.length) {
-      var tokenSection = document.createElement('section');
-      tokenSection.className = 'ds-nav-section';
-      var tokenHead = document.createElement('h2');
-      tokenHead.textContent = tr('ds.tokens');
-      tokenSection.appendChild(tokenHead);
-      var visibleTokens = tokens.filter(tokenMatches);
-      if (!state.query || visibleTokens.length) {
-        tokenSection.appendChild(navLink('#tokens/all', tr('ds.allTokens'), visibleTokens.length, state.view.kind === 'tokens' && state.view.category === 'all'));
-      }
+    $('tab-components').textContent = tr('ds.componentsN', {n: components().length});
+    $('tab-tokens').textContent = tr('ds.tokensN', {n: tokens().length});
+    $('tab-components').setAttribute('aria-selected', state.tab === 'components' ? 'true' : 'false');
+    $('tab-tokens').setAttribute('aria-selected', state.tab === 'tokens' ? 'true' : 'false');
+    if (state.tab === 'tokens') {
+      var visible = tokens().filter(tokenMatches);
+      if (!state.query || visible.length) nav.appendChild(itemButton('all', tr('ds.allTokens'), visible.length, state.item === 'all'));
       CATEGORIES.forEach(function (category) {
         var items = tokensOf(category).filter(tokenMatches);
         if (!items.length) return;
-        tokenSection.appendChild(navLink('#tokens/' + category, categoryLabel(category), items.length, state.view.kind === 'tokens' && state.view.category === category));
+        nav.appendChild(itemButton(category, categoryLabel(category), items.length, state.item === category));
       });
-      nav.appendChild(tokenSection);
-    }
-    if (components.length) {
-      var compSection = document.createElement('section');
-      compSection.className = 'ds-nav-section';
-      var compHead = document.createElement('h2');
-      compHead.textContent = tr('ds.components');
-      compSection.appendChild(compHead);
-      var visibleComps = components.filter(componentMatches);
-      if (!state.query || visibleComps.length) {
-        compSection.appendChild(navLink('#components', tr('ds.allComponents'), visibleComps.length, state.view.kind === 'components'));
-      }
-      componentGroups().forEach(function (group) {
-        var items = group.items.filter(componentMatches);
-        if (!items.length) return;
-        var label = document.createElement('div');
-        label.className = 'ds-nav-group';
-        label.textContent = group.name + ' (' + items.length + ')';
-        compSection.appendChild(label);
-        items.forEach(function (component) {
-          compSection.appendChild(navLink('#component/' + encodeURIComponent(component.id), component.name, (component.states || []).length, state.view.kind === 'component' && state.view.id === component.id));
+    } else {
+      var groups = [];
+      var index = {};
+      components().filter(componentMatches).forEach(function (component) {
+        var key = component.category || '';
+        if (!index[key]) {
+          index[key] = {name: key, items: []};
+          groups.push(index[key]);
+        }
+        index[key].items.push(component);
+      });
+      groups.forEach(function (group) {
+        if (group.name) {
+          var label = document.createElement('div');
+          label.className = 'cat-group';
+          label.textContent = group.name;
+          nav.appendChild(label);
+        }
+        group.items.forEach(function (component) {
+          nav.appendChild(itemButton(component.id, component.name, (component.states || []).length, state.item === component.id));
         });
       });
-      nav.appendChild(compSection);
+    }
+    if (!nav.childNodes.length) {
+      var empty = document.createElement('p');
+      empty.className = 'ds-empty-filter';
+      empty.textContent = tr('ds.noResults');
+      nav.appendChild(empty);
     }
   }
-  function renderStage() {
-    if (!state.manifest || !state.view) return;
-    if (state.view.kind === 'tokens') renderTokens(state.view);
-    else if (state.view.kind === 'components') renderAllComponents();
-    else renderComponent(state.view);
-    renderSidebar();
+  function itemButton(id, label, count, current) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'cat-item';
+    button.setAttribute('aria-current', current ? 'true' : 'false');
+    var text = document.createElement('span');
+    text.textContent = label;
+    button.appendChild(text);
+    var badge = document.createElement('span');
+    badge.className = 'cat-count';
+    badge.textContent = String(count);
+    button.appendChild(badge);
+    button.addEventListener('click', function () {
+      state.item = id;
+      closeMenu();
+      render();
+    });
+    return button;
   }
-  function applyTheme(theme) {
-    state.theme = theme;
-    document.documentElement.setAttribute('data-theme', theme);
-    $('ds-theme-light').setAttribute('aria-pressed', theme === 'light' ? 'true' : 'false');
-    $('ds-theme-dark').setAttribute('aria-pressed', theme === 'dark' ? 'true' : 'false');
-    if (state.manifest) renderStage();
+  function renderHtmlDrawer() {
+    var list = $('ds-html-list');
+    list.textContent = '';
+    var component = currentComponent();
+    if (!component) return;
+    (component.states || []).forEach(function (item) {
+      var block = document.createElement('section');
+      block.className = 'html-block';
+      var head = document.createElement('div');
+      head.className = 'html-block-head';
+      var title = document.createElement('strong');
+      title.textContent = item.name;
+      var copy = document.createElement('button');
+      copy.type = 'button';
+      copy.className = 'icon-btn';
+      copy.textContent = tr('ds.copyHtml');
+      copy.addEventListener('click', function () {
+        copyText(item.html).then(function () { say(tr('ds.copied')); }).catch(function () { say(tr('ds.copyFailed'), false); });
+      });
+      head.appendChild(title);
+      head.appendChild(copy);
+      block.appendChild(head);
+      var pre = document.createElement('pre');
+      pre.textContent = item.html;
+      block.appendChild(pre);
+      list.appendChild(block);
+    });
+  }
+  function mountFrame() {
+    var frame = $('ds-sim-frame');
+    var key = state.item;
+    if (state.frameKey === key && frame.getAttribute('src')) {
+      applyFrameTheme();
+      return;
+    }
+    state.frameKey = key;
+    frame.onload = function () { applyFrameTheme(); };
+    frame.src = '/ds/preview/' + encodeURIComponent(state.item) + '?theme=' + encodeURIComponent(state.theme);
+  }
+  function render() {
+    if (!state.manifest) return;
+    ensureSelection();
+    applyShellTheme();
+    writeState();
+    renderCatalog();
+    var componentMode = state.tab === 'components';
+    $('ds-devices').hidden = !componentMode;
+    $('ds-readout').hidden = !componentMode;
+    $('ds-html').hidden = !componentMode;
+    $('ds-sim-wrap').hidden = !componentMode;
+    $('ds-token-groups').hidden = componentMode;
+    if (componentMode) {
+      var component = currentComponent();
+      $('ds-stage-title').textContent = component ? component.name : tr('ds.components');
+      Array.prototype.forEach.call($('ds-devices').querySelectorAll('button'), function (button) {
+        button.setAttribute('aria-pressed', button.getAttribute('data-device') === state.device ? 'true' : 'false');
+      });
+      mountFrame();
+      layoutSim();
+      if (!$('ds-html-drawer').hidden) renderHtmlDrawer();
+    } else {
+      $('ds-html-drawer').hidden = true;
+      $('ds-stage-title').textContent = state.item === 'all' ? tr('ds.allTokens') : categoryLabel(state.item);
+      if (state.item !== 'all' && !categoryLabel(state.item)) $('ds-stage-title').textContent = tr('ds.tokens');
+      renderTokenBoard();
+    }
   }
   function closeMenu() {
     $('ds-sidebar').classList.remove('open');
     $('ds-menu').setAttribute('aria-expanded', 'false');
-  }
-  function syncTopHeight() {
-    var top = document.querySelector('.ds-top');
-    if (!top) return;
-    document.documentElement.style.setProperty('--ds-top', Math.ceil(top.getBoundingClientRect().height) + 'px');
-  }
-  if (window.ResizeObserver) {
-    var topBar = document.querySelector('.ds-top');
-    if (topBar) new ResizeObserver(syncTopHeight).observe(topBar);
+    $('ds-menu-stage').setAttribute('aria-expanded', 'false');
   }
   function showEmpty() {
-    $('ds-shell').hidden = false;
-    $('ds-sidebar').hidden = true;
     $('ds-empty').hidden = false;
-    $('ds-content').hidden = true;
-    $('ds-theme').hidden = true;
+    $('ds-stage-bar').hidden = true;
+    $('ds-tabs').hidden = true;
+    $('ds-search-wrap').hidden = true;
+    $('ds-nav').hidden = true;
+    $('ds-sim-wrap').hidden = true;
+    $('ds-token-groups').hidden = true;
     $('ds-menu').hidden = true;
-    $('ds-search').disabled = true;
-    syncTopHeight();
+    $('ds-menu-stage').hidden = true;
   }
   function showManifest(manifest) {
     state.manifest = manifest;
-    $('ds-shell').hidden = false;
-    $('ds-sidebar').hidden = false;
+    parseState();
+    if (!state.item) {
+      state.tab = components().length ? 'components' : 'tokens';
+      state.item = state.tab === 'components' ? firstComponentId() : firstTokenCategory();
+    }
     $('ds-empty').hidden = true;
-    $('ds-content').hidden = false;
+    $('ds-stage-bar').hidden = false;
+    $('ds-tabs').hidden = false;
+    $('ds-search-wrap').hidden = false;
+    $('ds-nav').hidden = false;
     $('ds-menu').hidden = false;
-    $('ds-search').disabled = false;
-    syncTopHeight();
-    $('ds-name').textContent = manifest.name || tr('ds.titleShort');
-    var bits = [];
-    if (manifest.version) bits.push(tr('ds.version', {version: manifest.version}));
-    if (manifest.source) bits.push(tr('ds.source', {source: manifest.source}));
-    if (manifest.updated_at) bits.push(tr('ds.updated', {time: manifest.updated_at}));
-    $('ds-meta').textContent = bits.join(' · ');
-    var dark = (manifest.themes || []).indexOf('dark') !== -1;
-    $('ds-theme').hidden = !dark;
-    state.view = parseHash() || defaultView();
-    setHash(state.view, true);
-    renderStage();
+    $('ds-menu-stage').hidden = false;
+    $('ds-pill').hidden = false;
+    $('ds-pill-name').textContent = manifest.version ? manifest.name + ' ' + manifest.version : manifest.name;
+    var accent = tokens().filter(function (token) { return token.category === 'color'; })[0];
+    if (accent) $('ds-pill-dot').style.background = activeValue(accent);
+    $('ds-theme').hidden = (manifest.themes || []).indexOf('dark') === -1;
+    render();
   }
-  function syncFromHash() {
-    if (!state.manifest) return;
-    state.view = parseHash() || defaultView();
-    renderStage();
-  }
-  $('ds-theme-light').addEventListener('click', function () { applyTheme('light'); });
-  $('ds-theme-dark').addEventListener('click', function () { applyTheme('dark'); });
-  $('ds-search').addEventListener('input', function () {
-    state.query = $('ds-search').value.trim().toLowerCase();
-    if (state.manifest) renderStage();
+
+  $('tab-components').addEventListener('click', function () {
+    state.tab = 'components';
+    state.item = firstComponentId();
+    render();
   });
-  $('ds-menu').addEventListener('click', function () {
+  $('tab-tokens').addEventListener('click', function () {
+    state.tab = 'tokens';
+    state.item = firstTokenCategory();
+    render();
+  });
+  Array.prototype.forEach.call($('ds-devices').querySelectorAll('button'), function (button) {
+    button.addEventListener('click', function () {
+      state.device = button.getAttribute('data-device');
+      render();
+    });
+  });
+  $('ds-theme-light').addEventListener('click', function () {
+    state.theme = 'light';
+    render();
+  });
+  $('ds-theme-dark').addEventListener('click', function () {
+    state.theme = 'dark';
+    render();
+  });
+  $('ds-search').addEventListener('compositionstart', function () { state.composing = true; });
+  $('ds-search').addEventListener('compositionend', function () {
+    state.composing = false;
+    state.query = $('ds-search').value.trim().toLowerCase();
+    if (state.manifest) renderCatalog();
+    if (state.manifest && state.tab === 'tokens') renderTokenBoard();
+  });
+  $('ds-search').addEventListener('input', function (event) {
+    if (state.composing || event.isComposing) return;
+    state.query = $('ds-search').value.trim().toLowerCase();
+    if (!state.manifest) return;
+    renderCatalog();
+    if (state.tab === 'tokens') renderTokenBoard();
+  });
+  $('ds-html').addEventListener('click', function () {
+    var open = $('ds-html-drawer').hidden;
+    $('ds-html-drawer').hidden = !open;
+    if (open) renderHtmlDrawer();
+  });
+  $('ds-html-close').addEventListener('click', function () { $('ds-html-drawer').hidden = true; });
+  function toggleMenu() {
     var open = !$('ds-sidebar').classList.contains('open');
     $('ds-sidebar').classList.toggle('open', open);
     $('ds-menu').setAttribute('aria-expanded', open ? 'true' : 'false');
+    $('ds-menu-stage').setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  $('ds-menu').addEventListener('click', toggleMenu);
+  $('ds-menu-stage').addEventListener('click', toggleMenu);
+  window.addEventListener('resize', layoutSim);
+  window.addEventListener('hashchange', function () {
+    if (!state.manifest) return;
+    parseState();
+    render();
   });
-  window.addEventListener('hashchange', syncFromHash);
-  window.addEventListener('resize', syncTopHeight);
-  document.addEventListener('DOMContentLoaded', syncTopHeight);
   document.documentElement.setAttribute('data-theme', 'light');
-  syncTopHeight();
   fetch('/ds/design-system.json', {headers: {'Accept': 'application/json'}}).then(function (response) {
     if (response.status === 404) {
       showEmpty();

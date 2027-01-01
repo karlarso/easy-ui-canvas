@@ -3965,6 +3965,7 @@ DS_TOKEN_NAME_RE = re.compile(r'^--[A-Za-z0-9_-]+$')
 DS_FILE_LIMIT = 8 * 1024 * 1024
 DS_BODY_LIMIT = 16 * 1024 * 1024
 DS_PREVIEW_RE = re.compile(r'^/ds/preview/([^/]+)/(\d+)/?$')
+DS_COMPONENT_PREVIEW_RE = re.compile(r'^/ds/preview/([^/]+)/?$')
 _DS_CSS_COMMENT_RE = re.compile(r'/\*.*?\*/', re.S)
 _DS_TOKEN_DECL_RE = re.compile(r'(--[A-Za-z0-9_-]+)\s*:')
 _DS_CDN_RES = (
@@ -4321,6 +4322,74 @@ def read_installed_ds_file(runtime, name):
     return path.read_bytes()
 
 
+def _ds_preview_theme(runtime, theme):
+    manifest = load_installed_design_system(runtime) or {}
+    themes = manifest.get('themes') or []
+    if theme != 'dark' or 'dark' not in themes:
+        return 'light'
+    return 'dark'
+
+
+def _ds_preview_script(runtime):
+    js_path = design_system_dir(runtime) / 'components.js'
+    script = ''
+    if js_path.is_file() and not js_path.is_symlink():
+        script = '<script src="/ds/components.js"></script>'
+    script += (
+        '<script>window.addEventListener("message",function(e){'
+        'var d=e.data||{};if(d.type==="ds-theme"&&(d.theme==="light"||d.theme==="dark"))'
+        'document.documentElement.setAttribute("data-theme",d.theme);});</script>'
+    )
+    return script
+
+
+def render_ds_component_preview(runtime, component_id, theme):
+    manifest = load_installed_design_system(runtime)
+    if not manifest:
+        return None
+    component = None
+    for item in manifest.get('components') or []:
+        if isinstance(item, dict) and item.get('id') == component_id:
+            component = item
+            break
+    if component is None:
+        return None
+    theme = _ds_preview_theme(runtime, theme)
+    title = escape(str(component.get('name') or component_id))
+    desc = component.get('description')
+    desc_html = '<p class="sim-desc">%s</p>' % escape(desc) if isinstance(desc, str) and desc.strip() else ''
+    blocks = []
+    for state in component.get('states') or []:
+        if not isinstance(state, dict) or not isinstance(state.get('html'), str):
+            continue
+        label = escape(str(state.get('name') or ''))
+        note = state.get('description')
+        note_html = '<p class="sim-note">%s</p>' % escape(note) if isinstance(note, str) and note.strip() else ''
+        blocks.append('<section class="sim-state"><h2>%s</h2>%s<div class="sim-live">%s</div></section>' % (label, note_html, state.get('html')))
+    style = (
+        '<style>'
+        'html,body{margin:0;min-height:100%;background:var(--color-bg,#fff);color:var(--color-fg,#0f172a);'
+        'font:15px/1.5 var(--font-sans,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif)}'
+        '.sim-doc{padding:24px}'
+        '.sim-doc h1{margin:0 0 8px;font-size:22px;line-height:1.25}'
+        '.sim-desc,.sim-note{margin:0 0 12px;color:var(--color-muted,#64748b);font-size:13px}'
+        '.sim-doc hr{border:0;border-top:1px solid var(--color-border,#e2e8f0);margin:0 0 20px}'
+        '.sim-states{display:flex;flex-wrap:wrap;gap:20px 24px}'
+        '.sim-state{min-width:min(100%,220px);flex:1 1 220px}'
+        '.sim-state h2{margin:0 0 8px;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--color-muted,#64748b)}'
+        '</style>'
+    )
+    return (
+        '<!doctype html><html lang="en" data-theme="%s"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        '<title>%s</title>'
+        '<link rel="stylesheet" href="/ds/tokens.css">'
+        '<link rel="stylesheet" href="/ds/components.css">'
+        '%s</head><body><div class="sim-doc"><h1>%s</h1>%s<hr><div class="sim-states">%s</div></div>%s</body></html>'
+        % (theme, title, style, title, desc_html, ''.join(blocks), _ds_preview_script(runtime))
+    )
+
+
 def render_ds_preview(runtime, component_id, state_index, theme):
     manifest = load_installed_design_system(runtime)
     if not manifest:
@@ -4338,13 +4407,8 @@ def render_ds_preview(runtime, component_id, state_index, theme):
     snippet = states[state_index].get('html')
     if not isinstance(snippet, str):
         return None
-    themes = manifest.get('themes') or []
-    if theme != 'dark' or 'dark' not in themes:
-        theme = 'light'
-    script = ''
-    js_path = design_system_dir(runtime) / 'components.js'
-    if js_path.is_file() and not js_path.is_symlink():
-        script = '<script src="/ds/components.js"></script>'
+    theme = _ds_preview_theme(runtime, theme)
+    script = _ds_preview_script(runtime)
     title = escape('%s · %s' % (component.get('name') or component_id, states[state_index].get('name') or ''))
     return (
         '<!doctype html><html lang="en" data-theme="%s"><head><meta charset="utf-8">'
@@ -4450,6 +4514,13 @@ class ListHandler(Handler):
         query = parse_qs(urlparse(self.path).query)
         theme = (query.get('theme') or ['light'])[0]
         html = render_ds_preview(self._list_ctx['runtime'], component_id, state_index, theme)
+        if html is None:
+            return self.send_error(404)
+        self.send_body(200, html.encode('utf-8'), 'text/html; charset=utf-8', ('Cache-Control', 'no-store'))
+    def send_ds_component_preview(self, component_id):
+        query = parse_qs(urlparse(self.path).query)
+        theme = (query.get('theme') or ['light'])[0]
+        html = render_ds_component_preview(self._list_ctx['runtime'], component_id, theme)
         if html is None:
             return self.send_error(404)
         self.send_body(200, html.encode('utf-8'), 'text/html; charset=utf-8', ('Cache-Control', 'no-store'))
@@ -4581,6 +4652,9 @@ class ListHandler(Handler):
             preview = DS_PREVIEW_RE.match(path)
             if preview:
                 return self.send_ds_preview(unquote(preview.group(1)), int(preview.group(2)))
+            component_preview = DS_COMPONENT_PREVIEW_RE.match(path)
+            if component_preview:
+                return self.send_ds_component_preview(unquote(component_preview.group(1)))
             if path == '/api/canvases':
                 if wants_archived(self):
                     items = [public_record(item) for item in scan_archived(self._list_ctx['runtime'])]
