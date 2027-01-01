@@ -8,6 +8,9 @@
 - Tokens 页的字体预览同时给出中英句子和一小段中英段落，并按该 token 应用字体、字号、字重或行高。
 - `GET /ds/spec.md` 提供中英文规范。`PUT /api/design-system` 使用与其他远程写入相同的 token，校验失败返回结构化错误，并且不会破坏已安装的镜像。
 - 命令行新增 `uic ds spec|validate|push` 和 `canvas.py ds spec|validate|push`。列表示例见 `examples/design-system-sample/`。列表页「设计系统」入口在右侧，紧挨「画布 / 已归档」左侧。
+- 画布可在 `project.json` 设置 `"design_system": true`。绑定后，平铺、流程和 `/m/` 会自动注入镜像的 token / 组件样式，并把 `body.dark` 同步为每个 `.phone` 上的 `data-theme`。已安装镜像时，`new` 默认绑定；`--no-design-system` 可关闭。
+- 绑定画布的快照会冻结 `_ds/`。之后更新线上镜像不会改变旧快照。离线 ZIP 会带上 `_ds/` 和相对路径，断网也能切换浅色 / 深色。
+- `GET /ds/summary.md` 以及 `uic ds summary` / `canvas.py ds summary` 提供给 Agent 的 token 与组件速查表。
 
 ## English
 
@@ -17,3 +20,6 @@
 - Typography tokens now preview both a Chinese-and-English sentence and a short bilingual paragraph, using that token’s family, size, weight, or line height.
 - `GET /ds/spec.md` serves the English and Chinese specification. `PUT /api/design-system` uses the same remote-write token as the other writes, returns a structured error list on validation failure, and leaves an existing mirror unchanged.
 - The CLI adds `uic ds spec|validate|push` and `canvas.py ds spec|validate|push`. A sample lives at `examples/design-system-sample/`. The list page puts the Design System link on the right, immediately left of Canvases / Archived.
+- A canvas can set `"design_system": true` in `project.json`. Bound tile, flow, and `/m/` pages auto-inject the mirror tokens and components, and sync `body.dark` onto `data-theme` on every `.phone`. When a mirror is installed, `new` binds by default; `--no-design-system` opts out.
+- Snapshots of a bound canvas freeze `_ds/`. Later live mirror updates do not restyle old snapshots. Offline ZIP export bundles `_ds/` with relative links so Light/Dark still works with no network.
+- `GET /ds/summary.md` and `uic ds summary` / `canvas.py ds summary` print an agent cheat sheet of tokens and components.

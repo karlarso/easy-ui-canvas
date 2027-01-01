@@ -701,10 +701,36 @@ def local_snapshot(cdir, label=None):
         shutil.copy2(cdir / 'DESIGN.md', dest / 'DESIGN.md')
     comments = local_read_comments(cdir, live)
     (dest / 'comments.json').write_text(json.dumps(comments, ensure_ascii=False, indent=2), encoding='utf-8')
+    freeze_local_design_system(cdir, dest)
     return {'snapshot': str(dest), 'rev': revision}
 
 
-def local_create_canvas(dest, name):
+def runtime_design_system_dir():
+    runtime = os.environ.get(RUNTIME_ENV, '').strip()
+    if runtime:
+        return Path(runtime) / 'design-system'
+    return Path.home() / 'ui-canvas-runtime' / 'design-system'
+
+
+def freeze_local_design_system(cdir, dest):
+    try:
+        project = read_json_file(Path(cdir) / 'project.json')
+    except Exception:
+        return
+    if not isinstance(project, dict) or project.get('design_system') is not True:
+        return
+    source = runtime_design_system_dir()
+    if not (source / 'tokens.css').is_file() or not (source / 'components.css').is_file():
+        return
+    target = Path(dest) / '_ds'
+    target.mkdir(parents=True, exist_ok=True)
+    for name in ('tokens.css', 'components.css', 'components.js'):
+        src = source / name
+        if src.is_file() and not src.is_symlink():
+            shutil.copy2(src, target / name)
+
+
+def local_create_canvas(dest, name, design_system=None):
     dest = Path(dest).expanduser()
     name = normalize_display_name(name)
     if dest.exists():
@@ -731,6 +757,12 @@ def local_create_canvas(dest, name):
     (dest / 'frames').mkdir(exist_ok=True)
     (dest / 'media').mkdir(exist_ok=True)
     (dest / 'logs').mkdir(exist_ok=True)
+    if design_system is True:
+        project['design_system'] = True
+    elif design_system is False:
+        project['design_system'] = False
+    elif (runtime_design_system_dir() / 'tokens.css').is_file():
+        project['design_system'] = True
     write_json_atomic(dest / 'project.json', project)
     (dest / 'frames' / 'home.html').write_text(DEFAULT_HOME_HTML, encoding='utf-8')
     write_json_atomic(dest / 'canvas.json', {
@@ -1131,6 +1163,74 @@ def cmd_ds_validate(args):
     emit({'ok': True, 'dir': str(source.resolve()), 'files': sorted(files)})
 
 
+def local_ds_summary_markdown():
+    source = runtime_design_system_dir()
+    path = source / 'design-system.json'
+    if path.is_symlink() or not path.is_file():
+        return None
+    try:
+        manifest = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(manifest, dict):
+        return None
+    name = manifest.get('name') or 'Design system'
+    version = manifest.get('version') or '(none)'
+    themes = manifest.get('themes') if isinstance(manifest.get('themes'), list) else []
+    lines = [
+        '# %s' % name, '',
+        '- Version: %s' % version,
+        '- Themes: %s' % (', '.join(str(item) for item in themes) or 'light'),
+        '', '## Tokens', '',
+        '| Token | Light | Dark | Description |',
+        '| --- | --- | --- | --- |',
+    ]
+    for token in manifest.get('tokens') or []:
+        if not isinstance(token, dict):
+            continue
+        lines.append('| `%s` | %s | %s | %s |' % (
+            token.get('name') or '', token.get('value') or '',
+            token.get('dark_value') or '', token.get('description') or ''))
+    lines.extend(['', '## Components', ''])
+    for component in manifest.get('components') or []:
+        if not isinstance(component, dict):
+            continue
+        lines.append('### %s (`%s`)' % (component.get('name') or component.get('id') or '', component.get('id') or ''))
+        if component.get('description'):
+            lines.extend(['', str(component.get('description')).strip()])
+        for state in component.get('states') or []:
+            if not isinstance(state, dict):
+                continue
+            lines.extend(['', '**%s**' % (state.get('name') or 'State'), '', '```html',
+                          str(state.get('html') or '').strip(), '```'])
+        lines.append('')
+    lines.extend([
+        '## Usage', '',
+        '- Bound canvases (`project.json` `"design_system": true`) auto-inject `/ds/tokens.css` and `/ds/components.css`. Do not repeat those `<link>` tags in `frames/*.html`.',
+        '- Reuse the token variables and component classes / HTML skeletons above. Do not hardcode colours, spacing, or radii.',
+        '- Dark mode is `data-theme="dark"` on each `.phone`. The host sets that from `body.dark`; do not invent a separate dark-mode frame.',
+        '',
+    ])
+    return '\n'.join(lines)
+
+
+def cmd_ds_summary(args, config):
+    remote = default_remote(config, args)
+    if remote is None:
+        text = local_ds_summary_markdown()
+        if text is None:
+            raise UicError('No design system mirror is installed')
+        sys.stdout.write(text)
+        if not text.endswith('\n'):
+            sys.stdout.write('\n')
+        return
+    url = remote['origin'] + '/ds/summary.md'
+    _status, body, _headers = http_request('GET', url, raw=True)
+    sys.stdout.buffer.write(body)
+    if body and not body.endswith(b'\n'):
+        sys.stdout.buffer.write(b'\n')
+
+
 def cmd_ds_push(args, config):
     source = Path(args.mirror_dir).expanduser()
     files, errors = validate_design_system_dir(source)
@@ -1237,20 +1337,24 @@ def cmd_list(args, config):
 
 def cmd_create(args, config):
     name = normalize_display_name(args.name)
+    flag = getattr(args, 'design_system', None)
     if getattr(args, 'dir', None) and not getattr(args, 'server', None):
-        emit(local_create_canvas(args.dir, name))
+        emit(local_create_canvas(args.dir, name, flag))
         return
     remote = default_remote(config, args)
     if remote is None:
         if getattr(args, 'dir', None):
-            emit(local_create_canvas(args.dir, name))
+            emit(local_create_canvas(args.dir, name, flag))
             return
         raise UicError('Pass --server for a remote create, or --dir for a local canvas directory')
     token = explicit_token(args)
     if token is None:
         token = remote.get('token') or token_for_origin(config, remote['origin'], args)
+    payload = {'name': name}
+    if flag is True or flag is False:
+        payload['design_system'] = flag
     _status, body, _headers = http_request(
-        'POST', remote['origin'] + '/api/canvases', token=token, body={'name': name})
+        'POST', remote['origin'] + '/api/canvases', token=token, body=payload)
     if isinstance(body, dict):
         cid = body.get('id')
         path = body.get('path') or (('/c/%s/' % cid) if cid else '')
@@ -1407,6 +1511,9 @@ def build_parser():
     create = sub.add_parser('create', help='create a canvas')
     add_common(create, suppress=True)
     create.add_argument('name')
+    ds_create = create.add_mutually_exclusive_group()
+    ds_create.add_argument('--design-system', dest='design_system', action='store_true', default=None)
+    ds_create.add_argument('--no-design-system', dest='design_system', action='store_false')
 
     files = sub.add_parser('files', help='list allowed content files')
     add_common(files, suppress=True)
@@ -1457,6 +1564,8 @@ def build_parser():
     ds_push = ds_sub.add_parser('push', help='validate and push a design system mirror')
     add_common(ds_push, suppress=True)
     ds_push.add_argument('mirror_dir')
+    ds_summary = ds_sub.add_parser('summary', help='print the installed design system cheat sheet')
+    add_common(ds_summary, suppress=True)
     return parser
 
 
@@ -1500,13 +1609,15 @@ def main(argv=None):
             cmd_snapshot(args, config)
         elif args.command == 'ds':
             if not getattr(args, 'ds_command', None):
-                raise UicError('Pass ds spec, validate, or push')
+                raise UicError('Pass ds spec, validate, push, or summary')
             if args.ds_command == 'spec':
                 cmd_ds_spec(args, config)
             elif args.ds_command == 'validate':
                 cmd_ds_validate(args)
             elif args.ds_command == 'push':
                 cmd_ds_push(args, config)
+            elif args.ds_command == 'summary':
+                cmd_ds_summary(args, config)
             else:
                 raise UicError('Unknown ds command')
         else:

@@ -49,6 +49,82 @@ def read_export_design(root):
     except OSError:
         return None
 
+def project_wants_design_system(config):
+    return isinstance(config, dict) and config.get('design_system') is True
+
+
+def export_ds_source(root, bundle):
+    """Directory that holds tokens.css for this export: snapshot _ds/, else the runtime mirror."""
+    root = Path(root)
+    frozen = root / '_ds'
+    if (frozen / 'tokens.css').is_file() and (frozen / 'components.css').is_file():
+        return frozen
+    candidates = []
+    runtime = os.environ.get('UI_CANVAS_RUNTIME', '').strip()
+    if runtime:
+        candidates.append(Path(runtime) / 'design-system')
+    # Live canvas: <runtime>/canvases/<id>/ ; snapshot: <runtime>/canvases/<id>/snapshots/<rev>/
+    if root.parent.name == 'snapshots' and root.parent.parent.parent.name in ('canvases', 'trash'):
+        candidates.append(root.parent.parent.parent.parent / 'design-system')
+    elif root.parent.name in ('canvases', 'trash'):
+        candidates.append(root.parent.parent / 'design-system')
+    here = Path(bundle).resolve()
+    candidates.append(here.parent / 'design-system')
+    for folder in candidates:
+        if (folder / 'tokens.css').is_file() and (folder / 'components.css').is_file():
+            return folder
+    return None
+
+
+def copy_export_design_system(stage, source):
+    dest = Path(stage) / '_ds'
+    dest.mkdir(parents=True, exist_ok=True)
+    copied = []
+    for name in ('tokens.css', 'components.css', 'components.js'):
+        src = Path(source) / name
+        if src.is_symlink() or not src.is_file():
+            continue
+        data = src.read_bytes()
+        if name.endswith('.css'):
+            data = scope_export_ds_css(data.decode('utf-8')).encode('utf-8')
+        (dest / name).write_bytes(data)
+        copied.append(name)
+    return copied
+
+
+def scope_export_ds_css(css):
+    """Keep export CSS inside .phone. Import the same rewrite the canvas server uses."""
+    import importlib.util
+    path = Path(__file__).resolve().parent / 'canvas.py'
+    spec = importlib.util.spec_from_file_location('ui_canvas_scope', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.scope_ds_css_for_phone(css)
+
+
+def export_ds_tags(prefix, has_js):
+    tags = (
+        '<link rel="stylesheet" href="%s_ds/tokens.css" data-ui-ds="tokens">'
+        '<link rel="stylesheet" href="%s_ds/components.css" data-ui-ds="components">'
+    ) % (prefix, prefix)
+    script = ''
+    if has_js:
+        script = '<script src="%s_ds/components.js" data-ui-ds="script"></script>' % prefix
+    return tags, script
+
+
+def inject_export_ds(html, prefix, has_js):
+    tags, script = export_ds_tags(prefix, has_js)
+    if '</head>' in html:
+        html = html.replace('</head>', tags + '</head>', 1)
+    if script:
+        if '</body>' in html:
+            html = html.replace('</body>', script + '</body>', 1)
+        else:
+            html += script
+    return html
+
+
 def canvas_shell_html(bundle, project, pages, design, lang):
     """The canvas document, with this snapshot inlined and tool URLs made relative. One visual template."""
     bundle = Path(bundle)
@@ -75,7 +151,7 @@ def mobile_preview_entry(tr):
     label = escape(tr('h.mobile_preview'))
     return '<p><a href="m/index.html" aria-label="%s">%s</a></p>' % (label, label)
 
-def write_mobile_preview(stage, config, pages, bundle, tr, lang):
+def write_mobile_preview(stage, config, pages, bundle, tr, lang, ds_js=False, bind_ds=False):
     """Write m/index.html: the same /m/ runner, with every frame inlined so nothing is fetched.
 
     Start rule matches /m/: ?start= when that frame exists, otherwise flow_start, otherwise the first frame.
@@ -109,10 +185,11 @@ def write_mobile_preview(stage, config, pages, bundle, tr, lang):
 <base href="../">
 <title>%s · %s</title>
 <link rel="stylesheet" href="assets/canvas.css">
-</head>
+%s</head>
 <body class="m-body">
 <div id="m-probe" aria-hidden="true"></div>
 <article id="m-frame" class="frame m-frame" aria-label="%s"><div id="m-phone" class="phone"></div></article>
+<button type="button" id="m-theme">Dark</button>
 <div id="m-rev" hidden></div>
 <div id="m-toast" class="demo-toast" role="status" aria-live="polite"></div>
 <script type="application/json" id="m-boot">%s</script>
@@ -123,7 +200,11 @@ mobileMain();
 </script>
 </body>
 </html>
-''' % (document_lang(lang), title, escape(tr('h.mobile_preview'), quote=True), escape(tr('h.mobile_preview'), quote=True), json_for_script(boot), json_for_script(strings), runner)
+''' % (document_lang(lang), title, escape(tr('h.mobile_preview'), quote=True),
+       (export_ds_tags('./', ds_js)[0] if bind_ds else ''),
+       escape(tr('h.mobile_preview'), quote=True), json_for_script(boot), json_for_script(strings), runner)
+    if bind_ds and ds_js:
+        page = page.replace('</body>', export_ds_tags('./', True)[1] + '</body>', 1)
     target = stage / 'm' / 'index.html'
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(page, encoding='utf-8')
@@ -167,6 +248,10 @@ def build_export(root, bundle, tr=None, lang='en'):
                     dest = stage / 'media' / path.relative_to(media)
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     dest.write_bytes(path.read_bytes())
+        ds_source = export_ds_source(root, bundle) if project_wants_design_system(config) else None
+        ds_copied = copy_export_design_system(stage, ds_source) if ds_source is not None else []
+        bind_ds = bool(ds_copied)
+        ds_js = 'components.js' in ds_copied
         rows, pages, by_path = [], {}, {}
         note_paths = []
         for note in config.get('notes') or []:
@@ -189,6 +274,9 @@ def build_export(root, bundle, tr=None, lang='en'):
             fid, title = escape(frame['id'], quote=True), escape(frame['title'])
             width, height = frame['width'], frame['height']
             page = f'''<!doctype html><html lang="{document_lang(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="../"><title>{title}</title><link rel="stylesheet" href="assets/canvas.css"><style>body{{display:block;height:auto;overflow:auto;margin:0;background:var(--bg)}}.design-frame{{width:{width}px;margin:0}}.design-frame>.phone{{width:{width}px;height:{height}px;border-radius:0;border:0;cursor:default}}</style></head><body><article class="design-frame" data-frame-id="{fid}"><div class="phone">{rendered}</div></article></body></html>'''
+            if bind_ds:
+                page = inject_export_ds(page, './', ds_js)
+                page = page.replace('<div class="phone">', '<div class="phone" data-theme="light">', 1)
             (stage / 'pages' / (frame['id'] + '.html')).write_text(page)
             pages[frame['id']] = rendered
             by_path[frame['path']] = rendered
@@ -205,8 +293,11 @@ def build_export(root, bundle, tr=None, lang='en'):
         design = read_export_design(root)
         if design is not None:
             (stage / 'DESIGN.md').write_text(design, encoding='utf-8')
-        write_mobile_preview(stage, config, pages, bundle, tr, lang)
-        (stage / 'index.html').write_text(canvas_shell_html(bundle, config, by_path, design, lang), encoding='utf-8')
+        write_mobile_preview(stage, config, pages, bundle, tr, lang, ds_js=ds_js, bind_ds=bind_ds)
+        index_html = canvas_shell_html(bundle, config, by_path, design, lang)
+        if bind_ds:
+            index_html = inject_export_ds(index_html, './', ds_js)
+        (stage / 'index.html').write_text(index_html, encoding='utf-8')
         handoff = (f"# {config['name']} · " + tr('x.handoffTitle') + "\n\n"
                    + tr('x.agentHandoff') + "\n\n"
                    + tr('x.meta', id=config['id'], revision=config['revision'], stamp=stamp) + "\n\n"

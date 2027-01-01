@@ -378,6 +378,8 @@ def read_project_config(root):
     for key in ('id', 'name', 'revision'):
         if not isinstance(config.get(key), str) or not config[key].strip():
             raise ValueError(tr('s.cfgMissing', key=key))
+    if 'design_system' in config and not isinstance(config.get('design_system'), bool):
+        raise ValueError(tr('s.designSystemFlag'))
     if not isinstance(config.get('columns', 3), int) or config.get('columns', 3) < 1:
         raise ValueError(tr('s.columns'))
     group_columns = config.get('groupColumns', {})
@@ -738,7 +740,7 @@ def mobile_boot(root, config, rev, want):
             'revision': project.get('revision') if isinstance(project.get('revision'), str) else '',
             'flow_start': flow_start, 'start': start, 'frames': frames, 'html': html}
 
-def render_mobile_page(boot, runtime=None):
+def render_mobile_page(boot, runtime=None, root=None, canvas_base=''):
     template = (BUNDLE / 'assets' / 'mobile.html').read_text(encoding='utf-8')
     blob = json.dumps(boot, ensure_ascii=False)
     for raw, safe in (('<', '\\u003c'), ('>', '\\u003e'), ('&', '\\u0026'), ('\u2028', '\\u2028'), ('\u2029', '\\u2029')):
@@ -746,7 +748,11 @@ def render_mobile_page(boot, runtime=None):
     title = escape(boot['name'] or tr('m.defaultName'), quote=True)
     page = template.replace('<!--M-TITLE-->', title)
     page = page.replace('<!--M-BOOT-->', '<script type="application/json" id="m-boot">' + blob + '</script>')
-    return inject_i18n(page, runtime) if runtime is not None else page
+    page = inject_i18n(page, runtime) if runtime is not None else page
+    if root is not None:
+        rev = boot.get('rev') if boot.get('snapshot') else None
+        page = inject_host_design_system(page, root, runtime, rev, canvas_base)
+    return page
 
 def mobile_missing_page():
     return ('<!doctype html><html lang="' + current_lang() + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
@@ -1538,6 +1544,7 @@ def create_canvas_snapshot(root, revision=None):
     if read_design(root)[0] != 'missing':
         shutil.copy2(root / DESIGN_NAME, dest / DESIGN_NAME)
     (dest / 'comments.json').write_text(json.dumps(read_comments(root, config['revision']), ensure_ascii=False, indent=2))
+    freeze_snapshot_design_system(root, dest)
     return {'snapshot': str(dest), 'rev': revision}
 
 
@@ -3038,7 +3045,7 @@ def copy_design_source(source, dest, name):
         if (origin / folder).is_dir():
             shutil.copytree(origin / folder, dest / folder, symlinks=False)
 
-def new_canvas(runtime, name, project_path=None, source=None, created_by=None, bind=None, list_port=None):
+def new_canvas(runtime, name, project_path=None, source=None, created_by=None, bind=None, list_port=None, design_system=None):
     bind = bind or default_bind()
     name = normalize_display_name(name)
     if project_path is not None and len(str(project_path)) > 1000:
@@ -3055,6 +3062,7 @@ def new_canvas(runtime, name, project_path=None, source=None, created_by=None, b
         tmp.mkdir()  # atomic reservation; hidden from scans until renamed
         try:
             copy_design_source(source, tmp, name)
+            apply_new_design_system_flag(tmp, runtime, design_system)
             manifest(tmp)
             write_json_atomic(tmp / 'canvas.json', {
                 'schema': 1, 'id': cid, 'id_scheme': 'number', 'name': name, 'project_path': project_path or None,
@@ -3316,7 +3324,11 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
         if not path.is_file():
             self.send_error(404)
             return
-        data = inject_i18n(path.read_text(encoding='utf-8'), self.lang_runtime()).encode('utf-8')
+        page = inject_i18n(path.read_text(encoding='utf-8'), self.lang_runtime())
+        if path.name == 'canvas.html':
+            rev = (parse_qs(urlparse(self.path).query).get('rev') or [''])[0]
+            page = inject_host_design_system(page, self.root, self.lang_runtime(), rev or None, self.canvas_base())
+        data = page.encode('utf-8')
         self.send_body(200, data, 'text/html; charset=utf-8', ('Cache-Control', 'no-store'))
     def log_message(self, format, *args):
         # The list service polls /healthz for every canvas every few seconds; keep it out of the log.
@@ -3380,6 +3392,8 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
             if name not in ('canvas.js', 'canvas.css', 'i18n.js', 'preview.js'):
                 return self.send_error(404)
             return self.send_file(BUNDLE / 'assets' / name)
+        if path in ('/ds/tokens.css', '/ds/components.css', '/ds/components.js'):
+            return self.send_runtime_ds_file(path.rsplit('/', 1)[-1])
         try:
             config = read_project_config(self.root)[0]
             if path == '/api/project':
@@ -3448,7 +3462,8 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
         rev = (params.get('rev') or [''])[0]
         want = (params.get('start') or [''])[0]
         try:
-            body = render_mobile_page(mobile_boot(self.root, config, rev, want), self.lang_runtime()).encode('utf-8')
+            body = render_mobile_page(mobile_boot(self.root, config, rev, want), self.lang_runtime(),
+                                      self.root, self.canvas_base()).encode('utf-8')
             status = 200
         except CanvasError as error:
             body, status = mobile_missing_page().encode('utf-8'), error.status
@@ -3495,6 +3510,8 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
             return self.response(200, {'comments': snapshot_comments(snap)})
         if sub == 'design':
             return self.design_response(snap)
+        if sub.startswith('_ds/'):
+            return self.send_snapshot_ds_file(snap, sub.split('/', 1)[-1])
         target = snapshot_file(snap, sub)
         if target is None:
             return self.response(404, {'error': tr('s.noFile')})
@@ -3505,6 +3522,34 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
             self.send_body(200, body, 'text/html; charset=utf-8', ('Cache-Control', 'no-store'))
             return
         return self.send_file(target)
+
+    def send_runtime_ds_file(self, name):
+        runtime = self.lang_runtime()
+        data = read_installed_ds_file(runtime, name)
+        if data is None:
+            return self.send_error(404)
+        if name.endswith('.css') and ds_wants_phone_scope(urlparse(self.path).query):
+            data = scope_ds_css_for_phone(data.decode('utf-8')).encode('utf-8')
+        types = {
+            'tokens.css': 'text/css; charset=utf-8',
+            'components.css': 'text/css; charset=utf-8',
+            'components.js': 'text/javascript; charset=utf-8',
+        }
+        self.send_body(200, data, types.get(name, 'application/octet-stream'), ('Cache-Control', 'no-store'))
+
+    def send_snapshot_ds_file(self, snap, name):
+        target = snapshot_ds_file(snap, name)
+        if target is None:
+            return self.response(404, {'error': tr('s.noFile')})
+        data = target.read_bytes()
+        if name.endswith('.css') and ds_wants_phone_scope(urlparse(self.path).query):
+            data = scope_ds_css_for_phone(data.decode('utf-8')).encode('utf-8')
+        types = {
+            'tokens.css': 'text/css; charset=utf-8',
+            'components.css': 'text/css; charset=utf-8',
+            'components.js': 'text/javascript; charset=utf-8',
+        }
+        self.send_body(200, data, types.get(name, 'application/octet-stream'), ('Cache-Control', 'no-store'))
 
     def reject_snapshot_write(self):
         """Snapshots are history: every non-GET request on /api/snapshots* is refused."""
@@ -4440,6 +4485,446 @@ def validate_design_system_dir(path):
     return files, validate_design_system_files(files)
 
 
+# ---------------------------------------------------------------------------
+# Phase 2: bind a canvas to the mirror (project.json design_system), inject
+# host assets, freeze snapshots, and print an agent cheat sheet.
+# ---------------------------------------------------------------------------
+DS_ASSET_FILES = ('tokens.css', 'components.css', 'components.js')
+DS_PHONE_SCOPE = 'phone'
+
+
+def project_wants_design_system(config):
+    return isinstance(config, dict) and config.get('design_system') is True
+
+
+def design_system_installed(runtime):
+    dest = design_system_dir(runtime)
+    return all((dest / name).is_file() and not (dest / name).is_symlink() for name in DS_REQUIRED_FILES)
+
+
+def apply_new_design_system_flag(project_dir, runtime, explicit=None):
+    """Write project.json design_system for a newly created canvas.
+
+    explicit True/False comes from --design-system / --no-design-system.
+    When omitted, bind when a mirror is installed; otherwise leave the field off.
+    """
+    path = Path(project_dir) / 'project.json'
+    config = json.loads(path.read_text(encoding='utf-8'))
+    if explicit is True:
+        wanted = True
+    elif explicit is False:
+        wanted = False
+    elif design_system_installed(runtime):
+        wanted = True
+    else:
+        if 'design_system' in config:
+            config.pop('design_system', None)
+            path.write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+        return False
+    config['design_system'] = wanted
+    path.write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    return wanted
+
+
+def snapshot_ds_dir(snap):
+    folder = Path(snap) / '_ds'
+    if folder.is_symlink() or not folder.is_dir():
+        return None
+    tokens = folder / 'tokens.css'
+    components = folder / 'components.css'
+    if tokens.is_symlink() or not tokens.is_file() or components.is_symlink() or not components.is_file():
+        return None
+    return folder
+
+
+def copy_design_system_assets(source, dest, scope_phone=False):
+    """Copy tokens.css, components.css, and optional components.js into dest."""
+    source, dest = Path(source), Path(dest)
+    dest.mkdir(parents=True, exist_ok=True)
+    copied = []
+    for name in DS_ASSET_FILES:
+        src = source / name
+        if src.is_symlink() or not src.is_file():
+            continue
+        data = src.read_bytes()
+        if scope_phone and name.endswith('.css'):
+            data = scope_ds_css_for_phone(data.decode('utf-8')).encode('utf-8')
+        (dest / name).write_bytes(data)
+        copied.append(name)
+    return copied
+
+
+def freeze_snapshot_design_system(root, dest):
+    """Copy the live mirror into snapshots/<rev>/_ds/ when the canvas is bound."""
+    root, dest = Path(root), Path(dest)
+    try:
+        config = json.loads((root / 'project.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return False
+    if not project_wants_design_system(config):
+        return False
+    runtime = canvas_runtime_of(root)
+    source = design_system_dir(runtime)
+    if not design_system_installed(runtime):
+        return False
+    copy_design_system_assets(source, dest / '_ds', scope_phone=False)
+    return True
+
+
+def _css_skip_ws_comments(text, index):
+    n = len(text)
+    while index < n:
+        if text[index].isspace():
+            index += 1
+            continue
+        if text.startswith('/*', index):
+            end = text.find('*/', index + 2)
+            index = n if end < 0 else end + 2
+            continue
+        break
+    return index
+
+
+def _css_read_until(text, index, stop):
+    n = len(text)
+    quote = None
+    while index < n:
+        char = text[index]
+        if quote:
+            if char == '\\' and index + 1 < n:
+                index += 2
+                continue
+            if char == quote:
+                quote = None
+            index += 1
+            continue
+        if char in ('"', "'"):
+            quote = char
+            index += 1
+            continue
+        if text.startswith('/*', index):
+            end = text.find('*/', index + 2)
+            index = n if end < 0 else end + 2
+            continue
+        if char in stop:
+            return index
+        index += 1
+    return n
+
+
+def _css_matching_brace(text, open_index):
+    n = len(text)
+    depth = 0
+    index = open_index
+    quote = None
+    while index < n:
+        char = text[index]
+        if quote:
+            if char == '\\' and index + 1 < n:
+                index += 2
+                continue
+            if char == quote:
+                quote = None
+            index += 1
+            continue
+        if char in ('"', "'"):
+            quote = char
+            index += 1
+            continue
+        if text.startswith('/*', index):
+            end = text.find('*/', index + 2)
+            index = n if end < 0 else end + 2
+            continue
+        if char == '{':
+            depth += 1
+        elif char == '}':
+            depth -= 1
+            if depth == 0:
+                return index
+        index += 1
+    return n - 1
+
+
+def _scope_one_selector(selector):
+    raw = selector.strip()
+    if not raw:
+        return raw
+    lowered = raw.lower()
+    if lowered in (':root', 'html', 'body', ':root body', 'html body'):
+        return '.phone'
+    if lowered.startswith(':root'):
+        return '.phone' + raw[5:]
+    if lowered.startswith('html'):
+        rest = raw[4:]
+        if not rest or rest[0] in '[:.# ':
+            return '.phone' + rest
+    if lowered.startswith('body'):
+        rest = raw[4:]
+        if not rest or rest[0] in '[:.# ':
+            return '.phone' + rest
+    if raw.startswith('[data-theme'):
+        return '.phone' + raw
+    if raw.startswith('.phone'):
+        return raw
+    return '.phone ' + raw
+
+
+def _scope_selector_list(selectors):
+    parts = []
+    current = []
+    depth = 0
+    quote = None
+    for char in selectors:
+        if quote:
+            current.append(char)
+            if char == quote:
+                quote = None
+            continue
+        if char in ('"', "'"):
+            quote = char
+            current.append(char)
+            continue
+        if char in '([':
+            depth += 1
+        elif char in ')]':
+            depth = max(0, depth - 1)
+        if char == ',' and depth == 0:
+            parts.append(_scope_one_selector(''.join(current)))
+            current = []
+            continue
+        current.append(char)
+    if current:
+        parts.append(_scope_one_selector(''.join(current)))
+    return ', '.join(part for part in parts if part)
+
+
+def scope_ds_css_for_phone(css):
+    """Rewrite design-system CSS so it applies inside .phone and not host chrome."""
+    text = css or ''
+    out = []
+    index = 0
+    n = len(text)
+    while index < n:
+        start = index
+        index = _css_skip_ws_comments(text, index)
+        if index > start:
+            out.append(text[start:index])
+        if index >= n:
+            break
+        if text[index] == '@':
+            prelude_end = _css_read_until(text, index, '{;')
+            prelude = text[index:prelude_end]
+            at_name = prelude.split(None, 1)[0].lower()
+            if prelude_end < n and text[prelude_end] == ';':
+                out.append(text[index:prelude_end + 1])
+                index = prelude_end + 1
+                continue
+            if prelude_end >= n or text[prelude_end] != '{':
+                out.append(text[index:])
+                break
+            close = _css_matching_brace(text, prelude_end)
+            inner = text[prelude_end + 1:close]
+            if at_name in ('@media', '@supports', '@layer', '@container'):
+                out.append(prelude + '{' + scope_ds_css_for_phone(inner) + '}')
+            else:
+                out.append(text[index:close + 1])
+            index = close + 1
+            continue
+        sel_end = _css_read_until(text, index, '{')
+        if sel_end >= n or text[sel_end] != '{':
+            out.append(text[index:])
+            break
+        close = _css_matching_brace(text, sel_end)
+        out.append(_scope_selector_list(text[index:sel_end]))
+        out.append(text[sel_end:close + 1])
+        index = close + 1
+    return ''.join(out)
+
+
+def ds_wants_phone_scope(query):
+    values = parse_qs(query or '').get('scope') or []
+    return any(item == DS_PHONE_SCOPE for item in values)
+
+
+def ds_asset_href(path, scope_phone=True):
+    if scope_phone and path.endswith('.css'):
+        return path + ('&' if '?' in path else '?') + 'scope=phone'
+    return path
+
+
+def design_system_head_tags(tokens_href, components_href, js_href=None):
+    tags = [
+        '<link rel="stylesheet" href="%s" data-ui-ds="tokens">' % escape(tokens_href, quote=True),
+        '<link rel="stylesheet" href="%s" data-ui-ds="components">' % escape(components_href, quote=True),
+    ]
+    if js_href:
+        tags.append('<script src="%s" data-ui-ds="script"></script>' % escape(js_href, quote=True))
+    return ''.join(tags)
+
+
+def live_design_system_hrefs(runtime, canvas_base=''):
+    if not design_system_installed(runtime):
+        return None
+    prefix = '/ds/'
+    hrefs = {
+        'tokens': ds_asset_href(prefix + 'tokens.css'),
+        'components': ds_asset_href(prefix + 'components.css'),
+        'script': None,
+    }
+    js_path = design_system_dir(runtime) / 'components.js'
+    if js_path.is_file() and not js_path.is_symlink():
+        hrefs['script'] = prefix + 'components.js'
+    return hrefs
+
+
+def snapshot_design_system_hrefs(root, rev, canvas_base=''):
+    snap = snapshot_dir(root, rev)
+    folder = snapshot_ds_dir(snap) if snap is not None else None
+    if folder is None:
+        return None
+    base = canvas_base if isinstance(canvas_base, str) else ''
+    prefix = '%s/api/snapshots/%s/_ds/' % (base, rev)
+    hrefs = {
+        'tokens': ds_asset_href(prefix + 'tokens.css'),
+        'components': ds_asset_href(prefix + 'components.css'),
+        'script': None,
+    }
+    js_path = folder / 'components.js'
+    if js_path.is_file() and not js_path.is_symlink():
+        hrefs['script'] = prefix + 'components.js'
+    return hrefs
+
+
+def design_system_hrefs_for_page(root, runtime, rev=None, canvas_base=''):
+    root = Path(root)
+    if rev:
+        snap = snapshot_dir(root, rev)
+        project = snapshot_json(snap, 'project.json') if snap is not None else None
+        if not project_wants_design_system(project):
+            return None
+        return snapshot_design_system_hrefs(root, rev, canvas_base)
+    try:
+        config = json.loads((root / 'project.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    if not project_wants_design_system(config):
+        return None
+    return live_design_system_hrefs(runtime, canvas_base)
+
+
+def inject_design_system_assets(page, hrefs):
+    if not hrefs or not isinstance(page, str):
+        return page
+    tags = design_system_head_tags(hrefs['tokens'], hrefs['components'], None)
+    if '</head>' in page:
+        page = page.replace('</head>', tags + '</head>', 1)
+    else:
+        page = tags + page
+    script = hrefs.get('script')
+    if script:
+        tag = '<script src="%s" data-ui-ds="script"></script>' % escape(script, quote=True)
+        if '</body>' in page:
+            page = page.replace('</body>', tag + '</body>', 1)
+        else:
+            page += tag
+    return page
+
+
+def inject_host_design_system(page, root, runtime, rev=None, canvas_base=''):
+    hrefs = design_system_hrefs_for_page(root, runtime, rev, canvas_base)
+    return inject_design_system_assets(page, hrefs)
+
+
+def snapshot_ds_file(snap, name):
+    if name not in DS_ASSET_FILES:
+        return None
+    folder = snapshot_ds_dir(snap)
+    if folder is None:
+        return None
+    path = folder / name
+    if path.is_symlink() or not path.is_file():
+        return None
+    return path
+
+
+def _md_cell(value):
+    text = '' if value is None else str(value)
+    return text.replace('|', '\\|').replace('\n', ' ').strip()
+
+
+def render_ds_summary_markdown(runtime):
+    manifest = load_installed_design_system(runtime)
+    if not manifest:
+        return None
+    name = manifest.get('name') or 'Design system'
+    version = manifest.get('version') or ''
+    themes = manifest.get('themes') if isinstance(manifest.get('themes'), list) else []
+    lines = [
+        '# %s' % name,
+        '',
+        '- Version: %s' % (version or '(none)'),
+        '- Themes: %s' % (', '.join(str(item) for item in themes) or 'light'),
+        '',
+        '## Tokens',
+        '',
+        '| Token | Light | Dark | Description |',
+        '| --- | --- | --- | --- |',
+    ]
+    grouped = {}
+    for token in manifest.get('tokens') or []:
+        if not isinstance(token, dict) or not isinstance(token.get('name'), str):
+            continue
+        grouped.setdefault(token.get('category') or 'other', []).append(token)
+    for category in DS_TOKEN_CATEGORIES:
+        items = grouped.get(category) or []
+        if not items:
+            continue
+        lines.append('| **%s** | | | |' % category)
+        for token in items:
+            lines.append('| `%s` | %s | %s | %s |' % (
+                _md_cell(token.get('name')),
+                _md_cell(token.get('value')),
+                _md_cell(token.get('dark_value') or ''),
+                _md_cell(token.get('description') or ''),
+            ))
+    lines.extend(['', '## Components', ''])
+    for component in manifest.get('components') or []:
+        if not isinstance(component, dict):
+            continue
+        cid = component.get('id') or ''
+        title = component.get('name') or cid
+        desc = component.get('description') or ''
+        lines.append('### %s (`%s`)' % (title, cid))
+        if desc:
+            lines.append('')
+            lines.append(str(desc).strip())
+        for state in component.get('states') or []:
+            if not isinstance(state, dict):
+                continue
+            lines.append('')
+            lines.append('**%s**' % (state.get('name') or 'State'))
+            if state.get('description'):
+                lines.append('')
+                lines.append(str(state.get('description')).strip())
+            html = state.get('html')
+            if isinstance(html, str) and html.strip():
+                lines.append('')
+                lines.append('```html')
+                lines.append(html.strip())
+                lines.append('```')
+        lines.append('')
+    lines.extend([
+        '## Usage',
+        '',
+        '- Bound canvases (`project.json` `"design_system": true`) auto-inject `/ds/tokens.css` and `/ds/components.css`. Do not repeat those `<link>` tags in `frames/*.html`.',
+        '- Reuse the token variables and component classes / HTML skeletons above. Do not hardcode colours, spacing, or radii.',
+        '- Dark mode is `data-theme="dark"` on each `.phone`. The host sets that from `body.dark`; do not invent a separate dark-mode frame.',
+        '- Historical snapshots keep a frozen `_ds/` copy. Live mirror updates do not restyle old snapshots.',
+        '',
+    ])
+    return '\n'.join(lines)
+
+
 class ListHandler(Handler):
     """List page, list API, and every canvas under /c/<id>/. One process, one port."""
     def __init__(self, *args, ctx, **kwargs):
@@ -4507,6 +4992,8 @@ class ListHandler(Handler):
         data = read_installed_ds_file(self._list_ctx['runtime'], name)
         if data is None:
             return self.send_error(404)
+        if name.endswith('.css') and ds_wants_phone_scope(urlparse(self.path).query):
+            data = scope_ds_css_for_phone(data.decode('utf-8')).encode('utf-8')
         types = {
             'design-system.json': 'application/json; charset=utf-8',
             'tokens.css': 'text/css; charset=utf-8',
@@ -4514,6 +5001,12 @@ class ListHandler(Handler):
             'components.js': 'text/javascript; charset=utf-8',
         }
         self.send_body(200, data, types.get(name, 'application/octet-stream'), ('Cache-Control', 'no-store'))
+    def send_ds_summary(self):
+        text = render_ds_summary_markdown(self._list_ctx['runtime'])
+        if text is None:
+            return self.send_error(404)
+        self.send_body(200, text.encode('utf-8'), 'text/markdown; charset=utf-8',
+                       ('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff'))
     def send_ds_preview(self, component_id, state_index):
         query = parse_qs(urlparse(self.path).query)
         theme = (query.get('theme') or ['light'])[0]
@@ -4651,6 +5144,8 @@ class ListHandler(Handler):
                 return self.send_ds_page()
             if path == '/ds/spec.md':
                 return self.send_ds_spec()
+            if path == '/ds/summary.md':
+                return self.send_ds_summary()
             if path in ('/ds/design-system.json', '/ds/tokens.css', '/ds/components.css', '/ds/components.js'):
                 return self.send_ds_file(path.rsplit('/', 1)[-1])
             preview = DS_PREVIEW_RE.match(path)
@@ -4806,8 +5301,11 @@ class ListHandler(Handler):
             name = payload.get('name')
             if name is None:
                 name = REMOTE_DEFAULT_NAME
+            flag = payload.get('design_system') if isinstance(payload, dict) else None
+            if flag is not None and not isinstance(flag, bool):
+                raise CanvasError(tr('s.designSystemFlag'), 400)
             result = new_canvas(self._list_ctx['runtime'], name, bind=self._list_ctx.get('bind'),
-                                list_port=self._list_ctx.get('port'))
+                                list_port=self._list_ctx.get('port'), design_system=flag)
         except CanvasError as error:
             return self.reply(error.status, {'error': str(error)})
         finally:
@@ -5240,6 +5738,9 @@ def build_parser():
     p.add_argument('--project-path', help=tr('cli.projectPath'))
     p.add_argument('--from', dest='source', help=tr('cli.from'))
     p.add_argument('--created-by')
+    ds_group = p.add_mutually_exclusive_group()
+    ds_group.add_argument('--design-system', dest='design_system', action='store_true', default=None, help=tr('cli.designSystem'))
+    ds_group.add_argument('--no-design-system', dest='design_system', action='store_false', help=tr('cli.noDesignSystem'))
     bind_arg(p)
     p = add('serve', tr('cli.serve'))
     p.add_argument('--project-dir', type=Path, required=True, help=tr('cli.projectDir'))
@@ -5281,6 +5782,7 @@ def build_parser():
     ds_validate.add_argument('dir', type=Path, help=tr('cli.dsDir'))
     ds_push = ds_sub.add_parser('push', parents=[common], help=tr('cli.dsPush'))
     ds_push.add_argument('dir', type=Path, help=tr('cli.dsDir'))
+    ds_summary = ds_sub.add_parser('summary', parents=[common], help=tr('cli.dsSummary'))
     p = add('init', tr('cli.init'))
     p.add_argument('--project-dir', type=Path, required=True)
     for name, help_text in (('comments', tr('cli.comments')), ('reply', tr('cli.reply')), ('snapshot', tr('cli.snapshot'))):
@@ -5309,6 +5811,14 @@ def dispatch_ds(args, runtime):
         lang = args.lang or current_lang()
         sys.stdout.write(ds_spec_markdown(lang))
         if not ds_spec_markdown(lang).endswith('\n'):
+            sys.stdout.write('\n')
+        return
+    if action == 'summary':
+        text = render_ds_summary_markdown(runtime)
+        if text is None:
+            fail(tr('s.dsMissing'), 1)
+        sys.stdout.write(text)
+        if not text.endswith('\n'):
             sys.stdout.write('\n')
         return
     source = args.dir.expanduser().resolve()
@@ -5350,7 +5860,8 @@ def dispatch(args, parser):
     if command == 'ensure-list':
         return emit(ensure_list(runtime, list_port, args.bind, args.restart_if_outdated))
     if command == 'new':
-        return emit(new_canvas(runtime, args.name, args.project_path, args.source, args.created_by, args.bind, list_port))
+        return emit(new_canvas(runtime, args.name, args.project_path, args.source, args.created_by, args.bind, list_port,
+                               getattr(args, 'design_system', None)))
     if command == 'lock':
         return emit(set_canvas_lock(runtime, args.canvas, True))
     if command == 'unlock':

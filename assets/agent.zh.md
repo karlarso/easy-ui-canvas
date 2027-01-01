@@ -161,7 +161,7 @@ uic create '我的画布' --server <origin>
 python3 "<runtime>/app/scripts/canvas.py" new --name '我的画布' --runtime-dir "<runtime>" --list-port <port> --bind "<bind>"
 ```
 
-可选 `--from example`、`--from example-en`、`--from example-zh`，或 `--from <项目目录>`，以及 `--project-path <仓库备注>`。编号在这个运行目录里从 `#1`、`#2` 往下计。`new` 从 `--from` 复制 `project.json`、`DESIGN.md`（若有）、`README.md`（若有）、`frames/` 和 `media/`。不复制 `pages/`、`previews/`、`index.html` 或 `HANDOFF.md`。
+可选 `--from example`、`--from example-en`、`--from example-zh`，或 `--from <项目目录>`，以及 `--project-path <仓库备注>`。编号在这个运行目录里从 `#1`、`#2` 往下计。`new` 从 `--from` 复制 `project.json`、`DESIGN.md`（若有）、`README.md`（若有）、`frames/` 和 `media/`。不复制 `pages/`、`previews/`、`index.html` 或 `HANDOFF.md`。已安装设计系统镜像时，`new` 和 `uic create` 会把 `project.json` 写成 `"design_system": true`。用 `--no-design-system` 关闭，或用 `--design-system` 明确打开。
 
 读返回的 `urls`、绝对路径 `dir`、`id` 和 `display_id`。再把示例帧换成使用者的设计。使用者说的名字对上多块画布时，先问再改。
 
@@ -170,7 +170,7 @@ python3 "<runtime>/app/scripts/canvas.py" new --name '我的画布' --runtime-di
 画布根目录：`<runtime>/canvases/<id>/`（`new` 返回的绝对 `dir`，或 `<runtime>/canvases/` 加上列表里的 `dir` 名）。旧的 `canvases/<port>-<id>/` 仍会读取。
 
 - `canvas.json` — 列表元数据。`id` 是存储形式。不要改 `id` 或 `id_scheme`。`name` 只能通过改名来改。`locked`（布尔值，缺了就是未锁定）和 `locked_at`（锁定时写入，解锁后为 null 或不写）留在这个文件里。归档时写入 `archived_at`，恢复后去掉。`locked_at` 和 `archived_at` 不能同时有效。改名会保留锁定字段。不要另建锁定清单。
-- `project.json` — 设计。`id` 是项目 id（保持不变）。改名之后 `name` 必须和 `canvas.json` 一致。`revision` 是字符串，例如 `v1`。`frames` 是非空数组，每项 `{id, title, width, height, path, group?, state?}`。`path` 是 `frames/` 下的 `.html`。宽高是 CSS 像素，100–4000。可选 `flow_start`（帧 id）、`columns`（默认 3）、`notes`。
+- `project.json` — 设计。`id` 是项目 id（保持不变）。改名之后 `name` 必须和 `canvas.json` 一致。`revision` 是字符串，例如 `v1`。`frames` 是非空数组，每项 `{id, title, width, height, path, group?, state?}`。`path` 是 `frames/` 下的 `.html`。宽高是 CSS 像素，100–4000。可选 `flow_start`（帧 id）、`columns`（默认 3）、`notes`。可选布尔值 `design_system`（省略时视为 false）：为 true 时，宿主会注入镜像的 CSS/JS，帧应复用 token 和组件。
 - `frames/*.html` — 声明式片段。需要跨版本跟踪的元素加上 `data-ui-id` 和 `data-ui-label`。id 在一帧内唯一，同一元素在各版本里保持不变。不要使用 `data-ui-id="screen"`；这个名字留给整帧。CSS 用 `[data-frame-id="<帧 id>"]` 限定范围。不要全局 CSS，不要全局 id，不要脚本（脚本不会执行）。宿主按钮、SVG 图标和表单控件的样式不会作用到 `.phone` 或便签内部；这些尺寸和外观写在帧自己的样式里。不要画手机系统装饰（时钟、电量、信号、刘海、状态栏、首页指示条）。不要定义 `--canvas-fg` 或 `--canvas-muted`。
 - `media/` — 设计自己的图片。引用路径是 `/project/media/<file>`。
 - `DESIGN.md` — **当前版本**的设计与功能说明（给人只读，给设计迭代和开发交付使用；详见下文「设计文档：`DESIGN.md`」）。只写当前这一版的设计与功能，**不要**写入版本历史；每次 `snapshot` 会把当时的 `DESIGN.md` 归档进 `snapshots/<revision>/DESIGN.md`。`GET <canvas-origin>/api/design` 返回 `{"markdown":"..."}` 或 `{"markdown":null}`（依赖可读的 `project.json`；过大为 413）。
@@ -286,7 +286,7 @@ GET <origin>/ds/spec.md?lang=en
 GET <origin>/ds/spec.md?lang=zh
 ```
 
-规范写明了必需文件（`design-system.json`、`tokens.css`、`components.css`，以及可选的 `components.js`）、JSON 结构、`:root` / `[data-theme="dark"]` 规则、校验门槛和命令行。先生成能通过校验的目录，再推送。安装镜像时不要改画布、`canvas.json`、`project.json`、快照或 ZIP 导出。
+规范写明了必需文件（`design-system.json`、`tokens.css`、`components.css`，以及可选的 `components.js`）、JSON 结构、`:root` / `[data-theme="dark"]` 规则、校验门槛和命令行。先生成能通过校验的目录，再推送。安装镜像不会改写已有画布。要绑定画布，在 `project.json` 写 `"design_system": true`。
 
 ```bash
 uic ds spec --server <origin>
@@ -303,6 +303,18 @@ python3 "<runtime>/app/scripts/canvas.py" ds push ./my-design-system --runtime-d
 ```
 
 `PUT <origin>/api/design-system` 使用与其他远程写入相同的 `UI_CANVAS_TOKEN`。推送失败时，上一份镜像保持不变。镜像文件也可以从 `/ds/design-system.json`、`/ds/tokens.css`、`/ds/components.css` 和 `/ds/components.js` 读取。
+
+已安装镜像时，画帧之前先读这份速查表：
+
+```text
+GET <origin>/ds/summary.md
+```
+
+```bash
+uic ds summary --server <origin>
+```
+
+绑定画布（`"design_system": true`）时，宿主会自动注入 `/ds/tokens.css` 和 `/ds/components.css`（若有还有 `components.js`）。不要在 `frames/*.html` 里再写这些 `<link>`。复用速查表里的 token 变量和组件 HTML。不要写死颜色、间距或圆角。深色模式是每个 `.phone` 上的 `data-theme="dark"`，由画布的浅色 / 深色开关同步。快照会冻结 `_ds/`，之后更新镜像不会改写历史版本。
 
 ## 语言
 
