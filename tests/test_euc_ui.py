@@ -33,9 +33,9 @@ TOKENS = {
     '--euc-line2': ('#d5d9de', '#3b444c'),
     '--euc-fg': ('#2c3a45', '#c9d1d8'),
     '--euc-muted': ('#56626c', '#b4bdc5'),
-    '--euc-accent': ('#1385d8', '#4a96ce'),
-    '--euc-accent-fg': ('#ffffff', '#0d1216'),
-    '--euc-link': ('#0f72bd', '#6fb5e3'),
+    '--euc-accent': ('#2563eb', '#3b82f6'),
+    '--euc-accent-fg': ('#ffffff', '#ffffff'),
+    '--euc-link': ('#2563eb', '#60a5fa'),
     '--euc-stage': ('#e7eaee', '#15191d'),
     '--euc-dot': ('#d1d6dc', '#2e353b'),
 }
@@ -94,7 +94,7 @@ class EucUiTokenTest(unittest.TestCase):
             'm14.622 17.897-10.68-2.913',
             'M18.376 2.622a1 1 0 1 1 3.002 3.002L17.36 9.643a.5.5 0 0 0 0 .707l.944.944a2.41 2.41 0 0 1 0 3.408l-.944.944a.5.5 0 0 1-.707 0L8.354 7.348a.5.5 0 0 1 0-.707l.944-.944a2.41 2.41 0 0 1 3.408 0l.944.944a.5.5 0 0 0 .707 0z',
             'M9 8c-1.804 2.71-3.97 3.46-6.583 3.948a.507.507 0 0 0-.302.819l7.32 8.883a1 1 0 0 0 1.185.204C12.735 20.405 16 16.792 16 15',
-            '#1385d8',
+            '#2563eb',
         ):
             self.assertIn(needle, icon)
         self.assertNotIn('Ⅱ', CANVAS_HTML)

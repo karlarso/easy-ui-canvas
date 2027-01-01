@@ -10,6 +10,7 @@
 - 画布「添加评论」按钮组保持同一条 30px 外边框，各段高度一致，分隔线对齐，浅色和深色模式都如此。
 - 评论侧栏、写评论弹窗和其他宿主对话框改用同一套间距、圆角和边框。评论状态改成路径旁的小标签，行内操作改为文字按钮。
 - Agent 指南页 `/agent` 和手机预览 `/m/` 也加载共用样式，并使用同一套产品图标。
+- 强调色改回线上列表页的亮蓝 `#2563eb`，网站图标底色也使用同一蓝色。
 
 ## English
 
@@ -21,3 +22,4 @@
 - The canvas Add comment group keeps one 30px outer border, even segment heights, and aligned dividers in light and dark mode.
 - The comments panel, comment composer, and other host dialogs share the same spacing, radius, and borders. Comment status is a compact pill beside the element path, and row actions are text buttons.
 - The Agent guide at `/agent` and the phone preview at `/m/` load the shared stylesheet and use the same product icon.
+- The accent color is the production list-page blue `#2563eb`, and the favicon badge uses the same blue.

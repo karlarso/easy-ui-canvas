@@ -750,7 +750,7 @@ def mobile_missing_page():
     return ('<!doctype html><html lang="' + current_lang() + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
             '<link rel="stylesheet" href="/tool/euc-ui.css">'
             '<title>' + escape(tr('s.mobileMissingTitle')) + '</title></head><body style="margin:0;font:15px/1.6 -apple-system,BlinkMacSystemFont,sans-serif;padding:32px 24px;background:var(--euc-surface,#fff);color:var(--euc-fg,#2c3a45)">'
-            '<p>' + escape(tr('s.mobileMissingBody')) + '</p><p><a href="/m/" style="color:var(--euc-link,#0f72bd)">' + escape(tr('s.mobileOpenLatest')) + '</a></p></body></html>')
+            '<p>' + escape(tr('s.mobileMissingBody')) + '</p><p><a href="/m/" style="color:var(--euc-link,#2563eb)">' + escape(tr('s.mobileOpenLatest')) + '</a></p></body></html>')
 
 def list_snapshots(root, current_revision=None):
     """Cheap summaries (two small JSON reads per snapshot), newest version number first."""
