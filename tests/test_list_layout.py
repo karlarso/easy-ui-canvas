@@ -159,10 +159,10 @@ class ListLayoutMarkupTest(unittest.TestCase):
     def test_table_cells_stay_on_one_line_and_truncate(self):
         compact = re.sub(r'\s+', '', HTML)
         self.assertIn('table-layout:fixed', compact)
-        self.assertIn('th,td{text-align:left;padding:12px10px;border-bottom:1pxsolidvar(--euc-line);vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:22px}', compact)
+        self.assertIn('th,td{text-align:left;padding:010px;border-bottom:1pxsolidvar(--euc-line);vertical-align:middle;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:22px;height:46px}', compact)
         self.assertIn('background:var(--euc-surface)', compact)
         self.assertIn('table{width:100%;border-collapse:collapse;background:transparent;border:0;border-radius:0;overflow:visible;table-layout:fixed;box-shadow:none}', compact)
-        self.assertIn('.head-bar{display:flex;align-items:center;gap:12px16px;min-height:var(--euc-list-bar-h);height:var(--euc-list-bar-h)', compact)
+        self.assertIn('.head-bar{display:flex;align-items:center;gap:20px;min-height:var(--euc-list-bar-h);height:var(--euc-list-bar-h)', compact)
         self.assertIn('.row-actions{display:flex;flex-wrap:nowrap', compact)
         self.assertNotIn('overflow-x:auto', compact)
         self.assertNotIn('overflow-x:scroll', compact)
