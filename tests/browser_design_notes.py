@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 """Optional headless-browser test for "Design notes": the toolbar button opens a read-only dialog that renders the canvas's DESIGN.md (headings, lists,
-table, code, link; HTML escaped, images are not requested), the button is hidden when there is no DESIGN.md, history versions show the DESIGN.md kept
-in their snapshot (hidden when the snapshot has none), both languages, narrow screens, and /m/ is unchanged. Throw-away canvases in a temporary
+table, code, link; HTML escaped, images are not requested), the button stays visible when there is no DESIGN.md and a click shows a toast, history versions show the DESIGN.md kept
+in their snapshot (a missing snapshot copy toasts), both languages, narrow screens, and /m/ is unchanged. Throw-away canvases in a temporary
 runtime. Needs `pip install playwright` and a Chromium/Chrome (env UIC_CHROME=/path/to/chrome); skips itself otherwise.
 Run: python3 tests/browser_design_notes.py"""
 import json
@@ -109,18 +109,26 @@ class DesignNotes(test_server.ServerTest):
         page.wait_for_timeout(300)
         return page
 
+    def notes_selector(self, page):
+        width = (page.viewport_size or {}).get('width', 1440)
+        return '#more-design-notes' if width <= 700 else '#design-notes'
+
     def button_visible(self, page):
-        page.click('#canvas-more')
-        visible = page.locator('#design-notes').is_visible()
-        page.keyboard.press('Escape')
-        page.evaluate("document.getElementById('canvas-more-menu').hidden=true")
-        return visible
+        selector = self.notes_selector(page)
+        if selector == '#more-design-notes':
+            page.click('#canvas-more')
+            visible = page.locator(selector).is_visible()
+            page.keyboard.press('Escape')
+            page.evaluate("document.getElementById('canvas-more-menu').hidden=true")
+            return visible
+        return page.locator(selector).is_visible()
 
     def open_dialog(self, page):
-        if page.locator('#canvas-more-menu').is_hidden():
+        selector = self.notes_selector(page)
+        if selector == '#more-design-notes' and page.locator('#canvas-more-menu').is_hidden():
             page.click('#canvas-more')
-        page.wait_for_selector('#design-notes', state='visible')
-        page.click('#design-notes')
+        page.wait_for_selector(selector, state='visible')
+        page.click(selector)
         page.evaluate("document.getElementById('canvas-more-menu').hidden=true")
         page.wait_for_selector('#design-dialog[open]')
 
@@ -133,9 +141,8 @@ class DesignNotes(test_server.ServerTest):
     def test_button_opens_dialog_with_rendered_design_md(self):
         page = self.open()
         self.assertTrue(self.button_visible(page))
-        page.click('#canvas-more')
         self.assertEqual(page.inner_text('#design-notes'), 'Design notes')
-        page.evaluate("document.getElementById('canvas-more-menu').hidden=true")
+        self.assertFalse(page.locator('#design-notes').evaluate("el => !!el.closest('#canvas-more-menu')"))
         self.open_dialog(page)
         self.assertEqual(page.inner_text('#dn-title'), 'Design notes')
         self.assertIn('read-only', page.inner_text('#dn-sub'))
@@ -208,22 +215,26 @@ class DesignNotes(test_server.ServerTest):
             (self.cdir / 'DESIGN.md').write_text(original, encoding='utf-8')
 
     # --- no DESIGN.md --------------------------------------------------------------------------------------------------
-    def test_button_is_hidden_without_design_md(self):
+    def test_button_stays_visible_without_design_md_and_toasts(self):
         page = self.open(self.other_url)
         page.wait_for_timeout(300)
-        self.assertFalse(self.button_visible(page))
-        self.assertTrue(page.evaluate("document.getElementById('design-notes').hidden"))
+        self.assertTrue(self.button_visible(page))
+        self.assertFalse(page.evaluate("document.getElementById('design-notes').hidden"))
+        page.click('#design-notes')
+        page.wait_for_function("document.getElementById('toast').textContent.includes('DESIGN.md')")
+        self.assertIn('No design notes (DESIGN.md) for this canvas yet', page.inner_text('#toast'))
+        self.assertFalse(page.evaluate("document.getElementById('design-dialog').open"))
         self.assertEqual(page.errors, [])  # no failed request is logged for a canvas without DESIGN.md
 
-    def test_removed_design_md_hides_the_button_on_click(self):
+    def test_removed_design_md_toasts_and_keeps_the_button(self):
         saved = (self.cdir / 'DESIGN.md').read_text(encoding='utf-8')
         try:
             page = self.open()
             self.assertTrue(self.button_visible(page))
             (self.cdir / 'DESIGN.md').unlink()
-            page.click('#canvas-more')
             page.click('#design-notes')
-            page.wait_for_function("document.getElementById('design-notes').hidden")
+            page.wait_for_function("document.getElementById('toast').textContent.includes('DESIGN.md')")
+            self.assertFalse(page.evaluate("document.getElementById('design-notes').hidden"))
             self.assertFalse(page.evaluate("document.getElementById('design-dialog').open"))
         finally:
             (self.cdir / 'DESIGN.md').write_text(saved, encoding='utf-8')
@@ -235,9 +246,7 @@ class DesignNotes(test_server.ServerTest):
         self.assertEqual(page.locator('#dn-body h3').inner_text(), 'Checkout redesign · r2')
         page.keyboard.press('Escape')
         self.open_history(page, 'r1')
-        page.click('#canvas-more')
         page.wait_for_selector('#design-notes', state='visible')
-        page.evaluate("document.getElementById('canvas-more-menu').hidden=true")
         self.open_dialog(page)
         self.assertEqual(page.locator('#dn-body h3').inner_text(), 'Old notes')
         self.assertIn('r1', page.inner_text('#dn-sub'))
@@ -249,14 +258,17 @@ class DesignNotes(test_server.ServerTest):
         self.assertEqual(page.locator('#dn-body h3').inner_text(), 'Checkout redesign · r2')
         self.assertEqual(page.errors, [])
 
-    def test_history_without_design_md_hides_the_button(self):
+    def test_history_without_design_md_keeps_the_button_and_toasts(self):
         page = self.open()
         self.assertTrue(self.button_visible(page))
         self.open_history(page, 'r0')
-        page.wait_for_function("document.getElementById('design-notes').hidden")
-        self.assertFalse(self.button_visible(page))
+        self.assertTrue(self.button_visible(page))
+        self.assertFalse(page.evaluate("document.getElementById('design-notes').hidden"))
+        page.click('#design-notes')
+        page.wait_for_function("document.getElementById('toast').textContent.includes('DESIGN.md')")
+        self.assertFalse(page.evaluate("document.getElementById('design-dialog').open"))
         page.click('#history-back')
-        page.wait_for_function("!document.getElementById('design-notes').hidden")
+        page.wait_for_function("!document.body.classList.contains('history-mode')")
         self.assertTrue(self.button_visible(page))
 
     def test_history_deep_link_loads_the_snapshot_design_md(self):

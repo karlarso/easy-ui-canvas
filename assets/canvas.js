@@ -668,7 +668,7 @@ async function openExportDialog(){
 async function confirmExport(){
  const row=exportRows[exportIndex];if(!row||$('export-confirm').disabled)return;
  const button=$('export-ui');
- $('export-confirm').disabled=true;button.disabled=true;button.textContent=tr('c.exporting');
+ $('export-confirm').disabled=true;button.disabled=true;const exportLabel=button.querySelector('span');if(exportLabel)exportLabel.textContent=tr('c.exporting');else button.textContent=tr('c.exporting');
  try{
   const res=await fetch(canvasApi(exportRequestPath(row)));
   if(!res.ok){let msg='';try{msg=(await res.json()).error}catch{}throw new Error(msg||tr('c.exportFailed'))}
@@ -677,7 +677,7 @@ async function confirmExport(){
   download(await res.blob(),filename);toast(tr('c.exported',{n:res.headers.get('X-UI-Frame-Count')||project.frames.length}));
   closeExportDialog();
  }catch(e){toast(e.message);if(exportDialog.open)$('export-confirm').disabled=false}
- finally{button.disabled=false;button.textContent=tr('h.export_short')}
+ finally{button.disabled=false;const exportLabel=button.querySelector('span');if(exportLabel)exportLabel.textContent=tr('h.export_short');else button.textContent=tr('h.export_short')}
 }
 $('export-ui').onclick=()=>{const menu=$('canvas-more-menu'),more=$('canvas-more');if(menu)menu.hidden=true;if(more)more.setAttribute('aria-expanded','false');openExportDialog()};
 $('export-confirm').onclick=confirmExport;
@@ -686,7 +686,7 @@ $('export-close').onclick=closeExportDialog;
 exportDialog.addEventListener('cancel',()=>{exportTicket++});
 exportDialog.addEventListener('click',e=>{if(e.target!==exportDialog)return;const r=exportDialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeExportDialog()});
 let listPort=4042,remoteWriteEnabled=false;const refInfo={canvasId:'',rev:''};const loadListPort=()=>fetch(canvasApi('/healthz'),{cache:'no-store'}).then(r=>r.json()).then(h=>{if(h&&h.list_port)listPort=h.list_port;if(h&&typeof h.display_id==='string'&&h.display_id)refInfo.canvasId=h.display_id;else if(h&&typeof h.id==='string')refInfo.canvasId=h.id;remoteWriteEnabled=!!(h&&h.remote_write_enabled)}).catch(()=>{});loadListPort();
-$('services').onclick=()=>{window.open('/','_blank','noopener');loadListPort()};$('shortcuts').onclick=()=>{$('shortcuts-dialog').showModal()};$('close-shortcuts').onclick=()=>{$('shortcuts-dialog').close()};
+$('services').onclick=()=>{window.open('/','_blank','noopener');loadListPort()};$('shortcuts').onclick=()=>{const menu=$('canvas-more-menu'),more=$('canvas-more');if(menu)menu.hidden=true;if(more)more.setAttribute('aria-expanded','false');$('shortcuts-dialog').showModal()};$('close-shortcuts').onclick=()=>{$('shortcuts-dialog').close()};
 $('zoom-out').onclick=()=>centerZoom(scale/1.2);$('zoom-in').onclick=()=>centerZoom(scale*1.2);
 // Zoom dropdown: the same fit / centerZoom functions the old buttons used; the button label follows the scale (apply()).
 const zoomBtn=$('zoom-trigger'),zoomMenu=$('zoom-menu');
@@ -1041,25 +1041,24 @@ async function fetchDesign(rev){
  const data=await res.json();return typeof data.markdown==='string'?data.markdown:null;
 }
 async function syncDesignButton(){
- if(UIC){dnBtn.hidden=false;syncToolbarHeight();return}
- const want=historyIsLive?null:historyRev;let md=null;
- try{md=await fetchDesign(want)}catch{md=null}
- if((historyIsLive?null:historyRev)===want&&dnBtn.hidden!==(typeof md!=='string')){dnBtn.hidden=typeof md!=='string';syncToolbarHeight()}
+ dnBtn.hidden=false;
+ const moreNotes=$('more-design-notes');if(moreNotes)moreNotes.hidden=false;
+ syncToolbarHeight();
 }
 dnBtn.onclick=async()=>{
  if(UIC){
   endWheelRound();
   const md=await fetchDesign(null);
+  if(md===null){toast(tr('c.designNone'));return}
   $('dn-sub').textContent=tr('c.designSubExport',{rev:project.revision||''});
   const body=$('dn-body');
-  if(md===null)body.textContent=tr('c.designMissing');
-  else if(!String(md).trim())body.textContent=tr('c.designEmpty');
+  if(!String(md).trim())body.textContent=tr('c.designEmpty');
   else body.innerHTML=renderDesignMd(md);
   body.scrollTop=0;dnDialog.showModal();return;
  }
  const rev=historyIsLive?null:historyRev;
  try{
-  const md=await fetchDesign(rev);if(md===null){dnBtn.hidden=true;return}
+  const md=await fetchDesign(rev);if(md===null){toast(tr('c.designNone'));return}
   endWheelRound();
   $('dn-sub').textContent=historyRev?tr('c.designSubHist',{rev:historyRev}):tr('c.designSubLive');
   const body=$('dn-body');if(md.trim())body.innerHTML=renderDesignMd(md);else{body.textContent=tr('c.designEmpty')}
@@ -1603,11 +1602,12 @@ function syncCanvasChrome(){
 function bindCanvasChrome(){
  const more=$('canvas-more'),menu=$('canvas-more-menu');
  if(more&&menu){
-  more.onclick=e=>{e.stopPropagation();const open=menu.hidden;menu.hidden=!open;more.setAttribute('aria-expanded',String(open));if(open){const r=more.getBoundingClientRect();menu.style.top=(r.bottom+4)+'px';menu.style.left=Math.max(8,r.right-156)+'px'}};
+  more.onclick=e=>{e.stopPropagation();const open=menu.hidden;menu.hidden=!open;more.setAttribute('aria-expanded',String(open));if(open){const r=more.getBoundingClientRect();menu.style.top=(r.bottom+4)+'px';menu.style.left=Math.max(8,r.right-menu.offsetWidth)+'px'}};
   document.addEventListener('click',e=>{if(!menu.hidden&&!e.target.closest('#canvas-more-menu')&&!e.target.closest('#canvas-more')){menu.hidden=true;more.setAttribute('aria-expanded','false')}});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){menu.hidden=true;more.setAttribute('aria-expanded','false')}});
  }
  if($('more-rename'))$('more-rename').onclick=()=>{menu.hidden=true;startBrandRename()};
+ if($('more-design-notes'))$('more-design-notes').onclick=()=>{menu.hidden=true;if(more)more.setAttribute('aria-expanded','false');dnBtn.click()};
  if($('more-fit'))$('more-fit').onclick=()=>{menu.hidden=true;fit()};
  if($('pill-tile'))$('pill-tile').onclick=()=>setView('tile');
  if($('pill-flow'))$('pill-flow').onclick=()=>setView('flow');

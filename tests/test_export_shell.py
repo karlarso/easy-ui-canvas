@@ -288,9 +288,7 @@ def browser(base, root, live_zip, old_index, live_project):
             assert got['notes'] == expected['notes'], (got['notes'], expected['notes'])
             assert got['groups'] == ['Now']
             assert 'DESIGN-LIVE' not in page.locator('#design-dialog').inner_text()
-            page.evaluate("document.getElementById('canvas-more-menu').hidden=false")
             page.click('#design-notes')
-            page.evaluate("document.getElementById('canvas-more-menu').hidden=true")
             page.wait_for_selector('#design-dialog[open]')
             assert 'DESIGN-LIVE' in page.locator('#dn-body').inner_text()
             page.keyboard.press('Escape')

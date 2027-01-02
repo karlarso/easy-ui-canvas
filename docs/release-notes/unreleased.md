@@ -11,6 +11,7 @@
 - 画布缩放只改变画板。工具栏、评论面板和窄屏底栏保持原来的大小；流程视图里 Ctrl/⌘ 加滚轮或加减键也不会把整页放大。
 - 打开评论面板后，画板会上移，避免小地图挡住画面。
 - 画布顶栏不再单独放「导出」。桌面和窄屏都从右侧「更多」菜单打开导出。
+- 桌面画布顶栏在「更多」前始终显示「设计说明」。窄屏仍从「更多」打开。没有 `DESIGN.md` 时，点击会提示「当前画布还没有设计说明（DESIGN.md）」。画布和列表的「更多」菜单项都带图标。
 
 ## English
 
@@ -23,3 +24,4 @@
 - Canvas zoom changes only the board. The toolbar, comments panel, and narrow bottom bar keep their size. In Flow view, Ctrl/⌘ with the wheel or with plus and minus no longer zooms the whole page.
 - Opening the comments panel shifts the board so the minimap does not cover a phone.
 - The canvas bar no longer has a separate Export button. Desktop and narrow screens open Export from the More menu.
+- The desktop bar always shows Design notes before More. A narrow canvas still opens Design notes from More. If the canvas has no `DESIGN.md`, the click shows a toast. Canvas and list More menu items include icons.
