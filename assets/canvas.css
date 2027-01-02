@@ -471,6 +471,60 @@ body.flow-mode #board>.board-note{display:none}
 .frame-title .frame-actions svg{width:16px;height:16px}
 #flow-bar .fb-copy-ref{margin-left:8px;font-size:11px;line-height:16px;padding:0 7px;border-radius:6px;vertical-align:baseline;height:24px}
 
+/* Outer .frame is the host shell (title bar + .phone). data-frame-id sits on that article, so
+   frame CSS on [data-frame-id] must not stretch or paint the shell or the title. Custom
+   properties (--*) still inherit into .phone. Screen background, color, padding, height and
+   overflow belong on [data-frame-id] .phone or an inner root. Do not reset position, display,
+   transform or width: Tile keeps absolute placement, Flow keeps position:static, /m/ keeps
+   #m-frame height from layout(). */
+#board>article.frame,
+#board>.frame,
+body.dark #board>article.frame,
+body.dark #board>.frame,
+body.flow-mode #board>article.frame,
+body.flow-mode #board>.frame,
+article.design-frame{
+  height:auto!important;
+  min-height:0!important;
+  max-height:none!important;
+  padding:0!important;
+  border:0!important;
+  background:transparent!important;
+  background-color:transparent!important;
+  background-image:none!important;
+  box-shadow:none!important;
+  overflow:visible!important;
+  color:var(--canvas-fg)!important
+}
+#board>article.frame>.frame-title,
+#board>.frame>.frame-title,
+body.dark #board>article.frame>.frame-title,
+body.dark #board>.frame>.frame-title{
+  color:var(--canvas-fg)!important;
+  background:transparent!important;
+  background-color:transparent!important;
+  background-image:none!important;
+  box-shadow:none!important
+}
+#board>article.frame>.frame-title h2,
+#board>.frame>.frame-title h2{color:var(--canvas-fg)!important}
+#board>article.frame>.frame-title p,
+#board>.frame>.frame-title p{color:var(--canvas-muted)!important}
+#m-frame,
+#m-frame.frame,
+body.dark #m-frame,
+body.dark #m-frame.frame{
+  min-height:0!important;
+  max-height:none!important;
+  padding:0!important;
+  border:0!important;
+  background:transparent!important;
+  background-color:transparent!important;
+  background-image:none!important;
+  box-shadow:none!important;
+  overflow:visible!important
+}
+
 /* Narrow tile: two columns, vertical pan, no page-level horizontal overflow. */
 @media(max-width:700px){
   body{overflow-x:hidden}

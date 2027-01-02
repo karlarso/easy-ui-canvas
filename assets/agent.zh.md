@@ -171,7 +171,7 @@ python3 "<runtime>/app/scripts/canvas.py" new --name '我的画布' --runtime-di
 
 - `canvas.json` — 列表元数据。`id` 是存储形式。不要改 `id` 或 `id_scheme`。`name` 只能通过改名来改。`locked`（布尔值，缺了就是未锁定）和 `locked_at`（锁定时写入，解锁后为 null 或不写）留在这个文件里。归档时写入 `archived_at`，恢复后去掉。`locked_at` 和 `archived_at` 不能同时有效。改名会保留锁定字段。不要另建锁定清单。
 - `project.json` — 设计。`id` 是项目 id（保持不变）。改名之后 `name` 必须和 `canvas.json` 一致。`revision` 是字符串，例如 `v1`。`frames` 是非空数组，每项 `{id, title, width, height, path, group?, state?}`。`path` 是 `frames/` 下的 `.html`。宽高是 CSS 像素，100–4000。可选 `flow_start`（帧 id）、`columns`（默认 3）、`notes`。
-- `frames/*.html` — 声明式片段。需要跨版本跟踪的元素加上 `data-ui-id` 和 `data-ui-label`。id 在一帧内唯一，同一元素在各版本里保持不变。不要使用 `data-ui-id="screen"`；这个名字留给整帧。CSS 用 `[data-frame-id="<帧 id>"]` 限定范围。不要全局 CSS，不要全局 id，不要脚本（脚本不会执行）。宿主按钮、SVG 图标和表单控件的样式不会作用到 `.phone` 或便签内部；这些尺寸和外观写在帧自己的样式里。不要画手机系统装饰（时钟、电量、信号、刘海、状态栏、首页指示条）。不要定义 `--canvas-fg` 或 `--canvas-muted`。
+- `frames/*.html` — 声明式片段。需要跨版本跟踪的元素加上 `data-ui-id` 和 `data-ui-label`。id 在一帧内唯一，同一元素在各版本里保持不变。不要使用 `data-ui-id="screen"`；这个名字留给整帧。CSS 用 `[data-frame-id="<帧 id>"]` 限定范围。这个属性在外层 `<article class="frame">` 上，包含手机上方的标题栏。`[data-frame-id="<帧 id>"]` 只用来限定选择器，以及定义 `--*` CSS 自定义属性。画面级的 `background`、`color`、`padding`、`height`、`overflow` 必须写在 `[data-frame-id="<帧 id>"] .phone` 或内部根容器上。不要全局 CSS，不要全局 id，不要脚本（脚本不会执行）。宿主按钮、SVG 图标和表单控件的样式不会作用到 `.phone` 或便签内部；这些尺寸和外观写在帧自己的样式里。不要画手机系统装饰（时钟、电量、信号、刘海、状态栏、首页指示条）。不要定义 `--canvas-fg` 或 `--canvas-muted`。
 - `media/` — 设计自己的图片。引用路径是 `/project/media/<file>`。
 - `DESIGN.md` — **当前版本**的设计与功能说明（给人只读，给设计迭代和开发交付使用；详见下文「设计文档：`DESIGN.md`」）。只写当前这一版的设计与功能，**不要**写入版本历史；每次 `snapshot` 会把当时的 `DESIGN.md` 归档进 `snapshots/<revision>/DESIGN.md`。`GET <canvas-origin>/api/design` 返回 `{"markdown":"..."}` 或 `{"markdown":null}`（依赖可读的 `project.json`；过大为 413）。
 - `runtime/feedback.sqlite3` — 评论。不要直接改数据库。
@@ -213,7 +213,7 @@ python3 "<runtime>/app/scripts/canvas.py" snapshot --canvas 1 --runtime-dir "<ru
 <button data-ui-id="continue" data-ui-label="继续" data-goto="detail">继续</button>
 ```
 
-`data-goto` 在平铺视图里不起作用。返回按钮也要写真实的帧 id。没有 `back` 这个关键字。第一帧不是入口时，在 `project.json` 里设置 `flow_start`。改完后在 `/m/` 把流程走一遍。
+`data-goto` 在平铺视图里不起作用。返回按钮也要写真实的帧 id。没有 `back` 这个关键字。第一帧不是入口时，在 `project.json` 里设置 `flow_start`。改完画布后，要目视检查**整块平铺画板**，不要只看单帧导出预览（`previews/<id>.png` 或 `pages/<id>.html`）。那些预览按 390×844 画一帧，外层帧被拉高时在预览里仍可能看起来正常，到了平铺画板却会盖住下面几行或 `board-note`。然后再在 `/m/` 把流程走一遍。
 
 多页面手机原型须提供「预览导航」页并设为 `flow_start`，覆盖主要流程及独立状态入口，确保可点击走通并返回。文案随原型语言适配；ZIP 首页的手机预览入口由工具自动生成。
 
