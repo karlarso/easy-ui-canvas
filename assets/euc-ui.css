@@ -13,10 +13,12 @@
   --euc-line2: #d5d9de;
   --euc-fg: #2c3a45;
   --euc-muted: #56626c;
-  --euc-accent: #1385d8;
+  --euc-accent: #18181b;
+  --euc-accent-hover: #27272a;
   --euc-accent-fg: #ffffff;
-  --euc-accent-soft: rgba(19, 133, 216, .10);
-  --euc-link: #0f72bd;
+  --euc-accent-soft: rgba(24, 24, 27, .06);
+  --euc-focus: rgba(24, 24, 27, .25);
+  --euc-link: #18181b;
   --euc-stage: #e7eaee;
   --euc-dot: #d1d6dc;
   --euc-green: #17894b;
@@ -41,10 +43,12 @@ body.dark {
   --euc-line2: #3b444c;
   --euc-fg: #c9d1d8;
   --euc-muted: #b4bdc5;
-  --euc-accent: #4a96ce;
-  --euc-accent-fg: #0d1216;
-  --euc-accent-soft: rgba(74, 150, 206, .16);
-  --euc-link: #6fb5e3;
+  --euc-accent: #f4f4f5;
+  --euc-accent-hover: #e4e4e7;
+  --euc-accent-fg: #18181b;
+  --euc-accent-soft: rgba(244, 244, 245, .10);
+  --euc-focus: rgba(244, 244, 245, .28);
+  --euc-link: #f4f4f5;
   --euc-stage: #15191d;
   --euc-dot: #2e353b;
   --euc-green: #62b786;
@@ -62,8 +66,8 @@ body.dark {
   width: 22px;
   height: 22px;
   border-radius: 6px;
-  background: #1385d8;
-  color: #fff;
+  background: var(--euc-accent);
+  color: var(--euc-accent-fg);
 }
 
 .euc-brand svg,
@@ -103,6 +107,12 @@ body.dark {
   border-color: var(--euc-accent);
   color: var(--euc-accent-fg);
   font-weight: 600;
+}
+
+:where(.toolbar, #comments, body > dialog, .head-bar, .agent-entry, .agent-page) :is(.euc-btn, .e-b).euc-btn-primary:hover,
+:where(.toolbar, #comments, body > dialog, .head-bar, .agent-entry, .agent-page) :is(.euc-btn, .e-b).e-primary:hover {
+  background: var(--euc-accent-hover);
+  border-color: var(--euc-accent-hover);
 }
 
 :where(.toolbar, .agent-entry, #view-switch, .views, .comment-tools) .euc-seg,

@@ -13,12 +13,13 @@
 - 画布顶栏不再单独放「导出」。桌面和窄屏都从右侧「更多」菜单打开导出。
 - 桌面画布顶栏在「更多」前始终显示「设计说明」。窄屏仍从「更多」打开。没有 `DESIGN.md` 时，点击会提示「当前画布还没有设计说明（DESIGN.md）」。画布和列表的「更多」菜单项都带图标。
 - 桌面画布顶栏的「手机预览」改成和「设计说明」一样的边框按钮。「导出」和「导出评论」改用下载图标。
-- 桌面列表的「画布」和「已归档」里，「手机预览」也改成同样的边框按钮。窄屏列表仍是原来的蓝色大按钮。
+- 桌面列表的「画布」和「已归档」里，「手机预览」也改成同样的边框按钮。窄屏列表仍是原来的大按钮。
 - 桌面画布顶栏的「手机预览」移到「添加评论」左边，「设计说明」放在「手机预览」和「添加评论」之间。
 - 缩放加减号、评论编号、列表「操作」列和小地图视口框都按控件中心对齐。
 - 画布左上角改为侧栏按钮，打开当前列表里的画布。`/agent` 左上角返回列表，附加说明也改在这一页编辑。列表顶栏只留「Agent 指南」和「复制」。
 - 列表里点画布名称，以及已归档的「打开」，都在当前标签页打开画布。
 - 画板上的评论编号和评论列表里的编号改成彩色圆底、白色数字。同一条评论在两处颜色相同。
+- 界面主色改为灰阶：浅色用 `#18181b`，深色用 `#f4f4f5`，主色上的文字和图标保持对比。评论编号仍用原来的彩色。
 
 ## English
 
@@ -33,9 +34,10 @@
 - The canvas bar no longer has a separate Export button. Desktop and narrow screens open Export from the More menu.
 - The desktop bar always shows Design notes before More. A narrow canvas still opens Design notes from More. If the canvas has no `DESIGN.md`, the click shows a toast. Canvas and list More menu items include icons.
 - Desktop Mobile preview is a bordered button like Design notes. Export and Export comments use a download icon.
-- On the desktop list, Mobile preview is the same bordered button on both Canvases and Archived. The narrow list keeps the large blue button.
+- On the desktop list, Mobile preview is the same bordered button on both Canvases and Archived. The narrow list keeps the large button.
 - On the desktop canvas bar, Mobile preview sits left of Design notes, and Design notes sits immediately left of Add comment.
 - Zoom plus and minus, comment number badges, the list Actions header, and the minimap viewport box are centered in their controls.
 - The canvas bar opens a canvas list drawer from the top-left. `/agent` returns to the list from the top-left, and Additional instructions are edited on that page. The list bar keeps Agent guide and Copy.
 - On the list, the canvas name and the archived Open link open the canvas in the same tab.
 - Comment numbers on the artboard and in the comments list use a colored circle and a white digit. The same comment uses the same color in both places.
+- The host accent is grayscale: `#18181b` in light theme and `#f4f4f5` in dark theme, with contrasting text and icons on primary controls. Comment number colors stay chromatic.

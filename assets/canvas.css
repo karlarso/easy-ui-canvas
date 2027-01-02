@@ -3,7 +3,7 @@
    They must not match descendants of .phone or .board-note. :where() keeps the old element-level specificity. */
 :root{
   --bg:var(--euc-bg,#f6f7f9);--fg:var(--euc-fg,#2c3a45);--card:var(--euc-surface,#fff);--muted:var(--euc-muted,#56626c);
-  --soft:var(--euc-surface2,#f0f2f4);--border:var(--euc-line,#e4e7eb);--primary:var(--euc-accent,#1385d8);--on-primary:var(--euc-accent-fg,#fff);
+  --soft:var(--euc-surface2,#f0f2f4);--border:var(--euc-line,#e4e7eb);--primary:var(--euc-accent,#18181b);--on-primary:var(--euc-accent-fg,#fff);
   --green:var(--euc-green,#17894b);--amber:var(--euc-amber,#b36b00);--red:var(--euc-red,#ce6355);
   --canvas:var(--euc-stage,#e7eaee);--canvas-fg:#2c3a45;--canvas-muted:#56626c
 }
@@ -11,7 +11,7 @@
 body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--fg);background:var(--canvas);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
 body.dark{
   --bg:var(--euc-bg,#191d21);--fg:var(--euc-fg,#c9d1d8);--card:var(--euc-surface,#21262b);--muted:var(--euc-muted,#b4bdc5);
-  --soft:var(--euc-surface2,#272d32);--border:var(--euc-line,#2e353b);--primary:var(--euc-accent,#4a96ce);--on-primary:var(--euc-accent-fg,#0d1216);
+  --soft:var(--euc-surface2,#272d32);--border:var(--euc-line,#2e353b);--primary:var(--euc-accent,#f4f4f5);--on-primary:var(--euc-accent-fg,#18181b);
   --green:var(--euc-green,#62b786);--amber:var(--euc-amber,#c79a50);--red:var(--euc-red,#d9958a);
   --canvas:var(--euc-stage,#15191d);--canvas-fg:#c9d1d8;--canvas-muted:#b4bdc5
 }
@@ -39,7 +39,7 @@ body.dark{
 #canvas-drawer #drawer-canvases{flex:1;min-height:0;overflow:auto;padding:6px}
 #canvas-drawer .drawer-row{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:inherit;text-align:left;text-decoration:none;cursor:pointer}
 #canvas-drawer .drawer-row:hover{background:var(--euc-hover,var(--soft))}
-#canvas-drawer .drawer-row.active{background:var(--euc-accent-soft,rgba(19,133,216,.12));color:var(--euc-fg,var(--fg))}
+#canvas-drawer .drawer-row.active{background:var(--euc-accent-soft,rgba(24,24,27,.06));color:var(--euc-fg,var(--fg))}
 #canvas-drawer .drawer-id{flex:none;color:var(--euc-muted,var(--muted));font-variant-numeric:tabular-nums}
 #canvas-drawer .drawer-name{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #canvas-drawer .drawer-lock{flex:none;width:14px;height:14px;color:var(--euc-muted,var(--muted))}
@@ -58,7 +58,7 @@ body.dark .comment-pin{box-shadow:0 0 0 1.5px rgba(255,255,255,0.78),0 1px 3px r
 .comment-label{position:absolute;z-index:7;padding:1px 6px;border-radius:4px;background:var(--euc-fg,var(--fg));color:var(--euc-surface,var(--card));font-size:11px;line-height:16px;pointer-events:none;white-space:nowrap}
 .canvas-pill,.canvas-foot{display:none}
 .brand{display:flex;gap:8px;align-items:center;min-width:0}
-.logo,.logo.euc-brand{width:22px;height:22px;border-radius:6px;background:#1385d8;color:#fff;display:grid;place-items:center}
+.logo,.logo.euc-brand{width:22px;height:22px;border-radius:6px;background:var(--euc-accent,#18181b);color:var(--euc-accent-fg,#fff);display:grid;place-items:center}
 .toolbar .logo svg{width:15px;height:15px}
 .brand-text{min-width:0}
 .brand-name{display:flex;align-items:center;gap:2px;min-width:0}
@@ -123,10 +123,11 @@ body>dialog::backdrop{background:rgba(15,27,36,.40)}
 #selection-label{color:var(--euc-muted,var(--muted));font-size:12px;line-height:21px;margin:0}
 :where(body>dialog,#comments) label{font-size:13px;display:block;margin-bottom:10px}
 :where(body>dialog,#comments) textarea{width:100%;resize:vertical;min-height:120px;background:var(--euc-surface,var(--card));color:var(--fg);border:1px solid var(--euc-line2,var(--border));border-radius:6px;padding:8px 10px;line-height:1.5;font-size:13px}
-:where(body>dialog,#comments) textarea:focus{outline:2px solid var(--euc-accent,var(--primary));outline-offset:0;border-color:var(--euc-accent,var(--primary));box-shadow:0 0 0 4px var(--euc-accent-soft,rgba(19,133,216,.10))}
+:where(body>dialog,#comments) textarea:focus{outline:2px solid var(--euc-accent,var(--primary));outline-offset:0;border-color:var(--euc-accent,var(--primary));box-shadow:0 0 0 4px var(--euc-accent-soft,rgba(24,24,27,.06))}
 .editor-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
 .editor-actions button{font-size:13px;min-height:30px;height:30px}
 #save.primary,.editor-actions button.primary{background:var(--euc-accent,var(--primary));border-color:var(--euc-accent,var(--primary));color:var(--euc-accent-fg,var(--on-primary));font-weight:600}
+#save.primary:hover,.editor-actions button.primary:hover,.empty-comments .primary:hover{background:var(--euc-accent-hover,var(--primary));border-color:var(--euc-accent-hover,var(--primary));color:var(--euc-accent-fg,var(--on-primary))}
 #save-error{font-size:12px;line-height:20px;color:var(--red)}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);padding:7px 12px;border-radius:8px;color:var(--euc-fg,var(--fg));background:var(--euc-surface,var(--card));border:1px solid var(--euc-line2,var(--border));box-shadow:var(--euc-float-shadow);font-size:13px;z-index:30;display:none;max-width:90vw}
 .panel-open .viewport{padding-right:0}
@@ -310,8 +311,8 @@ body.dark.history-mode #history{background:#3a2e10;color:#f0d9a0}
 #history-menu .hm-tag-new{background:color-mix(in srgb,var(--primary) 14%,transparent);color:var(--primary)}
 #history-menu .hm-meta{display:block;color:var(--muted);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 body.history-mode #annotate,body.history-mode #annotate-point,body.history-mode #annotate-box{opacity:.45;cursor:not-allowed}
-#region-marquee,#region-locate{position:absolute;border:2px dashed var(--euc-accent,var(--primary));background:var(--euc-accent-soft,rgba(19,133,216,.12));pointer-events:none;z-index:7;box-sizing:border-box}
-#region-locate{border-style:solid;background:var(--euc-accent-soft,rgba(19,133,216,.18))}
+#region-marquee,#region-locate{position:absolute;border:2px dashed var(--euc-accent,var(--primary));background:var(--euc-accent-soft,rgba(24,24,27,.06));pointer-events:none;z-index:7;box-sizing:border-box}
+#region-locate{border-style:solid;background:var(--euc-accent-soft,rgba(24,24,27,.10))}
 body.box-select:not(.canvas-hand) .viewport,body.box-select:not(.canvas-hand) .viewport *{cursor:crosshair!important}
 body.history-mode .comment-toolbar .bulk-check,body.history-mode #copy-feedback,body.history-mode #export,body.history-mode .bulk-tools{display:none!important}
 body.archived-mode #brand-rename,body.archived-mode #comment-tools,body.archived-mode #annotate,body.archived-mode #annotate-point,body.archived-mode #annotate-box,body.archived-mode .comment-check,body.archived-mode .comment-actions button:not(.locate):not(.copy-comment),body.archived-mode #bulk-all,body.archived-mode #bulk-clear,body.archived-mode #bulk-delete,body.archived-mode #copy-feedback,body.archived-mode #export,body.archived-mode .bulk-tools,body.archived-mode .comment-toolbar .bulk-check{display:none!important}
