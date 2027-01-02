@@ -14,7 +14,7 @@
 - 桌面画布顶栏在「更多」前始终显示「设计说明」。窄屏仍从「更多」打开。没有 `DESIGN.md` 时，点击会提示「当前画布还没有设计说明（DESIGN.md）」。画布和列表的「更多」菜单项都带图标。
 - 桌面画布顶栏的「手机预览」改成和「设计说明」一样的边框按钮。「导出」和「导出评论」改用下载图标。
 - 桌面列表的「画布」和「已归档」里，「手机预览」也改成同样的边框按钮。窄屏列表仍是原来的蓝色大按钮。
-- 桌面画布顶栏的「手机预览」移到「添加评论」左边。
+- 桌面画布顶栏的「手机预览」移到「添加评论」左边，「设计说明」放在「手机预览」和「添加评论」之间。
 
 ## English
 
@@ -30,4 +30,4 @@
 - The desktop bar always shows Design notes before More. A narrow canvas still opens Design notes from More. If the canvas has no `DESIGN.md`, the click shows a toast. Canvas and list More menu items include icons.
 - Desktop Mobile preview is a bordered button like Design notes. Export and Export comments use a download icon.
 - On the desktop list, Mobile preview is the same bordered button on both Canvases and Archived. The narrow list keeps the large blue button.
-- On the desktop canvas bar, Mobile preview sits immediately left of Add comment.
+- On the desktop canvas bar, Mobile preview sits left of Design notes, and Design notes sits immediately left of Add comment.
