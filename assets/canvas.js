@@ -921,19 +921,34 @@ function stopDrag(){if(drag&&vp.hasPointerCapture(drag.id))vp.releasePointerCapt
 document.addEventListener('keyup',e=>{if(e.code==='Space'){spaceHeld=false;document.body.classList.remove('canvas-hand')}});
 window.addEventListener('blur',()=>{spaceHeld=false;document.body.classList.remove('canvas-hand');stopDrag()});
 // Route browser zoom gestures to the canvas, including over chrome and dialogs.
+// Always cancel the browser page zoom so the toolbar stays at 1x. Flow view has no canvas zoom, but the page still must not scale.
 document.addEventListener('wheel',e=>{
- if(flowMode||(!e.ctrlKey&&!e.metaKey))return;
+ if(!e.ctrlKey&&!e.metaKey)return;
  e.preventDefault();e.stopPropagation();
+ if(flowMode)return;
  const k=e.deltaMode===1?16:e.deltaMode===2?vp.clientHeight:1;
  const next=scale*Math.exp(-Math.max(-300,Math.min(300,e.deltaY*k))*.006);
- if(e.target.closest('#viewport')){const r=vp.getBoundingClientRect();zoomAt(next,e.clientX-r.left,e.clientY-r.top)}else centerZoom(next);
+ if(e.target.closest&&e.target.closest('#viewport')){const r=vp.getBoundingClientRect();zoomAt(next,e.clientX-r.left,e.clientY-r.top)}else centerZoom(next);
 },{passive:false,capture:true});
+let gestureScale0=1;
+function blockBrowserGesture(e){e.preventDefault()}
+document.addEventListener('gesturestart',e=>{blockBrowserGesture(e);gestureScale0=scale},{passive:false});
+document.addEventListener('gesturechange',e=>{
+ blockBrowserGesture(e);
+ if(flowMode||!(e.scale>0))return;
+ const next=gestureScale0*e.scale;
+ if(e.target&&e.target.closest&&e.target.closest('#viewport')){const r=vp.getBoundingClientRect();zoomAt(next,(e.clientX||r.left+r.width/2)-r.left,(e.clientY||r.top+r.height/2)-r.top)}
+ else centerZoom(next);
+},{passive:false});
+document.addEventListener('gestureend',blockBrowserGesture,{passive:false});
 document.addEventListener('keydown',e=>{
- if(flowMode||!(e.ctrlKey||e.metaKey)||e.altKey||e.isComposing||e.keyCode===229)return;
+ if(!(e.ctrlKey||e.metaKey)||e.altKey||e.isComposing||e.keyCode===229)return;
  const plus=['+','='].includes(e.key)||e.code==='NumpadAdd';
  const minus=['-','_'].includes(e.key)||e.code==='NumpadSubtract';
  const reset=e.key==='0';if(!plus&&!minus&&!reset)return;
- e.preventDefault();e.stopPropagation();centerZoom(reset?1:plus?scale*1.2:scale/1.2);
+ e.preventDefault();e.stopPropagation();
+ if(flowMode)return;
+ centerZoom(reset?1:plus?scale*1.2:scale/1.2);
 },true);
 function wheelScroller(node,dy,dx){
  let el=node instanceof Element?node:null;
@@ -1540,7 +1555,31 @@ else if(bootRev||bootView||historyQueryRejected(location.search)){
  if(bootView){loader.hold=false;setView('flow',bootView.frame)}  // the deep-linked screen is the first one loaded
  else{loader.hold=false;scheduleVisible()}  // tile history (or a rejected rev): load the board now on screen
 }else loadComments();
-function refitAfterPanel(){if(flowMode)return;const d=dimensions();const fitted=Math.abs(scale-Math.max(.1,Math.min(1,(availableWidth()-56)/d.w,(vp.clientHeight-56)/d.h)))<0.02;if(fitted)fit();else apply()}
+function minimapClearance(){
+ const mm=$('minimap');
+ if(!mm||getComputedStyle(mm).display==='none')return 0;
+ return mm.offsetHeight+28;
+}
+function clearMinimapOverlap(){
+ const mm=$('minimap');if(!mm||getComputedStyle(mm).display==='none')return;
+ const mr=mm.getBoundingClientRect();let shift=0;
+ board.querySelectorAll(':scope>.frame .phone').forEach(ph=>{
+  const r=ph.getBoundingClientRect();
+  if(r.right>mr.left&&r.left<mr.right&&r.bottom>mr.top&&r.top<mr.bottom)shift=Math.max(shift,r.bottom-mr.top+10);
+ });
+ if(shift>0){panY-=shift;apply()}
+}
+function refitAfterPanel(){
+ if(flowMode)return;
+ const d=dimensions(),w=availableWidth(),full=vp.clientHeight;
+ const fitted=Math.abs(scale-Math.max(.1,Math.min(1,(w-56)/d.w,(full-56)/d.h)))<0.02;
+ if(fitted){
+  const h=Math.max(160,full-minimapClearance());
+  scale=Math.max(.1,Math.min(1,(w-56)/d.w,(h-56)/d.h));
+  panX=(w-d.w*scale)/2;panY=(h-d.h*scale)/2;apply();
+ }else apply();
+ clearMinimapOverlap();
+}
 function paintCommentPins(){
  board.querySelectorAll('.comment-pin').forEach(n=>n.remove());
  comments.forEach((c,i)=>{

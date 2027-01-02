@@ -491,6 +491,6 @@ body.flow-mode #board>.board-note{display:none}
   #phone-preview-dialog #pp-qr{margin:0 auto}
   .viewport{padding-bottom:0}
   body{padding-bottom:0}
-  body.flow-mode #viewport,body.flow-mode.flow-narrow #viewport{padding-bottom:120px}
-  body.flow-mode.flow-narrow #flow-bar{margin-bottom:80px}
+  body.flow-mode #viewport,body.flow-mode.flow-narrow #viewport{padding-bottom:148px}
+  body.flow-mode.flow-narrow #flow-bar{margin-bottom:132px}
 }

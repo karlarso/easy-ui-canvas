@@ -56,4 +56,5 @@ run python3 tests/browser_frame_ref.py
 run python3 tests/browser_clipboard_fallback.py
 run python3 tests/browser_archived.py
 run python3 tests/browser_host_css_isolation.py
+run python3 tests/browser_zoom_toolbar.py
 exit $status
