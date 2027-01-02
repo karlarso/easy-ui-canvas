@@ -112,7 +112,9 @@ class ArchivedBrowser(ServerTest):
         self.assertEqual(page.locator('#comment-filter').count(), 0)
         self.assertEqual(page.locator('#comment-list select').count(), 0)
         self.assertTrue(page.locator('#history').is_visible())
+        page.locator('#canvas-more').click()
         self.assertTrue(page.locator('#export-ui').is_visible())
+        page.keyboard.press('Escape')
         self.assertTrue(page.locator('#phone-preview').is_visible())
 
         page.goto(self.archived_url + '/?rev=v1&load=all')

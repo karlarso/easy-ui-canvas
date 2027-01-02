@@ -29,6 +29,7 @@ body.dark{
 #canvas-more-menu{position:fixed;z-index:40;min-width:156px;padding:4px;border:1px solid var(--euc-line,var(--border));border-radius:8px;background:var(--euc-surface,var(--card));box-shadow:var(--euc-float-shadow)}
 #canvas-more-menu button{display:flex;width:100%;height:30px;align-items:center;justify-content:flex-start;border:0;background:transparent;border-radius:4px;padding:0 9px}
 #canvas-more-menu button:hover{background:var(--euc-hover,var(--soft))}
+#canvas-more-menu button:disabled{opacity:.45;cursor:not-allowed}
 #canvas-more-menu .narrow-only{display:none}
 .comment-pin{position:absolute;z-index:6;min-width:16px;height:16px;padding:0 4px;border:0;border-radius:8px;background:var(--euc-fg,var(--fg));color:var(--euc-surface,var(--card));font-size:11px;line-height:16px;cursor:pointer}
 .comment-label{position:absolute;z-index:7;padding:1px 6px;border-radius:4px;background:var(--euc-fg,var(--fg));color:var(--euc-surface,var(--card));font-size:11px;line-height:16px;pointer-events:none;white-space:nowrap}
@@ -283,7 +284,7 @@ body.dark.history-mode #history{background:#3a2e10;color:#f0d9a0}
 #history-menu .hm-tag{font-size:10px;margin-left:6px;padding:0 5px;border-radius:4px;background:var(--soft);color:var(--muted)}
 #history-menu .hm-tag-new{background:color-mix(in srgb,var(--primary) 14%,transparent);color:var(--primary)}
 #history-menu .hm-meta{display:block;color:var(--muted);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-body.history-mode #annotate,body.history-mode #annotate-point,body.history-mode #annotate-box,body.history-mode #export-ui{opacity:.45;cursor:not-allowed}
+body.history-mode #annotate,body.history-mode #annotate-point,body.history-mode #annotate-box{opacity:.45;cursor:not-allowed}
 #region-marquee,#region-locate{position:absolute;border:2px dashed var(--euc-accent,var(--primary));background:var(--euc-accent-soft,rgba(19,133,216,.12));pointer-events:none;z-index:7;box-sizing:border-box}
 #region-locate{border-style:solid;background:var(--euc-accent-soft,rgba(19,133,216,.18))}
 body.box-select:not(.canvas-hand) .viewport,body.box-select:not(.canvas-hand) .viewport *{cursor:crosshair!important}
@@ -474,7 +475,7 @@ body.flow-mode #board>.board-note{display:none}
 @media(max-width:700px){
   body{overflow-x:hidden}
   .toolbar{overflow:visible;padding:0 8px}
-  .tools-mid,.tools-right #theme,.tools-right #comment-tools,.tools-right #open-comments,.tools-right #phone-preview,.tools-right #export-ui{display:none}
+  .tools-mid,.tools-right #theme,.tools-right #comment-tools,.tools-right #open-comments,.tools-right #phone-preview{display:none}
   #canvas-more-menu .narrow-only{display:flex}
   .canvas-pill{display:flex;position:fixed;left:50%;bottom:60px;transform:translateX(-50%);z-index:16;align-items:center;gap:4px;padding:5px;background:var(--euc-surface,var(--card));border:1px solid var(--euc-line,var(--border));border-radius:8px;box-shadow:var(--euc-float-shadow)}
   .canvas-pill[hidden],.canvas-foot[hidden]{display:none}

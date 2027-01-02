@@ -677,9 +677,9 @@ async function confirmExport(){
   download(await res.blob(),filename);toast(tr('c.exported',{n:res.headers.get('X-UI-Frame-Count')||project.frames.length}));
   closeExportDialog();
  }catch(e){toast(e.message);if(exportDialog.open)$('export-confirm').disabled=false}
- finally{button.disabled=false;button.textContent=tr('h.export_ui_handoff')}
+ finally{button.disabled=false;button.textContent=tr('h.export_short')}
 }
-$('export-ui').onclick=openExportDialog;
+$('export-ui').onclick=()=>{const menu=$('canvas-more-menu'),more=$('canvas-more');if(menu)menu.hidden=true;if(more)more.setAttribute('aria-expanded','false');openExportDialog()};
 $('export-confirm').onclick=confirmExport;
 $('export-cancel').onclick=closeExportDialog;
 $('export-close').onclick=closeExportDialog;
@@ -1608,7 +1608,6 @@ function bindCanvasChrome(){
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){menu.hidden=true;more.setAttribute('aria-expanded','false')}});
  }
  if($('more-rename'))$('more-rename').onclick=()=>{menu.hidden=true;startBrandRename()};
- if($('more-export'))$('more-export').onclick=()=>{menu.hidden=true;$('export-ui').click()};
  if($('more-fit'))$('more-fit').onclick=()=>{menu.hidden=true;fit()};
  if($('pill-tile'))$('pill-tile').onclick=()=>setView('tile');
  if($('pill-flow'))$('pill-flow').onclick=()=>setView('flow');

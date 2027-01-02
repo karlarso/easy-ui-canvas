@@ -10,6 +10,7 @@
 - 画布顶栏改为返回图标、标题旁的版本按钮和右侧更多菜单。评论卡片显示编号，画板上有对应编号标记。流程视图保持一次一帧的点按跳转和右侧状态栏。`/agent` 渲染 Markdown，`/m/` 增加画面导航。
 - 画布缩放只改变画板。工具栏、评论面板和窄屏底栏保持原来的大小；流程视图里 Ctrl/⌘ 加滚轮或加减键也不会把整页放大。
 - 打开评论面板后，画板会上移，避免小地图挡住画面。
+- 画布顶栏不再单独放「导出」。桌面和窄屏都从右侧「更多」菜单打开导出。
 
 ## English
 
@@ -21,3 +22,4 @@
 - The canvas bar uses a back icon, a version button beside the title, and a More menu. Comment cards and artboards share the same numbers. Flow view keeps one-frame click-through and the side status panel. `/agent` renders Markdown, and `/m/` adds frame navigation.
 - Canvas zoom changes only the board. The toolbar, comments panel, and narrow bottom bar keep their size. In Flow view, Ctrl/⌘ with the wheel or with plus and minus no longer zooms the whole page.
 - Opening the comments panel shifts the board so the minimap does not cover a phone.
+- The canvas bar no longer has a separate Export button. Desktop and narrow screens open Export from the More menu.
