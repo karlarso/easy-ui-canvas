@@ -89,8 +89,9 @@ td.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-si
 .empty a,.empty button{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:6px;font:inherit;font-size:13px;cursor:pointer;text-decoration:none}
 .empty a{color:var(--euc-link);font-weight:600}
 .empty button{border:1px solid var(--euc-line);background:var(--euc-surface);color:var(--euc-fg)}
-#msg{margin:8px 40px 0;min-height:0;font-size:13px;color:var(--euc-red);overflow-wrap:break-word}
-#msg:empty{display:none}
+#list-toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:40;max-width:min(520px,calc(100vw - 32px));padding:7px 12px;border:1px solid var(--euc-line2);border-radius:8px;background:var(--euc-surface);color:var(--euc-fg);box-shadow:var(--euc-float-shadow);font-size:13px;line-height:1.4}
+#list-toast[hidden]{display:none}
+#list-toast.err{color:var(--euc-red)}
 .agent-actions{display:inline-flex;flex:0 0 auto;align-items:center;gap:0;border:0;background:transparent;margin-left:8px}
 .head-sep{width:1px;height:18px;background:var(--euc-line);margin:0 4px;flex:none}
 .agent-actions a,.agent-actions button{display:inline-flex;align-items:center;height:30px;padding:0 8px;border:0;background:transparent;font:inherit;font-size:13px;font-weight:600;text-decoration:none;cursor:pointer;white-space:nowrap}
@@ -141,7 +142,6 @@ td.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-si
 .archive-head .archive-meta{font-size:12px;color:var(--euc-muted)}
 .archive-note{margin:10px 0 0;font-size:12px;color:var(--euc-muted)}
 .archive-head[hidden],.archive-note[hidden]{display:none}
-#msg.ok{color:var(--euc-green)}
 #list-empty[hidden],#table[hidden],#cards[hidden]{display:none}
 #list-empty .empty{padding:64px 24px}
 footer{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;height:42px;padding:0 40px;color:var(--euc-muted);font-size:12px;background:var(--euc-surface)}
@@ -251,7 +251,6 @@ footer{padding:0 20px;height:34px;justify-content:center}
 .footer-count,.footer-safe{display:none}
 .footer-mobile{display:inline}
 .views button{min-height:26px;font-size:13px;padding:0 10px}
-#msg{margin:8px 20px 0}
 .menu .item{min-height:40px;height:40px;font-size:15px}
 .pp-body{flex-direction:column}
 #pp-qr{margin:0 auto}
@@ -270,8 +269,8 @@ footer{padding:0 20px;height:34px;justify-content:center}
 </div>
 <div class="views" role="group" data-i18n-aria-label="l.viewLabel" aria-label="Which canvases to list"><button type="button" id="view-active" aria-pressed="true" data-i18n="l.viewActive">Canvases</button><button type="button" id="view-archived" aria-pressed="false" data-i18n="l.viewArchived">Archived</button></div>
 </div>
-<p id="msg" role="alert"></p>
 </header>
+<p id="list-toast" role="status" hidden></p>
 <main>
 <div class="archive-head" id="archive-head" hidden><h2 data-i18n="l.archivedHeading">Archived canvases</h2><span class="archive-meta" id="archive-meta"></span></div>
 <table data-i18n-aria-label="l.tableLabel" id="table" aria-label="Canvases">
@@ -296,13 +295,27 @@ footer{padding:0 20px;height:34px;justify-content:center}
 <script>
 (function(){
 'use strict';
-var rowsEl=document.getElementById('rows'),cardsEl=document.getElementById('cards'),msgEl=document.getElementById('msg');
+var rowsEl=document.getElementById('rows'),cardsEl=document.getElementById('cards'),toastEl=document.getElementById('list-toast');
+var toastTimer=0;
 var footerCount=document.getElementById('footer-count'),footerMobile=document.getElementById('footer-mobile');
 var archiveHead=document.getElementById('archive-head'),archiveMeta=document.getElementById('archive-meta'),archiveNote=document.getElementById('archive-note');
 var colTime=document.getElementById('col-time');
 var busy={},timer=null,view='active',refreshGen=0;
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
-function say(text,ok){msgEl.textContent=text||'';msgEl.className=ok?'ok':''}
+function say(text,ok){
+  clearTimeout(toastTimer);
+  if(!text){toastEl.hidden=true;toastEl.textContent='';toastEl.className='';return}
+  toastEl.hidden=false;toastEl.className=ok?'ok':'err';toastEl.textContent=text;
+  toastTimer=setTimeout(function(){toastEl.hidden=true;toastEl.textContent='';toastEl.className=''},ok?2400:4800);
+}
+function flashCopied(btn,restoreKey){
+  if(!btn)return;
+  var label=btn.querySelector('span')||btn;
+  if(!btn.dataset.restore)btn.dataset.restore=label.textContent;
+  label.textContent=tr('c.copied1');
+  clearTimeout(btn._copiedTimer);
+  btn._copiedTimer=setTimeout(function(){label.textContent=restoreKey?tr(restoreKey):(btn.dataset.restore||tr('l.agentCopy'))},1500);
+}
 function canvasUrl(c){return (c.path||('/c/'+encodeURIComponent(c.id)+'/'))}
 // Fallback when the server omits display_id. Keep in sync with frameRefCanvasLabel in canvas.js
 // (this page does not load that file): server display_id wins; otherwise '#' + digits unless the id is exactly 6 digits.
@@ -822,12 +835,12 @@ async function openAgentHandoff(url){
   if(!agentHandoffDialog.open)agentHandoffDialog.showModal();
   agentHandoffText.focus();
 }
-async function copyHandoffValue(text,okText){
+async function copyHandoffValue(text,button){
   var ok=await copyAgentText(text);
-  if(!ok){agentHandoffSay(tr('c.copyFailed'),false);say(tr('c.copyFailed'),false);return}
-  agentHandoffSay(okText,true);say(okText,true);
-  agentCopyBtn.textContent=tr('c.copied1');
-  setTimeout(function(){agentCopyBtn.textContent=tr('l.agentCopy')},1500);
+  agentHandoffSay('');
+  if(!ok){agentHandoffSay(tr('c.copyFailed'),false);return}
+  flashCopied(button);
+  flashCopied(agentCopyBtn,'l.agentCopy');
 }
 agentCopyBtn.addEventListener('click',openAgentCopyDialog);
 document.querySelectorAll('.agent-copy-mobile').forEach(function(btn){btn.addEventListener('click',openAgentCopyDialog)});
@@ -837,8 +850,8 @@ agentCopyDialog.addEventListener('click',function(e){
   var r=agentCopyDialog.getBoundingClientRect();
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)agentCopyDialog.close();
 });
-document.getElementById('agent-handoff-copy-link').addEventListener('click',function(){copyHandoffValue(agentHandoffLink,tr('l.linkCopied'))});
-document.getElementById('agent-handoff-copy-instruction').addEventListener('click',function(){copyHandoffValue(agentHandoffText.value,tr('l.agentCopied'))});
+document.getElementById('agent-handoff-copy-link').addEventListener('click',function(){copyHandoffValue(agentHandoffLink,this)});
+document.getElementById('agent-handoff-copy-instruction').addEventListener('click',function(){copyHandoffValue(agentHandoffText.value,this)});
 document.getElementById('agent-handoff-back').addEventListener('click',function(){agentHandoffDialog.close();openAgentCopyDialog()});
 document.getElementById('agent-handoff-close').addEventListener('click',function(){agentHandoffDialog.close()});
 agentHandoffDialog.addEventListener('click',function(e){

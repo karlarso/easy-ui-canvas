@@ -20,6 +20,7 @@
 - 列表里点画布名称，以及已归档的「打开」，都在当前标签页打开画布。
 - 画板上的评论编号和评论列表里的编号改成彩色圆底、白色数字。同一条评论在两处颜色相同。
 - 界面主色改为灰阶：浅色用 `#18181b`，深色用 `#f4f4f5`，主色上的文字和图标保持对比。评论编号仍用原来的彩色。
+- 列表页复制 Agent 链接或指令后，不再在顶栏下方显示「已复制链接」。复制按钮会短暂变成「已复制」。锁定、重命名、归档这类结果改在底部浮层提示，不再把列表往下推。`/agent` 的复制和保存也改在按钮上反馈。
 
 ## English
 
@@ -41,3 +42,4 @@
 - On the list, the canvas name and the archived Open link open the canvas in the same tab.
 - Comment numbers on the artboard and in the comments list use a colored circle and a white digit. The same comment uses the same color in both places.
 - The host accent is grayscale: `#18181b` in light theme and `#f4f4f5` in dark theme, with contrasting text and icons on primary controls. Comment number colors stay chromatic.
+- After copying an Agent link or instruction on the list page, the page no longer shows “Copied the link” under the header. The Copy button briefly reads Copied. Lock, rename, and archive results use a floating notice instead of pushing the list down. Copy and save on `/agent` also confirm on the button.

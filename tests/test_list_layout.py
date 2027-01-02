@@ -119,6 +119,11 @@ class ListLayoutMarkupTest(unittest.TestCase):
         self.assertIn("tr('l.agentCopyUic',{url:origin||url})", HTML)
         self.assertIn("fetch('/healthz'", HTML)
         self.assertIn('openAgentHandoff(choice.url)', HTML)
+        copy_fn = HTML.split('async function copyHandoffValue', 1)[1].split('agentCopyBtn.addEventListener', 1)[0]
+        self.assertNotIn('say(', copy_fn)
+        self.assertIn('flashCopied(agentCopyBtn', copy_fn)
+        self.assertNotIn('id="msg"', HTML)
+        self.assertIn('id="list-toast"', HTML)
         self.assertNotIn('id="agent-custom"', HTML)
         self.assertNotIn('id="agent-custom-open"', HTML)
         self.assertLess(HTML.index('id="agent-copy"'), HTML.index('<main'))

@@ -63,8 +63,8 @@ header h1{margin:0;font-size:20px;font-weight:600;letter-spacing:-.2px;min-width
 .dialog-foot button.primary:hover{background:var(--euc-accent-hover);border-color:var(--euc-accent-hover)}
 .dialog-foot button:disabled{opacity:.4;cursor:not-allowed}
 #agent-custom button:focus-visible,#agent-custom textarea:focus-visible,#agent-custom-open:focus-visible{outline:2px solid var(--euc-accent);outline-offset:2px}
-#agent-copy-status{margin:0;min-height:18px;font-size:13px;color:var(--euc-green)}
-#agent-copy-status.err{color:var(--euc-red)}
+#agent-copy-status{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:40;margin:0;padding:7px 12px;border:1px solid var(--euc-line2);border-radius:8px;background:var(--euc-surface);color:var(--euc-red);box-shadow:var(--euc-float-shadow);font-size:13px}
+#agent-copy-status[hidden]{display:none}
 @media(max-width:700px){
 header.e-top{height:auto;min-height:56px;padding:10px 20px}
 .head-bar{flex-direction:column;align-items:stretch;gap:8px}
@@ -153,7 +153,11 @@ copyBtn.addEventListener('click',async function(){
     else{
       var area=document.createElement('textarea');area.value=text;document.body.append(area);area.select();document.execCommand('copy');area.remove();
     }
-    statusEl.hidden=false;statusEl.className='';statusEl.textContent=tr('l.agentCopied');
+    statusEl.hidden=true;statusEl.textContent='';
+    var label=copyBtn.querySelector('span');
+    label.textContent=tr('c.copied1');
+    clearTimeout(copyBtn._copiedTimer);
+    copyBtn._copiedTimer=setTimeout(function(){label.textContent=tr('l.agentCopy')},1500);
   }catch(e){
     statusEl.hidden=false;statusEl.className='err';statusEl.textContent=tr('c.copyFailed');
   }
@@ -227,7 +231,10 @@ customSave.addEventListener('click',async function(){
     var data=await customApi('POST',{markdown:customBox.value});
     customBox.value=typeof data.markdown==='string'?data.markdown:'';
     customMeter();
-    customSay(customBox.value?tr('l.agentCustomSaved'):tr('l.agentCustomCleared'),true);
+    customSay('');
+    customSave.textContent=customBox.value?tr('l.savedShort'):tr('l.clearedShort');
+    clearTimeout(customSave._savedTimer);
+    customSave._savedTimer=setTimeout(function(){customSave.textContent=tr('l.agentCustomSave')},1500);
     await refreshGuide();
   }catch(e){customSay(e.message,false);customMeter()}
 });

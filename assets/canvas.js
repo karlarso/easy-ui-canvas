@@ -1181,7 +1181,9 @@ async function copyHistoryHandoff(text, toastText){
  const ok=await copyText(text);
  if(!ok){toast(tr('c.copyFailed'));histHandoffSay(tr('c.copyFailed'));return}
  toast(toastText);
- histHandoffSay(toastText);
+ histHandoffSay('');
+ const copyBtn=toastText===tr('l.agentCopied')?$('hist-handoff-copy-instruction'):$('hist-handoff-copy-link');
+ if(copyBtn){const restore=copyBtn.textContent;copyBtn.textContent=tr('c.copied1');clearTimeout(copyBtn._copiedTimer);copyBtn._copiedTimer=setTimeout(()=>{copyBtn.textContent=restore},1500)}
  const src=histLinkBtn;
  if(src){src.classList.add('copied');src.innerHTML=HIST_CHECK_ICON;clearTimeout(src._copyTimer);src._copyTimer=setTimeout(()=>{src.classList.remove('copied');src.innerHTML=HIST_LINK_ICON},1500)}
 }

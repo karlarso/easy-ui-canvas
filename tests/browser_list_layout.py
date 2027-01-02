@@ -402,6 +402,11 @@ class ListLayoutBrowser(ServerTest):
         page.locator('#agent-handoff-copy-link').click()
         copied_link = page.evaluate('() => navigator.clipboard.readText()')
         self.assertEqual(copied_link, url)
+        self.assertEqual(page.locator('#msg').count(), 0)
+        self.assertNotIn('Copied the link', page.locator('header').inner_text())
+        page.wait_for_function("() => document.getElementById('agent-copy').textContent.trim() === 'Copied'")
+        page.wait_for_function("() => document.getElementById('agent-handoff-copy-link').textContent.trim() === 'Copied'")
+        self.assertEqual(page.locator('#agent-handoff-status').inner_text().strip(), '')
         edited = 'Please follow the edited handoff for ' + url
         page.locator('#agent-handoff-text').fill(edited)
         page.locator('#agent-handoff-copy-instruction').click()
@@ -450,6 +455,8 @@ class ListLayoutBrowser(ServerTest):
         self.assertEqual(zh_page.locator('#agent-handoff-back').inner_text().strip(), DICT['zh']['h.changeAddress'])
         zh_page.locator('#agent-handoff-copy-link').click()
         self.assertEqual(zh_page.evaluate('() => navigator.clipboard.readText()'), zh_url)
+        self.assertEqual(zh_page.locator('#msg').count(), 0)
+        zh_page.wait_for_function('(label) => document.getElementById("agent-copy").textContent.trim() === label', arg=DICT['zh']['c.copied1'])
         zh_edited = DICT['zh']['l.agentCopyPrompt'].replace('{url}', zh_url) + ' edited'
         zh_page.locator('#agent-handoff-text').fill(zh_edited)
         zh_page.locator('#agent-handoff-copy-instruction').click()
@@ -482,8 +489,8 @@ class ListLayoutBrowser(ServerTest):
         page.wait_for_function('() => document.getElementById("agent-custom-meta").textContent.includes("bytes left")')
         page.locator('#agent-custom-text').fill(note)
         page.locator('#agent-custom-save').click()
-        page.wait_for_function('() => document.getElementById("agent-custom-msg").className === "ok"')
-        self.assertIn('Saved', page.locator('#agent-custom-msg').inner_text())
+        page.wait_for_function('() => document.getElementById("agent-custom-save").textContent.trim() === "Saved"')
+        self.assertEqual(page.locator('#agent-custom-msg').inner_text().strip(), '')
         page.wait_for_function('(note) => document.getElementById("doc-view").innerText.includes(note)', arg=note)
         marker = '\n## Additional instructions\n\n'
         sections = {}
@@ -516,7 +523,7 @@ class ListLayoutBrowser(ServerTest):
         self.assert_no_overflow(page)
         page.locator('#agent-custom-text').fill('   ')
         page.locator('#agent-custom-save').click()
-        page.wait_for_function('() => document.getElementById("agent-custom-msg").textContent.includes("Cleared")')
+        page.wait_for_function('() => document.getElementById("agent-custom-save").textContent.trim() === "Cleared"')
         cleared = page.request.get(self.list_url + '/agent.md?lang=en')
         self.assertNotIn(marker, cleared.text())
         page.evaluate('() => { const box = document.getElementById("agent-custom-text"); box.value = "x".repeat(65537); box.dispatchEvent(new Event("input")); }')
