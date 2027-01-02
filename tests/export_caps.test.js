@@ -13,7 +13,7 @@ let n = 0, fail = 0;
 const t = (name, fn) => { try { fn(); n++; console.log('PASS', name); } catch (e) { fail++; console.log('FAIL', name, e.message); } };
 
 t('toolbar buttons are each kept or dropped', () => {
-  const tools = html.split('<div class="tools">')[1].split('</header>')[0];
+  const tools = html.split('<header class="toolbar">')[1].split('</header>')[0];
   const tags = tools.match(/<button\b[^>]*>/g) || [];
   assert(tags.length > 5, 'toolbar buttons');
   tags.forEach(tag => {
@@ -53,7 +53,8 @@ const FETCHES = [
   "fetch(base+'/project',{cache:'no-store'})",
   "fetch(base+'/comments',{cache:'no-store'})",
   "fetch(canvasApi('/api/preview-hosts'),{cache:'no-store'})",
-  "fetch(url||canvasApi('/project/'+path),{cache:'no-store'})"
+  "fetch(url||canvasApi('/project/'+path),{cache:'no-store'})",
+  "fetch('/api/canvases',{cache:'no-store'})"
 ];
 
 t('every fetch() is already classified', () => {

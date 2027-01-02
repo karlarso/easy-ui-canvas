@@ -282,7 +282,8 @@ def browser(base, root, live_zip, old_index, live_project):
             assert page.locator('#history').count() == 0
             assert page.locator('#export-ui').count() == 0
             assert page.locator('#annotate').count() == 0
-            assert page.locator('#services').count() == 0
+            assert page.locator('#canvas-drawer-toggle').count() == 0
+            assert page.locator('#canvas-drawer').count() == 0
             got = positions(page)
             assert got['frames'] == expected['frames'], (got['frames'], expected['frames'])
             assert got['notes'] == expected['notes'], (got['notes'], expected['notes'])

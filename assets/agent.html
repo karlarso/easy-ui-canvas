@@ -15,6 +15,10 @@ body.agent-page{display:flex;flex-direction:column;min-height:100dvh}
 header.e-top{height:64px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 40px;border-bottom:1px solid var(--euc-line);background:var(--euc-surface)}
 .head-bar{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;width:100%}
 .brand{display:flex;align-items:center;gap:9px;min-width:0}
+.ag-back{width:30px;height:30px;flex:none;display:inline-grid;place-items:center;border-radius:6px;color:var(--euc-fg);text-decoration:none}
+.ag-back:hover{background:var(--euc-hover);text-decoration:none}
+.ag-back:focus-visible{outline:2px solid var(--euc-accent);outline-offset:2px}
+.ag-back svg{display:block}
 header h1{margin:0;font-size:20px;font-weight:600;letter-spacing:-.2px;min-width:0}
 .lang{flex:0 0 auto;font-size:12px;color:var(--euc-muted);white-space:nowrap}
 .lang select{font:inherit;font-size:13px;height:30px;padding:0 8px;border:1px solid var(--euc-line2);border-radius:6px;background:var(--euc-surface);color:var(--euc-fg);max-width:100%}
@@ -25,6 +29,7 @@ header h1{margin:0;font-size:20px;font-weight:600;letter-spacing:-.2px;min-width
 .ag-url{font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--euc-muted);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ag-btns{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .ag-actions a,.ag-actions button{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;padding:0 10px;border:1px solid var(--euc-line);border-radius:6px;background:var(--euc-surface);color:var(--euc-fg);font:inherit;font-size:13px;text-decoration:none;cursor:pointer;white-space:nowrap}
+#agent-custom-open[hidden]{display:none}
 .ag-actions a:hover,.ag-actions button:hover{background:var(--euc-hover);text-decoration:none}
 .ag-doc{flex:1;min-height:0;margin:0;overflow:auto;font-size:14px;line-height:1.65;background:var(--euc-surface);border:1px solid var(--euc-line);border-radius:8px;padding:24px 32px;color:var(--euc-fg);box-sizing:border-box}
 .ag-doc h2{font-size:20px;line-height:1.4;margin:0 0 8px}
@@ -37,6 +42,26 @@ header h1{margin:0;font-size:20px;font-weight:600;letter-spacing:-.2px;min-width
 .ag-doc th{height:32px;font-size:12px;font-weight:400;color:var(--euc-muted);border-bottom:1px solid var(--euc-line);padding:0 10px;text-align:left}
 .ag-doc td{border-bottom:1px solid var(--euc-line);padding:8px 10px;vertical-align:top}
 .ag-src{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+#agent-custom{width:min(520px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid var(--euc-line);border-radius:12px;padding:16px;background:var(--euc-surface);color:var(--euc-fg)}
+#agent-custom::backdrop{background:color-mix(in srgb,var(--euc-fg) 28%,transparent)}
+#agent-custom .panel-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#agent-custom .panel-top h2{margin:0;font-size:15px;font-weight:600}
+#agent-custom .panel-top button{width:30px;height:30px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--euc-muted);font-size:20px;line-height:1;display:inline-grid;place-items:center;cursor:pointer}
+#agent-custom .agent-custom-file{margin:8px 0 0;font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--euc-muted)}
+#agent-custom .agent-custom-help{margin:6px 0 0;font-size:12px;color:var(--euc-muted)}
+#agent-custom textarea{width:100%;min-height:140px;resize:vertical;margin-top:10px;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:8px 10px;border:1px solid var(--euc-line2);border-radius:6px;color:var(--euc-fg);background:var(--euc-surface)}
+#agent-custom textarea:focus{outline:2px solid var(--euc-accent);border-color:var(--euc-accent);box-shadow:0 0 0 4px var(--euc-accent-soft)}
+.agent-custom-meta{margin:6px 0 0;font-size:12px;color:var(--euc-muted)}
+.agent-custom-meta.over{color:var(--euc-red)}
+#agent-custom-msg{margin:6px 0 0;min-height:0;font-size:13px}
+#agent-custom-msg.ok{color:var(--euc-green)}
+#agent-custom-msg.err{color:var(--euc-red)}
+.dialog-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px}
+.dialog-foot .dialog-actions{display:flex;gap:8px;margin-left:auto}
+.dialog-foot button{height:30px;min-height:30px;padding:0 12px;border:1px solid var(--euc-line);border-radius:6px;background:var(--euc-surface);color:var(--euc-fg);font:inherit;font-size:13px;cursor:pointer}
+.dialog-foot button.primary{background:var(--euc-accent);border-color:var(--euc-accent);color:var(--euc-accent-fg);font-weight:600}
+.dialog-foot button:disabled{opacity:.4;cursor:not-allowed}
+#agent-custom button:focus-visible,#agent-custom textarea:focus-visible,#agent-custom-open:focus-visible{outline:2px solid var(--euc-accent);outline-offset:2px}
 #agent-copy-status{margin:0;min-height:18px;font-size:13px;color:var(--euc-green)}
 #agent-copy-status.err{color:var(--euc-red)}
 @media(max-width:700px){
@@ -51,7 +76,7 @@ header.e-top{height:auto;min-height:56px;padding:10px 20px}
 <body class="agent-page">
 <header class="e-top">
 <div class="head-bar">
-<div class="brand"><span class="euc-brand" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14.622 17.897-10.68-2.913"/><path d="M18.376 2.622a1 1 0 1 1 3.002 3.002L17.36 9.643a.5.5 0 0 0 0 .707l.944.944a2.41 2.41 0 0 1 0 3.408l-.944.944a.5.5 0 0 1-.707 0L8.354 7.348a.5.5 0 0 1 0-.707l.944-.944a2.41 2.41 0 0 1 3.408 0l.944.944a.5.5 0 0 0 .707 0z"/><path d="M9 8c-1.804 2.71-3.97 3.46-6.583 3.948a.507.507 0 0 0-.302.819l7.32 8.883a1 1 0 0 0 1.185.204C12.735 20.405 16 16.792 16 15"/></svg></span><h1 data-i18n="l.forAgents">Guide for agents</h1></div>
+<div class="brand"><a class="ag-back" href="/" data-i18n-aria-label="l.agentBack" data-i18n-title="l.agentBack" aria-label="Back to canvas list" title="Back to canvas list"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></a><span class="euc-brand" aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14.622 17.897-10.68-2.913"/><path d="M18.376 2.622a1 1 0 1 1 3.002 3.002L17.36 9.643a.5.5 0 0 0 0 .707l.944.944a2.41 2.41 0 0 1 0 3.408l-.944.944a.5.5 0 0 1-.707 0L8.354 7.348a.5.5 0 0 1 0-.707l.944-.944a2.41 2.41 0 0 1 3.408 0l.944.944a.5.5 0 0 0 .707 0z"/><path d="M9 8c-1.804 2.71-3.97 3.46-6.583 3.948a.507.507 0 0 0-.302.819l7.32 8.883a1 1 0 0 0 1.185.204C12.735 20.405 16 16.792 16 15"/></svg></span><h1 data-i18n="l.forAgents">Guide for agents</h1></div>
 <div class="lang"><label for="lang-select" data-i18n="l.lang">Language</label> <select id="lang-select"><option value="auto" data-i18n="l.langAuto">Auto (browser)</option><option value="zh">中文</option><option value="en">English</option></select></div>
 </div>
 </header>
@@ -62,7 +87,7 @@ header.e-top{height:auto;min-height:56px;padding:10px 20px}
 <div class="ag-btns">
 <a id="agent-raw" href="/agent.md"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 2.5h6l2.5 2.5V13.5H4z"/><path d="M10 2.5V5h2.5"/></svg><span data-i18n="l.agentRaw">Plain Markdown (/agent.md)</span></a>
 <button type="button" id="agent-copy-md"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="1.4"/><path d="M11 5V3.9A1.4 1.4 0 0 0 9.6 2.5H3.9A1.4 1.4 0 0 0 2.5 3.9v5.7A1.4 1.4 0 0 0 3.9 11H5"/></svg><span data-i18n="l.agentCopy">Copy</span></button>
-<a href="/"><span aria-hidden="true">‹</span><span data-i18n="l.agentBack">Back to canvas list</span></a>
+<button type="button" id="agent-custom-open" data-i18n="l.agentCustom" data-i18n-title="l.agentCustomTitle" title="Markdown appended to /agent.md for every canvas on this list" aria-haspopup="dialog" aria-controls="agent-custom" hidden>Additional instructions</button>
 </div>
 </div>
 <p id="agent-copy-status" role="status" hidden></p>
@@ -70,6 +95,7 @@ header.e-top{height:auto;min-height:56px;padding:10px 20px}
 <article class="ag-doc" id="doc-view"></article>
 </div>
 </main>
+<dialog id="agent-custom" aria-labelledby="agent-custom-title"><div class="panel-top"><h2 id="agent-custom-title" data-i18n="l.agentCustom">Additional instructions</h2><button data-i18n-aria-label="h.close" id="agent-custom-x" type="button" aria-label="Close">×</button></div><p class="agent-custom-file">AGENT.custom.md</p><p class="agent-custom-help" data-i18n="l.agentCustomHelpShort">Applies to the whole list. Leave it empty to remove it.</p><textarea id="agent-custom-text" rows="8"></textarea><p id="agent-custom-meta" class="agent-custom-meta"></p><p id="agent-custom-msg" role="status"></p><div class="dialog-foot"><span class="agent-custom-meta" data-i18n="l.agentCustomMax">Max 64 KiB</span><div class="dialog-actions"><button type="button" id="agent-custom-close" data-i18n="l.agentCustomClose">Close</button><button type="button" id="agent-custom-save" class="primary" data-i18n="l.agentCustomSave">Save</button></div></div></dialog>
 <script>
 (function(){
 'use strict';
@@ -110,7 +136,13 @@ function renderMd(src){
   return out.join('');
 }
 var source=document.getElementById('doc').textContent||'';
-document.getElementById('doc-view').innerHTML=renderMd(source);
+function showGuide(text){source=text||'';document.getElementById('doc').textContent=source;document.getElementById('doc-view').innerHTML=renderMd(source)}
+showGuide(source);
+async function refreshGuide(){
+  var res=await fetch('/agent.md'+location.search,{cache:'no-store'});
+  if(!res.ok)return;
+  showGuide(await res.text());
+}
 var copyBtn=document.getElementById('agent-copy-md');
 var statusEl=document.getElementById('agent-copy-status');
 copyBtn.addEventListener('click',async function(){
@@ -124,6 +156,79 @@ copyBtn.addEventListener('click',async function(){
   }catch(e){
     statusEl.hidden=false;statusEl.className='err';statusEl.textContent=tr('c.copyFailed');
   }
+});
+var AGENT_CUSTOM_LIMIT=65536;
+var customOpen=document.getElementById('agent-custom-open');
+var customPanel=document.getElementById('agent-custom');
+var customBox=document.getElementById('agent-custom-text');
+var customMeta=document.getElementById('agent-custom-meta');
+var customMsg=document.getElementById('agent-custom-msg');
+var customSave=document.getElementById('agent-custom-save');
+var customGen=0,customReady=false;
+function customBytes(text){
+  if(window.TextEncoder)return new TextEncoder().encode(text).length;
+  var bytes=0,i,c;
+  for(i=0;i<text.length;i++){
+    c=text.charCodeAt(i);
+    if(c<0x80)bytes+=1;
+    else if(c<0x800)bytes+=2;
+    else if(c>=0xD800&&c<=0xDBFF){bytes+=4;i++;}
+    else bytes+=3;
+  }
+  return bytes;
+}
+function customSay(text,ok){customMsg.textContent=text||'';customMsg.className=ok?'ok':(text?'err':'')}
+function customMeter(){
+  var left=AGENT_CUSTOM_LIMIT-customBytes(customBox.value);
+  if(left>=0){customMeta.textContent=tr('l.agentCustomRemain',{n:left});customMeta.className='agent-custom-meta'}
+  else{customMeta.textContent=tr('l.agentCustomOver',{n:-left});customMeta.className='agent-custom-meta over'}
+  customSave.disabled=!customReady||left<0;
+}
+async function customApi(method,body){
+  var opts={method:method,cache:'no-store'};
+  if(body!==undefined){opts.headers={'Content-Type':'application/json'};opts.body=JSON.stringify(body)}
+  var res=await fetch('/api/agent-custom',opts);
+  var data={};try{data=await res.json()}catch(e){}
+  if(!res.ok){var err=new Error(data.error||('HTTP '+res.status));err.status=res.status;throw err}
+  return data;
+}
+async function customLoad(){
+  var gen=++customGen;
+  customReady=false;customSave.disabled=true;customSay('');
+  try{
+    var data=await customApi('GET');
+    if(gen!==customGen)return;
+    customBox.value=typeof data.markdown==='string'?data.markdown:'';
+    customReady=true;customMeter();
+  }catch(e){
+    if(gen!==customGen)return;
+    customBox.value='';customReady=true;customMeter();customSay(e.message,false);
+  }
+}
+function openCustom(){
+  if(!customPanel.open)customPanel.showModal();
+  customLoad();customBox.focus();
+}
+fetch('/healthz',{cache:'no-store'}).then(function(res){return res.json()}).then(function(health){
+  if(health&&health.service==='ui-canvas-list')customOpen.hidden=false;
+}).catch(function(){});
+customOpen.addEventListener('click',openCustom);
+document.getElementById('agent-custom-close').addEventListener('click',function(){
+  customGen++;if(customPanel.open)customPanel.close();customOpen.focus();
+});
+document.getElementById('agent-custom-x').addEventListener('click',function(){customGen++;if(customPanel.open)customPanel.close()});
+customBox.addEventListener('input',function(){customSay('');customMeter()});
+customSave.addEventListener('click',async function(){
+  if(!customReady||customSave.disabled)return;
+  if(customBytes(customBox.value)>AGENT_CUSTOM_LIMIT){customMeter();return}
+  customSave.disabled=true;
+  try{
+    var data=await customApi('POST',{markdown:customBox.value});
+    customBox.value=typeof data.markdown==='string'?data.markdown:'';
+    customMeter();
+    customSay(customBox.value?tr('l.agentCustomSaved'):tr('l.agentCustomCleared'),true);
+    await refreshGuide();
+  }catch(e){customSay(e.message,false);customMeter()}
 });
 })();
 </script>

@@ -119,7 +119,8 @@ class ListLayoutMarkupTest(unittest.TestCase):
         self.assertIn("tr('l.agentCopyUic',{url:origin||url})", HTML)
         self.assertIn("fetch('/healthz'", HTML)
         self.assertIn('openAgentHandoff(choice.url)', HTML)
-        self.assertIn('id="agent-custom"', HTML)
+        self.assertNotIn('id="agent-custom"', HTML)
+        self.assertNotIn('id="agent-custom-open"', HTML)
         self.assertLess(HTML.index('id="agent-copy"'), HTML.index('<main'))
 
     def test_github_repo_link_is_list_header_only(self):

@@ -465,14 +465,26 @@ class ListLayoutBrowser(ServerTest):
 
     def test_additional_instructions_editor(self):
         note = 'Ship the review button on the first screen.'
+        def clear_custom():
+            import urllib.request
+            req = urllib.request.Request(self.list_url + '/api/agent-custom', data=b'{"markdown":""}', method='POST',
+                                         headers={'Content-Type': 'application/json', 'Origin': self.list_url})
+            urllib.request.urlopen(req, timeout=10).read()
+        self.addCleanup(clear_custom)
         page = self.open_list(1100, 800)
+        self.assertEqual(page.locator('#agent-custom-open').count(), 0)
+        page.goto(self.list_url + '/agent?lang=en', wait_until='networkidle')
+        page.locator('#agent-custom-open').wait_for(state='visible')
         self.assertTrue(page.locator('#agent-custom').is_hidden())
+        self.assertEqual(page.locator('a.ag-back').get_attribute('href'), '/')
+        self.assertEqual(page.locator('.ag-btns a[href="/"]').count(), 0)
         page.locator('#agent-custom-open').click()
         page.wait_for_function('() => document.getElementById("agent-custom-meta").textContent.includes("bytes left")')
         page.locator('#agent-custom-text').fill(note)
         page.locator('#agent-custom-save').click()
         page.wait_for_function('() => document.getElementById("agent-custom-msg").className === "ok"')
         self.assertIn('Saved', page.locator('#agent-custom-msg').inner_text())
+        page.wait_for_function('(note) => document.getElementById("doc-view").innerText.includes(note)', arg=note)
         marker = '\n## Additional instructions\n\n'
         sections = {}
         for lang in ('en', 'zh'):
@@ -483,17 +495,16 @@ class ListLayoutBrowser(ServerTest):
             sections[lang] = body.split(marker, 1)[1]
             self.assertEqual(sections[lang], note + '\n')
         self.assertEqual(sections['en'], sections['zh'])
-        page.goto(self.list_url + '/agent?lang=en', wait_until='networkidle')
         guide = page.locator('#doc').inner_text()
         self.assertEqual(guide.count('## Additional instructions'), 2)  # mentioned in the guide, then the section
         self.assertIn(note, guide)
         self.assertTrue(guide.strip().endswith(note))
-        page.goto(self.list_url + '/', wait_until='networkidle')
+        page.locator('#agent-custom-close').click()
+        page.wait_for_function('() => !document.getElementById("agent-custom").open')
         page.set_viewport_size({'width': 390, 'height': 844})
-        page.wait_for_selector('.card')
+        self.assert_no_overflow(page)
         self.assertGreaterEqual(page.locator('#agent-custom-open').bounding_box()['height'], 30)
-        self.assertGreaterEqual(page.locator('a.for-agents').bounding_box()['height'], 30)
-        self.assertGreaterEqual(page.locator('#agent-copy').bounding_box()['height'], 30)
+        self.assertGreaterEqual(page.locator('a.ag-back').bounding_box()['height'], 30)
         page.locator('#agent-custom-open').click()
         page.wait_for_function('''(note) => {
           const box = document.getElementById('agent-custom-text');

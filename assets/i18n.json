@@ -516,13 +516,17 @@
     "m.prev": "上一页",
     "m.next": "下一页",
     "m.refresh": "刷新",
-    "h.back_to_list": "返回画布列表",
     "h.export_includes": "导出包包含页面、截图、DESIGN.md 和手机预览，不包含评论。",
     "c.reply": "回复",
     "c.sameRev": "只读快照，版本号与当前相同",
     "l.cardMeta": "{id}",
     "h.export_frames": "{n} 个画面",
-    "c.histHandoffTitle": "复制历史版本交接内容"
+    "c.histHandoffTitle": "复制历史版本交接内容",
+    "h.drawer_title": "画布列表",
+    "h.drawer_all": "完整列表",
+    "h.drawer_empty": "还没有画布。",
+    "h.drawer_unavailable": "这个地址上看不到画布列表。",
+    "h.drawer_locked": "已锁定"
   },
   "en": {
     "c.annHist": "History versions are read-only; comments cannot be added",
@@ -1041,12 +1045,16 @@
     "m.prev": "Previous",
     "m.next": "Next",
     "m.refresh": "Refresh",
-    "h.back_to_list": "Back to canvas list",
     "h.export_includes": "The package includes pages, screenshots, DESIGN.md and the phone preview. Comments are not included.",
     "c.reply": "Reply",
     "h.export_frames": "{n} frames",
     "c.histHandoffTitle": "Copy history handoff",
     "c.sameRev": "Read-only snapshot, same revision number",
-    "l.cardMeta": "{id}"
+    "l.cardMeta": "{id}",
+    "h.drawer_title": "Canvases",
+    "h.drawer_all": "All canvases",
+    "h.drawer_empty": "No canvases yet.",
+    "h.drawer_unavailable": "The canvas list is not available on this address.",
+    "h.drawer_locked": "Locked"
   }
 }

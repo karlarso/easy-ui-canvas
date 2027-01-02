@@ -17,7 +17,7 @@ HOST_SCOPES = (
     '.bulk-tools', '.bulk-check', '.layer-row', '.editor-actions', '.feedback-actions',
     '.delete-confirmation', '#view-switch', '#pp-qr', '#hist-handoff-dialog', '#export-dialog',
     '#phone-preview-dialog', '#design-dialog', '#shortcuts-dialog', '#editor',
-    '#bulk-confirm', '#hist-link-dialog', '#hist-link-list', '#canvas-more-menu', '.m-nav', '.m-bar',
+    '#bulk-confirm', '#hist-link-dialog', '#hist-link-list', '#canvas-more-menu', '#canvas-drawer', '.m-nav', '.m-bar',
     '.canvas-pill', '.canvas-foot', '#rename-dialog', '#export-versions',
 )
 
