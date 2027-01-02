@@ -28,11 +28,9 @@ N = 30
 
 def frame_html(i):
     nxt = 'f%02d' % (i % N + 1)
-    prev = 'f%02d' % (N if i == 1 else i - 1)
     return ('<style>[data-frame-id="f%02d"] .app{height:100%%;padding:16px;font:16px system-ui;background:#eef}</style>'
             '<div class="app"><h1 data-ui-id="head" data-ui-label="Heading">Screen %d</h1>'
-            '<button data-ui-id="go" data-ui-label="Next" data-goto="%s">Next</button>'
-            '<button data-ui-id="back" data-ui-label="Back" data-goto="%s">Back</button></div>') % (i, i, nxt, prev)
+            '<button data-ui-id="go" data-ui-label="Next" data-goto="%s">Next</button></div>') % (i, i, nxt)
 
 
 STATES = "[...document.querySelectorAll('#board>.frame')].map(a=>a.dataset.load)"
@@ -248,11 +246,11 @@ class LazyFrames(test_server.ServerTest):
         self.assertEqual(page.frame_requests[0], 'f20.html')
         page.wait_for_function("document.querySelector('#board>.frame[data-frame-id=\"f21\"]').dataset.load==='loaded'", timeout=5000)  # data-goto prefetch
         page.wait_for_timeout(300)
-        page.wait_for_function("document.querySelectorAll('#board>.frame[data-load=\"loaded\"]').length===document.querySelectorAll('#board>.frame').length", timeout=8000)
+        self.assertEqual(sorted(page.frame_requests), ['f20.html', 'f21.html'])   # nothing else in the Flow view
         page.click('#f20--go')
         page.wait_for_selector('.frame.flow-current[data-frame-id="f21"]', state='attached')
         page.wait_for_function("document.querySelector('#board>.frame[data-frame-id=\"f22\"]').dataset.load==='loaded'")
-        page.click('#f21--back')
+        page.click('#flow-back')
         page.wait_for_selector('.frame.flow-current[data-frame-id="f20"]', state='attached')
         self.assertEqual(page.errors, [])
 
@@ -269,11 +267,12 @@ class LazyFrames(test_server.ServerTest):
         page = self.open(self.url + '/#view=flow&frame=f20')
         page.wait_for_selector('.frame.flow-current[data-frame-id="f20"]', state='attached')
         page.wait_for_function("document.querySelector('#board>.frame[data-frame-id=\"f20\"]').dataset.load==='loaded'")
-        # Flow pans to the current frame. A jump pans again.
+        # Still in Flow: the tile camera is the start camera. Jumps do not pre-scroll the tile view.
         start = page.evaluate("document.getElementById('board').style.transform")
+        self.assertEqual(start, 'translate(28px, 28px) scale(0.5)')
         page.click('#f20--go')
         page.wait_for_selector('.frame.flow-current[data-frame-id="f21"]', state='attached')
-        self.assertNotEqual(page.evaluate("document.getElementById('board').style.transform"), start)
+        self.assertEqual(page.evaluate("document.getElementById('board').style.transform"), start)
         page.click('#view-tile')
         page.wait_for_function("!document.body.classList.contains('flow-mode')")
         landed = self.frame_focus(page, 'f21')
@@ -295,8 +294,10 @@ class LazyFrames(test_server.ServerTest):
         page.click('#view-flow')
         page.wait_for_selector('.frame.flow-current[data-frame-id="f01"]', state='attached')
         page.wait_for_function("document.querySelector('#board>.frame[data-frame-id=\"f01\"]').dataset.load==='loaded'")
+        self.assertEqual(page.evaluate("document.getElementById('board').style.transform"), panned)
         page.click('#f01--go')
         page.wait_for_selector('.frame.flow-current[data-frame-id="f02"]', state='attached')
+        self.assertEqual(page.evaluate("document.getElementById('board').style.transform"), panned)
         page.click('#view-tile')
         page.wait_for_function("!document.body.classList.contains('flow-mode')")
         again = self.frame_focus(page, 'f02')

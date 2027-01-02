@@ -270,19 +270,21 @@ class FrameRef(test_server.ServerTest):
     def test_flow_view_button_copies_the_screen_on_show(self):
         page = self.open()
         page.click('#view-flow')
-        page.wait_for_selector('.frame.flow-current[data-frame-id="f01"]')
-        self.title_button(page, 'f01').click()
+        page.wait_for_function("document.getElementById('flow-frame-id').textContent==='f01'")
+        self.assertTrue(page.locator('#flow-copy-ref').is_visible())
+        self.assertEqual(page.inner_text('#flow-copy-ref'), 'Copy frame reference')
+        page.click('#flow-copy-ref')
         self.assertEqual(self.copied(page), self.expected(self.url, self.cid, 'r2', 'f01', '01 Start'))
         page.locator('#board>.frame.flow-current .phone [data-goto="f02"]').click()
-        page.wait_for_selector('.frame.flow-current[data-frame-id="f02"]')
-        self.title_button(page, 'f02').click()
+        page.wait_for_function("document.getElementById('flow-frame-id').textContent==='f02'")
+        page.click('#flow-copy-ref')
         self.assertIn('Frame: f02 (02 Next)', self.copied(page, 2))
         self.assertEqual(page.errors, [])
 
     def test_flow_deep_link_into_history(self):
         page = self.open(self.url + '/#view=flow&frame=f02&rev=r1')
-        page.wait_for_function("document.body.classList.contains('history-mode')&&document.querySelector('.frame.flow-current')&&document.querySelector('.frame.flow-current').dataset.frameId==='f02'")
-        self.title_button(page, 'f02').click()
+        page.wait_for_function("document.body.classList.contains('history-mode')&&document.getElementById('flow-frame-id').textContent==='f02'")
+        page.click('#flow-copy-ref')
         self.assertEqual(self.copied(page), self.expected(self.url, self.cid, 'r1', 'f02', '02 Next', history=True))
 
     # --- no snapshot, secure context, language, phone page -------------------------------------------------------------

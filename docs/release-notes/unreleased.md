@@ -7,7 +7,7 @@
 - 评论面板去掉处理状态：不再显示状态筛选、状态标签、每条评论的状态下拉框和批量标记。已有 `comments.json` 里的 `status` 字段仍可读取。
 - 画布舞台使用 16×16 点阵。窄屏平铺改为两列，页面本身不出现横向滚动。
 - 列表顶栏改为一行：Agent 指南、复制、附加说明紧挨标题，画布/已归档在右侧。表格增加项目列，时间显示为 YYYY/MM/DD HH:mm。重命名和附加说明改为弹窗。已归档行直接提供打开、手机预览和恢复。
-- 画布顶栏改为返回图标、标题旁的版本按钮和右侧更多菜单。评论卡片显示编号，画板上有对应编号标记。流程视图改为全部画面的箭头总览。`/agent` 渲染 Markdown，`/m/` 增加画面导航。
+- 画布顶栏改为返回图标、标题旁的版本按钮和右侧更多菜单。评论卡片显示编号，画板上有对应编号标记。流程视图保持一次一帧的点按跳转和右侧状态栏。`/agent` 渲染 Markdown，`/m/` 增加画面导航。
 
 ## English
 
@@ -16,4 +16,4 @@
 - The comments panel no longer shows processing status: the status filter, status labels, per-comment status menu, and bulk mark controls are gone. Existing `comments.json` files may still contain a `status` key.
 - The canvas stage uses a 16×16 dot grid. Narrow tile view uses two columns and does not overflow the page horizontally.
 - The list bar is one row: Agent guide, Copy, and Additional instructions sit beside the title, and Canvases / Archived sits on the right. The table adds a Project column, and times use YYYY/MM/DD HH:mm. Rename and Additional instructions open dialogs. An archived row offers Open, Mobile preview, and Restore directly.
-- The canvas bar uses a back icon, a version button beside the title, and a More menu. Comment cards and artboards share the same numbers. Flow view shows every frame with jump arrows. `/agent` renders Markdown, and `/m/` adds frame navigation.
+- The canvas bar uses a back icon, a version button beside the title, and a More menu. Comment cards and artboards share the same numbers. Flow view keeps one-frame click-through and the side status panel. `/agent` renders Markdown, and `/m/` adds frame navigation.

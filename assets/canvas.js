@@ -613,7 +613,7 @@ let loadedTimer=0;function frameLoaded(){clearTimeout(loadedTimer);loadedTimer=s
 useBoard(await buildBoard(project,path=>canvasApi('/project/'+path)),project);
 function exportStub(){const node=document.createElement('div');node.hidden=true;return new Proxy(node,{get(target,prop){if(prop==='hidden')return true;if(prop==='open')return false;if(prop==='value')return'';if(prop==='disabled')return true;if(prop==='style')return target.style;if(prop==='classList')return target.classList;if(prop==='dataset')return target.dataset;if(prop==='textContent')return target.textContent;const value=target[prop];if(typeof value==='function')return value.bind(target);if(value!==undefined)return value;if(prop==='then')return undefined;return()=>exportStub()},set(target,prop,value){if(prop==='onclick'||prop==='onsubmit'||prop==='onchange')return true;try{target[prop]=value}catch(e){}return true}})}
 async function readProjectFile(path,url){if(UIC){const html=UIC.pages&&UIC.pages[path];if(typeof html==='string')return html;throw new Error(path)}const res=await fetch(url||canvasApi('/project/'+path),{cache:'no-store'});if(!res.ok)throw new Error(String(res.status));return res.text()}
-const $=id=>{const el=document.getElementById(id);if(el)return el;return UIC?exportStub():el},board=$('board'),vp=$('viewport');let panX=0,panY=0;let scale=.65,commentMode=false,commentSubMode='point',lastCommentSubMode='point',selected=null,regionDraft=null,marquee=null,locateRegionTimer=0,comments=[],liveCommentCount=0,historyRev=null,historyIsLive=false,savedCamera=null;const revision=project.revision;let toastTimer;function toast(msg){$('toast').textContent=msg;$('toast').style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').style.display='none',3200)}function dimensions(){if(flowMode){layoutFlowBoard();const w=parseFloat(board.style.width)||400,h=parseFloat(board.style.getPropertyValue('--board-h'))||400;return{w,h,boxes:[],sections:[],notes:[]}}const L=tileLayout(tileProject(project),tileTitleHeights),notes=[];let w=L.w,h=L.h;board.querySelectorAll(':scope>.board-note').forEach(n=>{if(!n.offsetWidth)return;const b={x:n.offsetLeft,y:n.offsetTop,w:n.offsetWidth,h:n.offsetHeight};notes.push(b);w=Math.max(w,b.x+b.w+TILE.pad);h=Math.max(h,b.y+b.h+TILE.pad)});board.style.width=w+'px';board.style.setProperty('--board-h',h+'px');return{...L,w,h,notes}}
+const $=id=>{const el=document.getElementById(id);if(el)return el;return UIC?exportStub():el},board=$('board'),vp=$('viewport');let panX=0,panY=0;let scale=.65,commentMode=false,commentSubMode='point',lastCommentSubMode='point',selected=null,regionDraft=null,marquee=null,locateRegionTimer=0,comments=[],liveCommentCount=0,historyRev=null,historyIsLive=false,savedCamera=null;const revision=project.revision;let toastTimer;function toast(msg){$('toast').textContent=msg;$('toast').style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').style.display='none',3200)}function dimensions(){const L=tileLayout(tileProject(project),tileTitleHeights),notes=[];let w=L.w,h=L.h;board.querySelectorAll(':scope>.board-note').forEach(n=>{if(!n.offsetWidth)return;const b={x:n.offsetLeft,y:n.offsetTop,w:n.offsetWidth,h:n.offsetHeight};notes.push(b);w=Math.max(w,b.x+b.w+TILE.pad);h=Math.max(h,b.y+b.h+TILE.pad)});board.style.width=w+'px';board.style.setProperty('--board-h',h+'px');return{...L,w,h,notes}}
 function availableWidth(){return vp.clientWidth-(document.body.classList.contains('panel-open')&&innerWidth>1000?340:0)}
 function apply(){board.style.transform=`translate(${panX}px,${panY}px) scale(${scale})`;$('zoom-value').textContent=Math.round(scale*100)+'%';updateMinimapViewport();scheduleVisible()}
 // Start-up camera (also after switching versions): see initialCamera. "Fit window" in the zoom menu still fits the whole board at any scale.
@@ -705,7 +705,7 @@ function commentArticle(c){const id=c.frame_id||(String(c.target||'').includes('
 function missingLabel(c){if(c&&c.kind==='region')return '';if($(c.target))return '';const a=commentArticle(c);if(a&&a.dataset.load!=='loaded')return '';return historyRev?tr('c.missingInVersion'):tr('c.elementRemoved')}
 function refreshMissingLabels(){const by=new Map(comments.map(c=>[c.id,c]));document.querySelectorAll('#comment-list .comment-card[data-cid]').forEach(item=>{const c=by.get(item.dataset.cid),label=item._label;if(c&&label)label.data=label._base+missingLabel(c)})}
 async function locateComment(c){if(c&&c.kind==='region'){if(flowMode){toast(tr('c.flow.noLocate'));return}const r=c.region||{};if(![r.x,r.y,r.w,r.h].every(n=>typeof n==='number'&&Number.isFinite(n))){toast(tr('c.err.elementGone'));return}const v=vp.getBoundingClientRect(),br=board.getBoundingClientRect();const cx=br.left+(r.x+r.w/2)*scale,cy=br.top+(r.y+r.h/2)*scale;panX+=availableWidth()/2-(cx-v.left);panY+=vp.clientHeight/2-(cy-v.top);apply();showBoardRect('region-locate',r,'region-locate');clearTimeout(locateRegionTimer);locateRegionTimer=setTimeout(()=>{const el=$('region-locate');if(el)el.hidden=true},3000);return}let el=$(c.target);if(!el){const a=commentArticle(c);if(a&&a.dataset.load!=='loaded'){await ensureFrame(a,'urgent');el=$(c.target)}}
-if(!el){toast(tr('c.err.elementGone'));return}let k=scale;if(flowMode){const art=el.closest('.frame');if(art&&art.dataset.frameId!==flow.cur)await flowGo(art.dataset.frameId);if(!el.getClientRects().length){toast(tr('c.flow.noLocate'));return}}const scroll=el.closest('.screen-scroll')||el.closest('.phone');if(scroll){const r=el.getBoundingClientRect(),sr=scroll.getBoundingClientRect();scroll.scrollTop+=(r.top+r.height/2-sr.top-sr.height/2)/k}{const r=el.getBoundingClientRect(),v=vp.getBoundingClientRect();panX+=availableWidth()/2-(r.left+r.width/2-v.left);panY+=vp.clientHeight/2-(r.top+r.height/2-v.top);apply()}el.classList.add('comment-selected');setTimeout(()=>el.classList.remove('comment-selected'),3000)}
+if(!el){toast(tr('c.err.elementGone'));return}let k=scale;if(flowMode){const art=el.closest('.frame');if(art&&art.dataset.frameId!==flow.cur)await flowGo(art.dataset.frameId);if(!el.getClientRects().length){toast(tr('c.flow.noLocate'));return}k=parseFloat(document.documentElement.style.getPropertyValue('--flow-scale'))||1}const scroll=el.closest('.screen-scroll')||el.closest('.phone');if(scroll){const r=el.getBoundingClientRect(),sr=scroll.getBoundingClientRect();scroll.scrollTop+=(r.top+r.height/2-sr.top-sr.height/2)/k}if(!flowMode){const r=el.getBoundingClientRect(),v=vp.getBoundingClientRect();panX+=availableWidth()/2-(r.left+r.width/2-v.left);panY+=vp.clientHeight/2-(r.top+r.height/2-v.top);apply()}el.classList.add('comment-selected');setTimeout(()=>el.classList.remove('comment-selected'),3000)}
 // Comment management never changes the annotation mode or the camera.
 document.addEventListener('click',e=>{if(!e.target.closest('#comment-more'))$('comment-more').open=false});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('comment-more').open=false});
@@ -1364,7 +1364,7 @@ async function backToCurrent(){
 $('history-back').onclick=backToCurrent;
 
 // Flow view: the same frames as the tile view, one at a time in a 390 phone (CSS only, see body.flow-mode). data-goto jumps. Comment mode works here too: the comment click handler (registered earlier on the board, capture phase) stops the event before the jump handler below, so a click selects instead of jumping.
-const flowBar=$('flow-bar'),demoToast=createDemoToast($('demo-toast')),flow={stack:[],cur:null,hot:null};
+const flowBar=$('flow-bar'),demoToast=createDemoToast($('demo-toast')),flow={stack:[],cur:null};
 function flowIds(){return project.frames.map(f=>f.id)}
 function flowArticle(id){return [...host.children].find(a=>a.dataset.frameId===id)||null}
 function updateFlowBar(){
@@ -1378,111 +1378,20 @@ function updateFlowBar(){
  if(historyRev){const b=document.createElement('span');b.className='fb-rev-hist';b.textContent=tr('c.flowHist',{rev:historyRev});rv.append(b);rv.append(document.createTextNode(tr('c.flowLive',{rev:liveProject.revision||''})))}
  else rv.textContent=tr('c.flowCurrent',{rev:project.revision||''});
 }
-function syncFlowTitles(){
- project.frames.forEach((f,i)=>{
-  const art=flowArticle(f.id);if(!art)return;
-  const header=art.querySelector('.frame-title'),h=header&&header.querySelector('h2');if(!h)return;
-  let id=header.querySelector('.flow-id');
-  if(flowMode){
-   h.textContent=(i+1)+'. '+f.title;
-   if(!id){id=document.createElement('span');id.className='flow-id';header.append(id)}
-   id.textContent=f.id;
-  }else{
-   h.textContent=f.title;
-   if(id)id.remove();
-  }
- });
-}
 // Flow layout: scale the phone so its height never exceeds the visible canvas height and its width never exceeds the left column
 // (wide: phone left / panel right; narrow canvas < 760: phone on top at <= 70% of the visible height, panel below, canvas scrolls). Never scales above 1.
 const FLOW_PANEL_W=300,FLOW_GAP=32,FLOW_NARROW=760,FLOW_NARROW_H=.7;
-function flowEdges(){
- const ids=new Set(flowIds()),edges=[];
- project.frames.forEach(f=>{
-  const art=flowArticle(f.id);if(!art)return;
-  art.querySelectorAll('[data-goto]').forEach(el=>{
-   const to=(el.getAttribute('data-goto')||'').trim();
-   if(!ids.has(to)||to===f.id)return;
-   const label=(el.textContent||'').trim()||el.getAttribute('data-comment')||el.getAttribute('data-ui-id')||to;
-   edges.push({from:f.id,to,label,el});
-  });
- });
- return edges;
-}
-function flowLayers(){
- const ids=flowIds(),start=flowBootFrame(ids,project.flow_start,''),level=new Map(),queue=[start];
- level.set(start,0);
- const outs=new Map(ids.map(id=>[id,[]]));
- flowEdges().forEach(e=>{if(!outs.get(e.from).includes(e.to))outs.get(e.from).push(e.to)});
- while(queue.length){const id=queue.shift();(outs.get(id)||[]).forEach(next=>{if(!level.has(next)){level.set(next,level.get(id)+1);queue.push(next)}})}
- const max=Math.max(0,...level.values());
- ids.forEach(id=>{if(!level.has(id))level.set(id,max+1)});
- const cols=new Map();
- ids.forEach(id=>{const n=level.get(id);if(!cols.has(n))cols.set(n,[]);cols.get(n).push(id)});
- return cols;
-}
-function layoutFlowBoard(){
- syncFlowTitles();
- const cols=flowLayers(),gapX=168,gapY=72,pad=48;
- let x=pad,maxH=0,boxes={};
- [...cols.keys()].sort((a,b)=>a-b).forEach(n=>{
-  let y=pad,colW=0;
-  cols.get(n).forEach(id=>{
-   const art=flowArticle(id),f=project.frames.find(item=>item.id===id)||{width:390,height:844};
-   const w=f.width||390,h=(f.height||844)+72;
-   if(art){art.style.setProperty('--x',x+'px');art.style.setProperty('--y',y+'px');art.style.display='block'}
-   boxes[id]={x,y,w,h};y+=h+gapY;colW=Math.max(colW,w);
-  });
-  maxH=Math.max(maxH,y);x+=colW+gapX;
- });
- board.style.width=Math.max(x,400)+'px';board.style.setProperty('--board-h',Math.max(maxH,400)+'px');
- drawFlowEdges(boxes);
-}
-function flowBoardPoint(el){
- if(!el)return null;
- const r=el.getBoundingClientRect(),b=board.getBoundingClientRect();
- return{x:(r.left+r.width/2-b.left)/scale,y:(r.top+r.height/2-b.top)/scale,right:(r.right-b.left)/scale};
-}
-function flowEdgeGeom(a,b){
- const ay=a.y+Math.min(a.h,120)+Math.max(80,(a.h-120)/2),by=b.y+Math.min(b.h,120)+Math.max(80,(b.h-120)/2);
- if(b.x>=a.x+a.w-4){
-  const x1=a.x+a.w,x2=b.x,mid=(x1+x2)/2;
-  return{d:'M'+x1+' '+ay+' C '+mid+' '+ay+', '+mid+' '+by+', '+x2+' '+by,lx:mid,ly:(ay+by)/2-12};
- }
- if(a.x>=b.x+b.w-4){
-  const x1=a.x,x2=b.x+b.w,mid=(x1+x2)/2;
-  return{d:'M'+x1+' '+ay+' C '+mid+' '+ay+', '+mid+' '+by+', '+x2+' '+by,lx:mid,ly:(ay+by)/2+14};
- }
- const down=b.y>=a.y,x1=a.x+a.w/2,x2=b.x+b.w/2,y1=down?a.y+a.h:a.y,y2=down?b.y:b.y+b.h;
- return{d:'M'+x1+' '+y1+' C '+x1+' '+((y1+y2)/2)+', '+x2+' '+((y1+y2)/2)+', '+x2+' '+y2,lx:(x1+x2)/2+18,ly:(y1+y2)/2};
-}
-function drawFlowEdges(boxes){
- board.querySelectorAll('.flow-edge,.flow-edge-label').forEach(n=>n.remove());
- const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
- svg.classList.add('flow-edge');svg.setAttribute('width',board.style.width);svg.setAttribute('height',board.style.getPropertyValue('--board-h')||'100%');
- const defs=document.createElementNS('http://www.w3.org/2000/svg','defs');
- defs.innerHTML='<marker id="flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1.2 L9 5 L0 8.8 z"/></marker><marker id="flow-arrow-hot" class="is-hot" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1.2 L9 5 L0 8.8 z"/></marker>';
- svg.append(defs);
- const seen=new Set();
- flowEdges().forEach((edge,i)=>{
-  const key=edge.from+'|'+edge.to;if(seen.has(key))return;seen.add(key);
-  const a=boxes[edge.from],b=boxes[edge.to];if(!a||!b)return;
-  const geom=flowEdgeGeom(a,b);
-  const path=document.createElementNS('http://www.w3.org/2000/svg','path');
-  path.setAttribute('d',geom.d);path.setAttribute('marker-end','url(#flow-arrow)');
-  path.dataset.edge=String(i);svg.append(path);
-  const lab=document.createElement('span');lab.className='flow-edge-label';lab.textContent=edge.label;lab.style.left=geom.lx+'px';lab.style.top=geom.ly+'px';lab.dataset.edge=String(i);board.append(lab);
- });
- board.append(svg);
- if(flow.hot!=null)highlightFlowEdge(flow.hot);
-}
-function highlightFlowEdge(i){
- flow.hot=i;
- board.querySelectorAll('.flow-edge path,.flow-edge-label').forEach(n=>{const hot=n.dataset.edge===String(i);n.classList.toggle('is-hot',hot);if(n.tagName==='path'&&n.dataset.edge!=null)n.setAttribute('marker-end',hot?'url(#flow-arrow-hot)':'url(#flow-arrow)')});
-}
 function flowLayout(){
- if(!flowMode){board.querySelectorAll('.flow-edge,.flow-edge-label').forEach(n=>n.remove());return}
- layoutFlowBoard();
+ const root=document.documentElement;
+ if(!flowMode){['--flow-scale','--flow-w','--flow-h'].forEach(k=>root.style.removeProperty(k));if(document.body.classList.contains('flow-narrow'))document.body.classList.remove('flow-narrow');return}
+ const f=project.frames.find(x=>x.id===flow.cur);if(!f)return;
+ const panelOpen=document.body.classList.contains('panel-open');
+ const narrow=(vp.clientWidth-(panelOpen?340:0))<FLOW_NARROW;if(document.body.classList.contains('flow-narrow')!==narrow)document.body.classList.toggle('flow-narrow',narrow);
+ const cs=getComputedStyle(vp),pad=k=>parseFloat(cs[k])||0;
+ const cw=vp.clientWidth-pad('paddingLeft')-pad('paddingRight'),ch=vp.clientHeight-pad('paddingTop')-pad('paddingBottom');
+ const availW=narrow?cw:cw-FLOW_PANEL_W-FLOW_GAP,availH=narrow?vp.clientHeight*FLOW_NARROW_H:ch;
+ let s=Math.min(1,availW/f.width,availH/f.height);if(!(s>0.02))s=0.02;s=Math.floor(s*1000)/1000;
+ root.style.setProperty('--flow-scale',String(s));root.style.setProperty('--flow-w',(f.width*s)+'px');root.style.setProperty('--flow-h',(f.height*s)+'px');
 }
 let flowLayoutRaf=0;function flowLayoutSoon(){if(!flowMode||flowLayoutRaf)return;flowLayoutRaf=requestAnimationFrame(()=>{flowLayoutRaf=0;flowLayout()})}
 addEventListener('resize',flowLayout);addEventListener('orientationchange',flowLayout);
@@ -1500,8 +1409,7 @@ function syncViewHash(){
  if(location.hash===want||(!want&&!location.hash))return;
  try{history.replaceState(history.state,'',location.pathname+location.search+want)}catch{}
 }
-function flowPanTo(art){const box=art.getBoundingClientRect(),v=vp.getBoundingClientRect();panX+=availableWidth()/2-(box.left+box.width/2-v.left);panY+=vp.clientHeight/2-(box.top+Math.min(box.height,vp.clientHeight)/2-v.top);apply()}
-function flowShow(id,push,fresh,keep){const art=flowArticle(id);if(!art)return;host.querySelectorAll('.flow-current').forEach(a=>a.classList.remove('flow-current'));art.classList.add('flow-current');if(push)flow.stack.push(id);flow.cur=id;layoutFlowBoard();if(keep)keepScrollRestore(art.querySelector('.phone'),keep);if(fresh){fit();const box=art.getBoundingClientRect(),v=vp.getBoundingClientRect();if(box.right<v.left+24||box.left>v.left+availableWidth()-24||box.bottom<v.top+24||box.top>v.bottom-24)flowPanTo(art)}else flowPanTo(art);updateFlowBar();syncViewHash()}
+function flowShow(id,push,fresh){const art=flowArticle(id);if(!art)return;const prev=fresh?null:flowArticle(flow.cur),keep=keepScrollCapture(prev&&prev.querySelector('.phone'));host.querySelectorAll('.flow-current').forEach(a=>a.classList.remove('flow-current'));art.classList.add('flow-current');if(push)flow.stack.push(id);flow.cur=id;vp.scrollTop=0;vp.scrollLeft=0;const ph=art.querySelector('.phone');if(ph)ph.scrollTop=0;updateFlowBar();flowLayout();keepScrollRestore(ph,keep);syncViewHash()}
 // Flow view loads the screen it shows first: a jump keeps the old screen until the new one is loaded (so the scroll carry-over sees real content); the first screen
 // (fresh) is shown at once with its placeholder. After a screen is shown, the frames its data-goto buttons lead to are fetched when the browser is idle.
 let flowSeq=0;
@@ -1510,8 +1418,7 @@ async function flowOpen(id,push,fresh,before){
  if(fresh){flowShow(id,push,fresh);await ensureFrame(art,'urgent');if(mine===flowSeq&&flowMode&&flow.cur===id){flowLayout();flowPrefetch(art)}return}
  if(art.dataset.load!=='loaded')await ensureFrame(art,'urgent');
  if(mine!==flowSeq||!flowMode)return;
- const prev=flowArticle(flow.cur),keep=keepScrollCapture(prev&&prev.querySelector('.phone'));
- if(before)before();flowShow(id,push,fresh,keep);flowPrefetch(art);
+ if(before)before();flowShow(id,push,fresh);flowPrefetch(art);
 }
 const idle=window.requestIdleCallback?f=>requestIdleCallback(f,{timeout:1500}):f=>setTimeout(f,200);
 function flowPrefetch(art){idle(()=>{if(!flowMode||art.dataset.load!=='loaded')return;const ids=flowIds();new Set([...art.querySelectorAll('[data-goto]')].map(el=>(el.getAttribute('data-goto')||'').trim()).filter(v=>ids.includes(v))).forEach(v=>ensureFrame(flowArticle(v),'background'))})}
@@ -1530,19 +1437,17 @@ function focusTileOnFlowFrame(){
 function setView(mode,start){
  const on=mode==='flow';if(on===flowMode)return;
  if($('editor').open)$('editor').close();clearSelection();setMode(false);if(on)endWheelRound();
- if(on)flow.tileCamera={panX,panY,scale};flowMode=on;document.body.classList.toggle('flow-mode',on);if(flowBar)flowBar.hidden=!on;syncCommentChrome();
+ flowMode=on;document.body.classList.toggle('flow-mode',on);if(flowBar)flowBar.hidden=!on;syncCommentChrome();
  $('view-tile').setAttribute('aria-pressed',String(!on));$('view-flow').setAttribute('aria-pressed',String(on));
- applyHistoryChrome();
- if(on){flowReset(start).then(()=>{if(flowMode){fit();project.frames.forEach(f=>{const art=flowArticle(f.id);if(art)ensureFrame(art,'background')})}})}else{flowSeq++;host.querySelectorAll('.flow-current').forEach(a=>a.classList.remove('flow-current'));flowLayout();syncFlowTitles();syncViewHash();if(syncTileHeights(project)){dimensions();rebuildMinimap()}if(flow.tileCamera){panX=flow.tileCamera.panX;panY=flow.tileCamera.panY;scale=flow.tileCamera.scale}focusTileOnFlowFrame();apply()}
+ ['zoom-out','zoom-in','zoom-trigger'].forEach(id=>{const el=$(id);if(el)el.disabled=on});if(on)closeZoomMenu();applyHistoryChrome();
+ if(on)flowReset(start);else{flowSeq++;host.querySelectorAll('.flow-current').forEach(a=>a.classList.remove('flow-current'));vp.scrollTop=0;vp.scrollLeft=0;flowLayout();syncViewHash();if(syncTileHeights(project)){dimensions();rebuildMinimap()}focusTileOnFlowFrame();apply()}
  syncToolbarHeight();if(on)flowLayout();if(typeof syncCanvasChrome==='function')syncCanvasChrome();
 }
 $('view-tile').onclick=()=>setView('tile');$('view-flow').onclick=()=>setView('flow');
 if($('flow-back'))$('flow-back').onclick=()=>flowBack();if($('flow-home'))$('flow-home').onclick=()=>flowReset();
 board.addEventListener('click',e=>{
- if(!flowMode||commentMode)return;const art=e.target.closest('.frame'),phone=art&&art.querySelector('.phone'),a=flowClickAction(e.target,phone,flowIds());
- if(!a)return;e.preventDefault();e.stopPropagation();
- if(a.kind==='goto'){const edges=flowEdges();const i=edges.findIndex(edge=>edge.el===e.target.closest('[data-goto]')||edge.to===a.id&&edge.from===(art&&art.dataset.frameId));if(i>=0)highlightFlowEdge(i);flowOpen(a.id,true,false)}
- else demoToast();
+ if(!flowMode)return;const art=flowArticle(flow.cur),phone=art&&art.querySelector('.phone'),a=flowClickAction(e.target,phone,flowIds());
+ if(!a)return;e.preventDefault();e.stopPropagation();if(a.kind==='goto')flowGo(a.id);else demoToast();
 },true);
 board.addEventListener('submit',e=>{if(flowMode)e.preventDefault()},true);
 

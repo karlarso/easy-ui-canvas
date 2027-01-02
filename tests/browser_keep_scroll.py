@@ -128,9 +128,11 @@ class KeepScroll(test_server.ServerTest):
 
     def click_card(self, page, index, wait=250):
         """Real mouse click on the card's centre (after checking it is visible, so the browser does not scroll first)."""
-        clicked = page.evaluate("""(i=>{const a=document.querySelector('.frame.flow-current')||document.getElementById('m-frame');
-          const e=a&&a.querySelector('[data-ui-id="card-'+i+'"]');if(!e)return false;e.click();return true})""", index)
-        self.assertTrue(clicked, 'card %d is missing' % index)
+        box = page.evaluate("""(i=>{const a=document.querySelector('.frame.flow-current')||document.getElementById('m-frame');
+          const e=a.querySelector('[data-ui-id="card-'+i+'"]'),r=e.getBoundingClientRect(),p=a.querySelector('.phone').getBoundingClientRect();
+          return {x:r.left+r.width/2,y:r.top+r.height/2,inView:r.top>p.top+60&&r.bottom<p.bottom-1&&r.top>0&&r.bottom<innerHeight}})""", index)
+        self.assertTrue(box['inView'], 'card %d is not on screen: %r' % (index, box))
+        page.mouse.click(box['x'], box['y'])
         page.wait_for_timeout(wait)
 
     def assertNear(self, got, want, msg=''):
@@ -149,9 +151,9 @@ class KeepScroll(test_server.ServerTest):
         self.click_card(page, 8)  # sel-b -> sel-a (also the same group)
         self.assertEqual(self.cur(page), 'sel-a')
         self.assertNear(self.top(page), start, 'second jump')
-        self.click_card(page, 9)  # sel-b -> list
+        page.click('#flow-back')
         page.wait_for_timeout(200)
-        self.assertEqual(self.cur(page), 'list')
+        self.assertEqual(self.cur(page), 'sel-b')
         self.assertNear(self.top(page), start, 'back')
         self.assertEqual(page.errors, [])
 
@@ -192,10 +194,10 @@ class KeepScroll(test_server.ServerTest):
         page = self.flow('sel-a')  # "list" (the start frame) was never scrolled in this page
         self.scroll_to(page, 300)
         self.assertNear(self.top(page), 300)
-        self.click_card(page, 9)  # sel-a -> list, same keep-scroll group
+        page.click('#flow-home')
         page.wait_for_timeout(250)
         self.assertEqual(self.cur(page), 'list')
-        self.assertNear(self.top(page), 300, 'same-group return')
+        self.assertNear(self.top(page), 0, 'Back to start')
 
     def test_phone_scroll_fallback(self):
         page = self.flow('pad-a')

@@ -691,10 +691,10 @@ class BoardComments(test_server.ServerTest):
         page = self.open(self.url + '/#view=flow&frame=f01')
         page.wait_for_selector('.frame.flow-current[data-frame-id="f01"]', state='attached')
         self.assertEqual(page.evaluate("[...document.querySelectorAll('#board>.board-note')].filter(e=>getComputedStyle(e).display!=='none').length"), 0)
-        self.assertNotEqual(page.evaluate("getComputedStyle(document.querySelector('.flow-current .frame-title')).display"), 'none')
-        page.keyboard.press('c')  # comment mode is allowed in the Flow view; notes stay hidden, frame titles stay visible
+        self.assertEqual(page.evaluate("getComputedStyle(document.querySelector('.flow-current .frame-title')).display"), 'none')
+        page.keyboard.press('c')  # comment mode is allowed in the Flow view; it still cannot reach notes or frame titles (hidden there)
         self.assertTrue(page.evaluate("document.body.classList.contains('comment-mode')"))
-        self.assertEqual(page.evaluate("[...document.querySelectorAll('#board>.board-note')].filter(e=>e.getClientRects().length).length"), 0)
+        self.assertEqual(page.evaluate("[...document.querySelectorAll('#board>.board-note,.flow-current .frame-title')].filter(e=>e.getClientRects().length).length"), 0)
         m = self.open_plain_m(self.url)
         self.assertEqual(m.locator('.board-note').count(), 0)
         self.assertEqual(m.locator('[data-comment]').count(), 0)
