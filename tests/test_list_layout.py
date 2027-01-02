@@ -168,9 +168,13 @@ class ListLayoutMarkupTest(unittest.TestCase):
         self.assertIn('class="c-project"', HTML)
         row = HTML.split('function renderRow', 1)[1].split('function renderCard', 1)[0]
         self.assertIn('projectText', row)
+        self.assertNotIn("a.target='_blank'", row)
         card = HTML.split('function renderCard', 1)[1].split('function render', 1)[0]
         self.assertIn('cardMeta', card)
         self.assertIn('text.title=metaText', card)
+        self.assertNotIn("link.target='_blank'", card)
+        opened = HTML.split('function openControl', 1)[1].split('function restoreControl', 1)[0]
+        self.assertNotIn("target='_blank'", opened)
 
 
 if __name__ == '__main__':

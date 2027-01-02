@@ -493,7 +493,7 @@ function moreControl(c,menu){
 }
 function projectText(c){return c.project_path?String(c.project_path):''}
 function openControl(c,cls){
-  var a=el('a',cls,tr('l.open'));a.href=canvasUrl(c);a.target='_blank';a.rel='noopener';return a;
+  var a=el('a',cls,tr('l.open'));a.href=canvasUrl(c);return a;
 }
 function restoreControl(c,cls,isBusy){
   var b=button('',cls,isBusy,tr('l.restoreTitle'),function(){restore(c)});
@@ -511,7 +511,7 @@ function renderRow(c){
   if(label)idCell.title=label;
   row.append(idCell);
   var nameTd=el('td','name');
-  var a=el('a','',c.name);a.href=canvasUrl(c);a.target='_blank';a.rel='noopener';
+  var a=el('a','',c.name);a.href=canvasUrl(c);
   if(c.metadata_missing)a.title=tr('s.metaMissing');
   nameTd.append(nameLine(c,a));
   row.append(nameTd);
@@ -550,7 +550,7 @@ function cardMeta(c){
 function renderCard(c){
   var card=el('article','card');card.dataset.id=c.id;if(c.trash)card.dataset.trash=c.trash;
   var top=el('div','card-top'),title=el('div','card-title');
-  var link=el('a','',c.name);link.href=canvasUrl(c);link.target='_blank';link.rel='noopener';
+  var link=el('a','',c.name);link.href=canvasUrl(c);
   var line=el('span','title-line');if(c.name!=null&&String(c.name)!=='')link.title=String(c.name);line.append(link);title.append(line);
   top.append(title);
   card.append(top);

@@ -53,7 +53,8 @@ body.dark{
 #canvas-more-menu button:hover{background:var(--euc-hover,var(--soft))}
 #canvas-more-menu button:disabled{opacity:.45;cursor:not-allowed}
 #canvas-more-menu .narrow-only{display:none}
-.comment-pin{position:absolute;z-index:6;display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;border:0;border-radius:8px;background:var(--euc-fg,var(--fg));color:var(--euc-surface,var(--card));font-size:11px;line-height:1;cursor:pointer}
+.comment-pin{position:absolute;z-index:6;display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;border:0;border-radius:999px;background:#1373c5;color:#ffffff;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1;cursor:pointer;box-shadow:0 0 0 1.5px rgba(255,255,255,0.92),0 1px 3px rgba(0,0,0,0.22)}
+body.dark .comment-pin{box-shadow:0 0 0 1.5px rgba(255,255,255,0.78),0 1px 3px rgba(0,0,0,0.45)}
 .comment-label{position:absolute;z-index:7;padding:1px 6px;border-radius:4px;background:var(--euc-fg,var(--fg));color:var(--euc-surface,var(--card));font-size:11px;line-height:16px;pointer-events:none;white-space:nowrap}
 .canvas-pill,.canvas-foot{display:none}
 .brand{display:flex;gap:8px;align-items:center;min-width:0}
@@ -154,7 +155,7 @@ body>dialog::backdrop{background:rgba(15,27,36,.40)}
 #minimap-viewport{position:absolute;border:2px solid var(--euc-muted,var(--muted));background:color-mix(in srgb,var(--euc-muted,var(--muted)) 18%,transparent);border-radius:3px;box-sizing:border-box;cursor:grab;min-width:20px;min-height:20px}
 body.canvas-dragging #minimap-viewport,#minimap-viewport.mm-dragging{cursor:grabbing}
 .panel-open #minimap{right:354px}
-.comment-card .comment-num{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0 0 1px;border-radius:50%;background:var(--euc-surface2,var(--soft));border:1px solid var(--euc-line,var(--border));color:var(--euc-fg,var(--fg));font-size:11px;line-height:1;flex:none}
+.comment-card .comment-num{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;border:0;border-radius:999px;background:#1373c5;color:#ffffff;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1;flex:none}
 .comment-card.is-located{background:var(--euc-bg,var(--bg))}
 .comment-card .comment-replies{margin-top:10px;padding:10px 12px;background:var(--euc-bg,var(--bg));border-radius:6px}
 .comment-card .comment-replies .reply-head{display:flex;justify-content:space-between;gap:8px;font-size:12px}

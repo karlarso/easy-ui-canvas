@@ -524,6 +524,26 @@ class ListLayoutBrowser(ServerTest):
         self.assertIn('64 KiB', page.locator('#agent-custom-meta').inner_text())
         self.assertEqual(page.errors, [])
 
+    def test_canvas_links_open_in_the_same_tab(self):
+        page = self.open_list(1100, 800)
+        name = page.locator('#rows tr[data-id="%s"] .name a' % self.canvas_id)
+        self.assertIsNone(name.get_attribute('target'))
+        name.click()
+        page.wait_for_url('**/c/%s/' % self.canvas_id)
+        self.assertEqual(len(page.context.pages), 1)
+        page.wait_for_selector('#brand-title')
+        self.assertEqual(page.errors, [])
+
+        page.goto(self.list_url + '/', wait_until='networkidle')
+        page.set_viewport_size({'width': 390, 'height': 844})
+        page.wait_for_selector('.card')
+        card_link = page.locator('.card[data-id="%s"] .card-title a' % self.canvas_id)
+        self.assertIsNone(card_link.get_attribute('target'))
+        card_link.click()
+        page.wait_for_url('**/c/%s/' % self.canvas_id)
+        self.assertEqual(len(page.context.pages), 1)
+        self.assertEqual(page.errors, [])
+
     def test_archived_view_and_restore(self):
         paused_id = self.paused['id']
 
@@ -566,6 +586,8 @@ class ListLayoutBrowser(ServerTest):
         self.assertEqual(archived_row.locator('.row-actions .rlink').inner_text().strip(), 'Open')
         self.assertEqual(archived_row.locator('a.mlink', has_text='Mobile preview').count(), 1)
         self.assertTrue(archived_row.locator('.name a').get_attribute('href').endswith('/c/%s/' % paused_id))
+        self.assertIsNone(archived_row.locator('.name a').get_attribute('target'))
+        self.assertIsNone(archived_row.locator('.row-actions .rlink').get_attribute('target'))
         self.assertTrue(archived_row.locator('a.mlink', has_text='Mobile preview').get_attribute('href').endswith('/c/%s/m/' % paused_id))
 
         page.set_viewport_size({'width': 390, 'height': 844})
@@ -578,6 +600,8 @@ class ListLayoutBrowser(ServerTest):
         self.assertEqual(card.locator('.primary', has_text='Restore').count(), 0)
         self.assertEqual(card.locator('.card-actions .rlink', has_text='Open').count(), 1)
         self.assertTrue(card.locator('.card-title a').get_attribute('href').endswith('/c/%s/' % paused_id))
+        self.assertIsNone(card.locator('.card-title a').get_attribute('target'))
+        self.assertIsNone(card.locator('.card-actions .rlink', has_text='Open').get_attribute('target'))
         self.assertEqual(card.locator('.menu button', has_text='Start').count(), 0)
         self.assertEqual(card.locator('.menu button', has_text='Archive').count(), 0)
         self.assertEqual(card.locator('button', has_text='Restore').count(), 1)

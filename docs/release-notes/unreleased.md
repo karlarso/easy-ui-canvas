@@ -17,6 +17,8 @@
 - 桌面画布顶栏的「手机预览」移到「添加评论」左边，「设计说明」放在「手机预览」和「添加评论」之间。
 - 缩放加减号、评论编号、列表「操作」列和小地图视口框都按控件中心对齐。
 - 画布左上角改为侧栏按钮，打开当前列表里的画布。`/agent` 左上角返回列表，附加说明也改在这一页编辑。列表顶栏只留「Agent 指南」和「复制」。
+- 列表里点画布名称，以及已归档的「打开」，都在当前标签页打开画布。
+- 画板上的评论编号和评论列表里的编号改成彩色圆底、白色数字。同一条评论在两处颜色相同。
 
 ## English
 
@@ -35,3 +37,5 @@
 - On the desktop canvas bar, Mobile preview sits left of Design notes, and Design notes sits immediately left of Add comment.
 - Zoom plus and minus, comment number badges, the list Actions header, and the minimap viewport box are centered in their controls.
 - The canvas bar opens a canvas list drawer from the top-left. `/agent` returns to the list from the top-left, and Additional instructions are edited on that page. The list bar keeps Agent guide and Copy.
+- On the list, the canvas name and the archived Open link open the canvas in the same tab.
+- Comment numbers on the artboard and in the comments list use a colored circle and a white digit. The same comment uses the same color in both places.
