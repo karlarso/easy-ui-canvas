@@ -13,7 +13,7 @@ let n = 0, fail = 0;
 const t = (name, fn) => { try { fn(); n++; console.log('PASS', name); } catch (e) { fail++; console.log('FAIL', name, e.message); } };
 
 t('toolbar buttons are each kept or dropped', () => {
-  const tools = html.split('<div class="tools">')[1].split('</header>')[0];
+  const tools = html.split('<header class="toolbar">')[1].split('</header>')[0];
   const tags = tools.match(/<button\b[^>]*>/g) || [];
   assert(tags.length > 5, 'toolbar buttons');
   tags.forEach(tag => {
@@ -43,7 +43,7 @@ const FETCHES = [
   "fetch(canvasApi(exportRequestPath(row)))",
   "fetch(canvasApi('/healthz'),{cache:'no-store'})",
   "fetch(canvasApi('/api/comments/'+encodeURIComponent(c.id)),{method:deleting?'DELETE':'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({project_id:project.id,revision,...changes})})",
-  "fetch(canvasApi('/api/comments/batch'),{method:deleting?'DELETE':'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({project_id:project.id,revision,ids,status:$('bulk-status').value})})",
+  "fetch(canvasApi('/api/comments/batch'),{method:deleting?'DELETE':'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({project_id:project.id,revision,ids})})",
   "fetch(canvasApi('/api/comments'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})",
   "fetch(canvasApi('/api/comments?revision='+encodeURIComponent(rev)))",
   "fetch(canvasApi('/api/comments?revision='+encodeURIComponent(revision)))",
@@ -53,7 +53,8 @@ const FETCHES = [
   "fetch(base+'/project',{cache:'no-store'})",
   "fetch(base+'/comments',{cache:'no-store'})",
   "fetch(canvasApi('/api/preview-hosts'),{cache:'no-store'})",
-  "fetch(url||canvasApi('/project/'+path),{cache:'no-store'})"
+  "fetch(url||canvasApi('/project/'+path),{cache:'no-store'})",
+  "fetch('/api/canvases',{cache:'no-store'})"
 ];
 
 t('every fetch() is already classified', () => {

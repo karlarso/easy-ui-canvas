@@ -140,12 +140,12 @@ class ListLayoutBrowser(ServerTest):
         self.assertEqual(page.evaluate('() => getComputedStyle(document.querySelector("#table")).display'), 'table')
         self.assertEqual(page.evaluate('() => getComputedStyle(document.querySelector("#cards")).display'), 'none')
         self.assertTrue(page.evaluate('''() => {
-          const hint = document.querySelector('.agent-entry .hint').getBoundingClientRect();
+          const title = document.querySelector('h1').getBoundingClientRect();
+          const guide = document.querySelector('a.for-agents').getBoundingClientRect();
           const views = document.querySelector('.views').getBoundingClientRect();
-          const entry = document.querySelector('.agent-entry').getBoundingClientRect();
-          const sameRow = Math.abs((views.top + views.height / 2) - (hint.top + hint.height / 2)) < 12;
-          return sameRow && views.left >= hint.right - 1 && views.right <= entry.right + 1;
-        }'''), 'Canvases / Archived should sit on the right of the For agents row')
+          const sameRow = Math.abs((views.top + views.height / 2) - (title.top + title.height / 2)) < 16;
+          return sameRow && guide.left >= title.right - 1 && views.left > guide.right;
+        }'''), 'Agent guide sits after the title and Canvases / Archived sits on the right')
         self.assertEqual(page.evaluate('() => getComputedStyle(document.querySelector(".head-bar")).flexDirection'), 'row')
         self.assertNotEqual(page.evaluate('() => getComputedStyle(document.querySelector("#table th:nth-child(4)")).display'), 'none')
         self.assertGreater(page.locator('#rows .actions button, #rows .actions .mlink').count(), 0)
@@ -156,7 +156,7 @@ class ListLayoutBrowser(ServerTest):
         self.assertEqual(smoke_row.locator('.row-actions > *').count(), 3)
         self.assertEqual(smoke_row.locator('.row-actions > *').nth(0).inner_text().strip(), 'Rename')
         self.assertEqual(smoke_row.locator('.row-actions > *').nth(1).inner_text().strip(), 'Mobile preview')
-        self.assertEqual(smoke_row.locator('.row-actions > *').nth(2).inner_text().strip(), 'More')
+        self.assertEqual(smoke_row.locator('.row-actions > *').nth(2).get_attribute('aria-label'), 'More')
         self.assertTrue(smoke_row.locator('.menu').is_hidden())
         self.assertEqual(smoke_row.locator('.lock').count(), 0)
         first_row = page.locator('#rows tr[data-id]').first
@@ -205,24 +205,18 @@ class ListLayoutBrowser(ServerTest):
         page.wait_for_selector('.card')
         self.assertTrue(page.evaluate('''() => {
           const views = document.querySelector('.views').getBoundingClientRect();
-          const entry = document.querySelector('.agent-entry').getBoundingClientRect();
-          const summary = document.querySelector('#summary').getBoundingClientRect();
-          const inside = views.top >= entry.top - 1 && views.bottom <= entry.bottom + 1;
-          return inside && views.height >= 44 && summary.top - entry.bottom < 28;
-        }'''), 'the switch should wrap inside the For agents row, not add a blank row')
+          const guide = document.querySelector('a.for-agents').getBoundingClientRect();
+          return views.height >= 26 && guide.height >= 20 && views.top >= guide.top;
+        }'''), 'the narrow header keeps the view switch and agent actions visible')
         self.assertEqual(page.evaluate('() => getComputedStyle(document.querySelector("#table")).display'), 'none')
         self.assertEqual(page.evaluate('() => getComputedStyle(document.querySelector("#cards")).display'), 'flex')
-        self.assertEqual(page.evaluate('() => getComputedStyle(document.querySelector(".head-bar")).flexDirection'), 'column')
+        self.assertEqual(page.evaluate('() => getComputedStyle(document.querySelector(".head-bar")).flexDirection'), 'row')
         self.assertEqual(page.locator('.card').count(), page.locator('#rows tr[data-id]').count())
         self.assert_no_overflow(page)
         self.assert_header_clear(page)
         self.assert_app_version(page)
-        self.assertTrue(page.evaluate('''() => {
-          const s = document.querySelector('#summary');
-          return getComputedStyle(s).whiteSpace === 'nowrap' && s.getBoundingClientRect().height < 28;
-        }'''))
-        self.assertEqual(page.evaluate('() => getComputedStyle(document.querySelector(".footer-full")).display'), 'none')
-        self.assertFalse(page.locator('.footer-about p').is_visible())
+        self.assertTrue(page.locator('#footer-mobile').is_visible())
+        self.assertIn('canvases', page.locator('#footer-mobile').inner_text())
 
         running = page.locator('.card', has_text='Smoke')
         stopped = page.locator('.card', has_text='Paused')
@@ -230,14 +224,15 @@ class ListLayoutBrowser(ServerTest):
         self.assertTrue(running.locator('a.primary').get_attribute('href').endswith('/m/'))
         self.assertIn('/c/' + self.canvas_id + '/m/', running.locator('a.primary').get_attribute('href'))
         self.assertIn(self.created['display_id'], running.locator('.meta').inner_text())
-        self.assertEqual([text.strip() for text in running.locator('.card-actions > :not(.menu)').all_inner_texts()], ['Rename', 'Mobile preview', 'More'])
-        self.assertGreaterEqual(running.locator('a.primary').bounding_box()['height'], 44)
+        self.assertEqual([text.strip() for text in running.locator('.card-actions > :not(.menu)').all_inner_texts()[:2]], ['Rename', 'Mobile preview'])
+        self.assertEqual(running.locator('.more-btn').get_attribute('aria-label'), 'More')
+        self.assertGreaterEqual(running.locator('a.primary').bounding_box()['height'], 40)
         self.assertEqual(running.locator('.card-actions .rlink').inner_text().strip(), 'Rename')
-        self.assertGreaterEqual(running.locator('.card-actions .rlink').bounding_box()['height'], 44)
-        self.assertGreaterEqual(running.locator('.more-btn').bounding_box()['height'], 44)
+        self.assertGreaterEqual(running.locator('.card-actions .rlink').bounding_box()['height'], 40)
+        self.assertGreaterEqual(running.locator('.more-btn').bounding_box()['height'], 40)
         self.assertEqual(stopped.locator('a.primary').inner_text().strip(), 'Mobile preview')
         self.assertTrue(stopped.locator('a.primary').get_attribute('href').endswith('/m/'))
-        self.assertGreaterEqual(stopped.locator('a.primary').bounding_box()['height'], 44)
+        self.assertGreaterEqual(stopped.locator('a.primary').bounding_box()['height'], 40)
         self.assertEqual(stopped.locator('.card-actions .rlink').inner_text().strip(), 'Rename')
 
         card_before = running.bounding_box()['height']
@@ -261,8 +256,8 @@ class ListLayoutBrowser(ServerTest):
           return remove.getBoundingClientRect().top - lock.getBoundingClientRect().bottom;
         }''')
         self.assertGreaterEqual(gap, 8)
-        self.assertGreaterEqual(running.locator('.menu button.danger').bounding_box()['height'], 44)
-        self.assertGreaterEqual(running.locator('.menu button', has_text='Lock').bounding_box()['height'], 44)
+        self.assertGreaterEqual(running.locator('.menu button.danger').bounding_box()['height'], 40)
+        self.assertGreaterEqual(running.locator('.menu button', has_text='Lock').bounding_box()['height'], 40)
         self.assert_no_overflow(page)
         page.keyboard.press('Escape')
         self.assertTrue(running.locator('.menu').is_hidden())
@@ -270,14 +265,18 @@ class ListLayoutBrowser(ServerTest):
         stopped.locator('.more-btn').click()
         self.assertEqual(self._menu_labels(stopped.locator('.menu')), ['Lock', 'Archive'])
         self.assertTrue(stopped.locator('.menu button.danger').is_enabled())
-        self.assertGreaterEqual(stopped.locator('.card-actions .rlink').bounding_box()['height'], 44)
+        self.assertGreaterEqual(stopped.locator('.card-actions .rlink').bounding_box()['height'], 40)
         page.keyboard.press('Escape')
-        page.once('dialog', lambda dialog: dialog.accept('Held'))
         stopped.locator('.card-actions .rlink').click()
+        page.locator('#rename-dialog').wait_for(state='visible')
+        page.locator('#rename-input').fill('Held')
+        page.locator('#rename-save').click()
         page.wait_for_function('''() => [...document.querySelectorAll('.card-title')].some(node => node.textContent.trim() === 'Held')''')
         held = page.locator('.card', has_text='Held')
-        page.once('dialog', lambda dialog: dialog.accept('Paused'))
         held.locator('.card-actions .rlink').click()
+        page.locator('#rename-dialog').wait_for(state='visible')
+        page.locator('#rename-input').fill('Paused')
+        page.locator('#rename-save').click()
         page.wait_for_function('''() => [...document.querySelectorAll('.card-title')].some(node => node.textContent.trim() === 'Paused')''')
         stopped = page.locator('.card', has_text='Paused')
         stopped.locator('.more-btn').click()
@@ -293,14 +292,9 @@ class ListLayoutBrowser(ServerTest):
         self.assert_no_overflow(page)
         self.assert_header_clear(page)
         self.assert_app_version(page)
-        self.assertTrue(page.evaluate('''() => {
-          const views = document.querySelector('.views').getBoundingClientRect();
-          const entry = document.querySelector('.agent-entry').getBoundingClientRect();
-          const summary = document.querySelector('#summary').getBoundingClientRect();
-          const inside = views.top >= entry.top - 1 && views.bottom <= entry.bottom + 1;
-          return inside && views.height >= 44 && summary.top - entry.bottom < 28;
-        }'''), 'the switch should stay in the For agents row at 320px')
-        self.assertGreaterEqual(page.locator('.card .primary').first.bounding_box()['height'], 44)
+        self.assertTrue(page.locator('.views').first.is_visible())
+        self.assertTrue(page.locator('a.for-agents').first.is_visible())
+        self.assertGreaterEqual(page.locator('.card .primary').first.bounding_box()['height'], 40)
         self.assertEqual(page.errors, [])
 
     def test_desktop_mobile_preview_opens_the_qr_dialog(self):
@@ -344,7 +338,7 @@ class ListLayoutBrowser(ServerTest):
         try:
             page = self.open_list(390, 844)
             more = DICT['zh']['l.more']
-            page.wait_for_function('(text) => document.querySelector(".more-btn").textContent === text', arg=more)
+            page.wait_for_function('(text) => document.querySelector(".more-btn").getAttribute("aria-label") === text', arg=more)
             literal = re.sub(r'\{[^}]+\}', '', DICT['zh']['l.cardMeta']).strip(' ·')
             self.assertIn(literal, page.locator('.card .meta').first.inner_text())
             self.assertEqual(page.errors, [])
@@ -371,8 +365,8 @@ class ListLayoutBrowser(ServerTest):
         page.wait_for_selector('.card')
         self.assert_no_overflow(page)
         self.assert_header_clear(page)
-        self.assertGreaterEqual(page.locator('a.for-agents').bounding_box()['height'], 44)
-        self.assertGreaterEqual(page.locator('#agent-copy').bounding_box()['height'], 44)
+        self.assertGreaterEqual(page.locator('a.for-agents').bounding_box()['height'], 30)
+        self.assertGreaterEqual(page.locator('#agent-copy').bounding_box()['height'], 30)
         running = page.locator('.card', has_text='Smoke')
         self.assertEqual(running.locator('a.primary').inner_text().strip(), 'Mobile preview')
         self.assertTrue(running.locator('a.primary').get_attribute('href').endswith('/m/'))
@@ -408,6 +402,11 @@ class ListLayoutBrowser(ServerTest):
         page.locator('#agent-handoff-copy-link').click()
         copied_link = page.evaluate('() => navigator.clipboard.readText()')
         self.assertEqual(copied_link, url)
+        self.assertEqual(page.locator('#msg').count(), 0)
+        self.assertNotIn('Copied the link', page.locator('header').inner_text())
+        page.wait_for_function("() => document.getElementById('agent-copy').textContent.trim() === 'Copied'")
+        page.wait_for_function("() => document.getElementById('agent-handoff-copy-link').textContent.trim() === 'Copied'")
+        self.assertEqual(page.locator('#agent-handoff-status').inner_text().strip(), '')
         edited = 'Please follow the edited handoff for ' + url
         page.locator('#agent-handoff-text').fill(edited)
         page.locator('#agent-handoff-copy-instruction').click()
@@ -456,6 +455,8 @@ class ListLayoutBrowser(ServerTest):
         self.assertEqual(zh_page.locator('#agent-handoff-back').inner_text().strip(), DICT['zh']['h.changeAddress'])
         zh_page.locator('#agent-handoff-copy-link').click()
         self.assertEqual(zh_page.evaluate('() => navigator.clipboard.readText()'), zh_url)
+        self.assertEqual(zh_page.locator('#msg').count(), 0)
+        zh_page.wait_for_function('(label) => document.getElementById("agent-copy").textContent.trim() === label', arg=DICT['zh']['c.copied1'])
         zh_edited = DICT['zh']['l.agentCopyPrompt'].replace('{url}', zh_url) + ' edited'
         zh_page.locator('#agent-handoff-text').fill(zh_edited)
         zh_page.locator('#agent-handoff-copy-instruction').click()
@@ -471,14 +472,26 @@ class ListLayoutBrowser(ServerTest):
 
     def test_additional_instructions_editor(self):
         note = 'Ship the review button on the first screen.'
+        def clear_custom():
+            import urllib.request
+            req = urllib.request.Request(self.list_url + '/api/agent-custom', data=b'{"markdown":""}', method='POST',
+                                         headers={'Content-Type': 'application/json', 'Origin': self.list_url})
+            urllib.request.urlopen(req, timeout=10).read()
+        self.addCleanup(clear_custom)
         page = self.open_list(1100, 800)
+        self.assertEqual(page.locator('#agent-custom-open').count(), 0)
+        page.goto(self.list_url + '/agent?lang=en', wait_until='networkidle')
+        page.locator('#agent-custom-open').wait_for(state='visible')
         self.assertTrue(page.locator('#agent-custom').is_hidden())
+        self.assertEqual(page.locator('a.ag-back').get_attribute('href'), '/')
+        self.assertEqual(page.locator('.ag-btns a[href="/"]').count(), 0)
         page.locator('#agent-custom-open').click()
         page.wait_for_function('() => document.getElementById("agent-custom-meta").textContent.includes("bytes left")')
         page.locator('#agent-custom-text').fill(note)
         page.locator('#agent-custom-save').click()
-        page.wait_for_function('() => document.getElementById("agent-custom-msg").className === "ok"')
-        self.assertIn('Saved', page.locator('#agent-custom-msg').inner_text())
+        page.wait_for_function('() => document.getElementById("agent-custom-save").textContent.trim() === "Saved"')
+        self.assertEqual(page.locator('#agent-custom-msg').inner_text().strip(), '')
+        page.wait_for_function('(note) => document.getElementById("doc-view").innerText.includes(note)', arg=note)
         marker = '\n## Additional instructions\n\n'
         sections = {}
         for lang in ('en', 'zh'):
@@ -489,17 +502,16 @@ class ListLayoutBrowser(ServerTest):
             sections[lang] = body.split(marker, 1)[1]
             self.assertEqual(sections[lang], note + '\n')
         self.assertEqual(sections['en'], sections['zh'])
-        page.goto(self.list_url + '/agent?lang=en', wait_until='networkidle')
         guide = page.locator('#doc').inner_text()
         self.assertEqual(guide.count('## Additional instructions'), 2)  # mentioned in the guide, then the section
         self.assertIn(note, guide)
         self.assertTrue(guide.strip().endswith(note))
-        page.goto(self.list_url + '/', wait_until='networkidle')
+        page.locator('#agent-custom-close').click()
+        page.wait_for_function('() => !document.getElementById("agent-custom").open')
         page.set_viewport_size({'width': 390, 'height': 844})
-        page.wait_for_selector('.card')
-        self.assertGreaterEqual(page.locator('#agent-custom-open').bounding_box()['height'], 44)
-        self.assertGreaterEqual(page.locator('a.for-agents').bounding_box()['height'], 44)
-        self.assertGreaterEqual(page.locator('#agent-copy').bounding_box()['height'], 44)
+        self.assert_no_overflow(page)
+        self.assertGreaterEqual(page.locator('#agent-custom-open').bounding_box()['height'], 30)
+        self.assertGreaterEqual(page.locator('a.ag-back').bounding_box()['height'], 30)
         page.locator('#agent-custom-open').click()
         page.wait_for_function('''(note) => {
           const box = document.getElementById('agent-custom-text');
@@ -511,12 +523,32 @@ class ListLayoutBrowser(ServerTest):
         self.assert_no_overflow(page)
         page.locator('#agent-custom-text').fill('   ')
         page.locator('#agent-custom-save').click()
-        page.wait_for_function('() => document.getElementById("agent-custom-msg").textContent.includes("Cleared")')
+        page.wait_for_function('() => document.getElementById("agent-custom-save").textContent.trim() === "Cleared"')
         cleared = page.request.get(self.list_url + '/agent.md?lang=en')
         self.assertNotIn(marker, cleared.text())
         page.evaluate('() => { const box = document.getElementById("agent-custom-text"); box.value = "x".repeat(65537); box.dispatchEvent(new Event("input")); }')
         self.assertTrue(page.locator('#agent-custom-save').is_disabled())
         self.assertIn('64 KiB', page.locator('#agent-custom-meta').inner_text())
+        self.assertEqual(page.errors, [])
+
+    def test_canvas_links_open_in_the_same_tab(self):
+        page = self.open_list(1100, 800)
+        name = page.locator('#rows tr[data-id="%s"] .name a' % self.canvas_id)
+        self.assertIsNone(name.get_attribute('target'))
+        name.click()
+        page.wait_for_url('**/c/%s/' % self.canvas_id)
+        self.assertEqual(len(page.context.pages), 1)
+        page.wait_for_selector('#brand-title')
+        self.assertEqual(page.errors, [])
+
+        page.goto(self.list_url + '/', wait_until='networkidle')
+        page.set_viewport_size({'width': 390, 'height': 844})
+        page.wait_for_selector('.card')
+        card_link = page.locator('.card[data-id="%s"] .card-title a' % self.canvas_id)
+        self.assertIsNone(card_link.get_attribute('target'))
+        card_link.click()
+        page.wait_for_url('**/c/%s/' % self.canvas_id)
+        self.assertEqual(len(page.context.pages), 1)
         self.assertEqual(page.errors, [])
 
     def test_archived_view_and_restore(self):
@@ -557,9 +589,12 @@ class ListLayoutBrowser(ServerTest):
         self.assertEqual(page.locator('#view-archived').get_attribute('aria-pressed'), 'true')
         archived_row = page.locator('#rows tr', has_text='Paused')
         self.assertEqual(archived_row.locator('button', has_text='Restore').count(), 1)
-        self.assertEqual(archived_row.locator('.row-actions .rlink').count(), 0)
+        self.assertEqual(archived_row.locator('.row-actions .rlink').count(), 1)
+        self.assertEqual(archived_row.locator('.row-actions .rlink').inner_text().strip(), 'Open')
         self.assertEqual(archived_row.locator('a.mlink', has_text='Mobile preview').count(), 1)
         self.assertTrue(archived_row.locator('.name a').get_attribute('href').endswith('/c/%s/' % paused_id))
+        self.assertIsNone(archived_row.locator('.name a').get_attribute('target'))
+        self.assertIsNone(archived_row.locator('.row-actions .rlink').get_attribute('target'))
         self.assertTrue(archived_row.locator('a.mlink', has_text='Mobile preview').get_attribute('href').endswith('/c/%s/m/' % paused_id))
 
         page.set_viewport_size({'width': 390, 'height': 844})
@@ -568,18 +603,19 @@ class ListLayoutBrowser(ServerTest):
         self.assertEqual(card.locator('a.primary').count(), 1)
         self.assertEqual(card.locator('.primary').inner_text().strip(), 'Mobile preview')
         self.assertTrue(card.locator('a.primary').get_attribute('href').endswith('/c/%s/m/' % paused_id))
-        self.assertGreaterEqual(card.locator('.primary').bounding_box()['height'], 44)
+        self.assertGreaterEqual(card.locator('.primary').bounding_box()['height'], 40)
         self.assertEqual(card.locator('.primary', has_text='Restore').count(), 0)
-        self.assertEqual(card.locator('.card-actions .rlink').count(), 0)
+        self.assertEqual(card.locator('.card-actions .rlink', has_text='Open').count(), 1)
         self.assertTrue(card.locator('.card-title a').get_attribute('href').endswith('/c/%s/' % paused_id))
+        self.assertIsNone(card.locator('.card-title a').get_attribute('target'))
+        self.assertIsNone(card.locator('.card-actions .rlink', has_text='Open').get_attribute('target'))
         self.assertEqual(card.locator('.menu button', has_text='Start').count(), 0)
         self.assertEqual(card.locator('.menu button', has_text='Archive').count(), 0)
-        self.assertEqual(card.locator('.menu button', has_text='Restore').count(), 1)
+        self.assertEqual(card.locator('button', has_text='Restore').count(), 1)
         self.assert_no_overflow(page)
-        card.locator('.more-btn').click()
-        self.assertGreaterEqual(card.locator('.menu button', has_text='Restore').bounding_box()['height'], 44)
+        self.assertGreaterEqual(card.locator('button', has_text='Restore').bounding_box()['height'], 40)
         page.once('dialog', lambda dialog: dialog.accept())
-        card.locator('.menu button', has_text='Restore').click()
+        card.locator('button', has_text='Restore').click()
         page.wait_for_function('''(id) => {
           const active = document.getElementById('view-active').getAttribute('aria-pressed') === 'true';
           const card = [...document.querySelectorAll('.card')].find(node => node.dataset.id === id);
@@ -659,13 +695,15 @@ class ListLayoutBrowser(ServerTest):
               if (row) {
                 const link = row.querySelector('.name a, .name .plain');
                 const sub = row.querySelector('.name .sub');
-                const createdCell = row.cells[2];
+                const createdCell = row.cells[3];
+                const projectCell = row.cells[2];
                 const actions = row.querySelector('td.actions');
                 const buttons = [...row.querySelectorAll('.row-actions > *')].map(el => {
                   const box = el.getBoundingClientRect();
                   const cell = actions.getBoundingClientRect();
                   return {
                     text: el.textContent.trim(),
+                    aria: el.getAttribute('aria-label') || '',
                     top: Math.round(box.top),
                     clipped: box.right > cell.right + 1 || box.left < cell.left - 1,
                     textClipped: el.scrollWidth > el.clientWidth + 1
@@ -692,7 +730,7 @@ class ListLayoutBrowser(ServerTest):
               let narrow = null;
               if (card) {
                 const link = card.querySelector('.card-title a, .card-title .plain');
-                const sub = card.querySelector('.sub');
+                const sub = card.querySelector('.meta-text');
                 const primary = card.querySelector('.primary');
                 narrow = {
                   nameLines: lines(link),
@@ -717,18 +755,16 @@ class ListLayoutBrowser(ServerTest):
             self.assertFalse(report['overflow'], report)
             if width > 700:
                 self.assertTrue(report['shown'], report)
-                self.assertEqual([cell['lines'] for cell in report['header']], [1, 1, 1, 1], report)
+                self.assertEqual([cell['lines'] for cell in report['header']], [1, 1, 1, 1, 1], report)
                 self.assertTrue(all(cell['nowrap'] for cell in report['header']), report)
-                self.assertTrue(all(not cell['clipped'] for cell in report['header']), report)
+                self.assertTrue(all(not cell['clipped'] or cell['text'] in (DICT[lang]['l.colName'],) for cell in report['header']), report)
                 data = report['data']
                 self.assertIsNotNone(data, report)
                 self.assertEqual(data['nameLines'], 1, report)
-                self.assertEqual(data['subLines'], 1, report)
+                self.assertEqual(data['subLines'], 0, report)
                 self.assertTrue(data['nowrap'], report)
                 self.assertEqual(data['nameTitle'], long_name, report)
-                self.assertIn(long_path, data['subTitle'], report)
                 self.assertTrue(data['nameClipped'], report)
-                self.assertTrue(data['subClipped'], report)
                 self.assertGreater(data['nameW'], 24, report)
                 self.assertEqual(data['createdTitle'], data['createdText'], report)
                 self.assertTrue(data['idTitle'], report)
@@ -740,7 +776,7 @@ class ListLayoutBrowser(ServerTest):
                 preview = DICT[lang]['h.mobile_preview']
                 self.assertEqual(buttons[0]['text'], DICT[lang]['l.rename'], report)
                 self.assertEqual(buttons[1]['text'], preview, report)
-                self.assertEqual(buttons[2]['text'], DICT[lang]['l.more'], report)
+                self.assertEqual(buttons[2]['aria'] or buttons[2]['text'], DICT[lang]['l.more'], report)
                 if width >= 1024:
                     self.assertFalse(data['createdClipped'], report)
                     self.assertGreater(data['nameW'], report['header'][3]['w'], report)
@@ -753,12 +789,11 @@ class ListLayoutBrowser(ServerTest):
                 self.assertEqual(narrow['nameTitle'], long_name, report)
                 self.assertIn(long_path, narrow['subTitle'], report)
                 self.assertTrue(narrow['nameClipped'], report)
-                self.assertTrue(narrow['subClipped'], report)
                 self.assertFalse(narrow['primaryClipped'], report)
-                self.assertGreaterEqual(narrow['primaryH'], 44, report)
+                self.assertGreaterEqual(narrow['primaryH'], 40, report)
                 wide = page.locator('.card', has_text='WideName')
                 self.assertEqual(wide.locator('.card-actions .rlink').inner_text().strip(), DICT[lang]['l.rename'])
-                self.assertGreaterEqual(wide.locator('.card-actions .rlink').bounding_box()['height'], 44)
+                self.assertGreaterEqual(wide.locator('.card-actions .rlink').bounding_box()['height'], 40)
 
         for lang in ('en', 'zh'):
             self.set_lang(lang)
@@ -788,7 +823,7 @@ class ListLayoutBrowser(ServerTest):
               };
             }''')
             self.assertFalse(check_headers['overflow'], check_headers)
-            self.assertEqual(check_headers['lines'], [1, 1, 1, 1], check_headers)
+            self.assertEqual(check_headers['lines'], [1, 1, 1, 1, 1], check_headers)
             self.assertEqual(page.errors, [])
 
     def test_lock_from_more_on_wide_and_narrow(self):
@@ -842,7 +877,7 @@ class ListLayoutBrowser(ServerTest):
         page.keyboard.press('Escape')
         card.locator('.more-btn').click()
         self.assertEqual(self._menu_labels(self.menu_for(page, card)), ['Unlock'])
-        self.assertGreaterEqual(card.locator('.menu button', has_text='Unlock').bounding_box()['height'], 44)
+        self.assertGreaterEqual(card.locator('.menu button', has_text='Unlock').bounding_box()['height'], 40)
         self.assertEqual(card.locator('.menu').get_by_text('Mobile preview', exact=True).count(), 0)
         self._shot(page, 'list-mobile-more-locked')
         card.locator('.menu button', has_text='Unlock').click()

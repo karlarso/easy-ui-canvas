@@ -1087,6 +1087,8 @@ EXIT_PORT_IN_USE = 98
 LAUNCH_LABEL = 'com.easy-ui-canvas.list'
 APP_FILES = ('scripts/canvas.py', 'scripts/uic.py', 'scripts/export_ui.py', 'scripts/export-ui.cjs', 'scripts/ui-canvas-list.plist.template')
 APP_DIRS = ('assets', 'examples')
+# Static files under /tool/. euc-ui.css is the shared token layer for the list, canvas, /m/, and exports.
+TOOL_ASSETS = ('canvas.js', 'canvas.css', 'euc-ui.css', 'favicon.svg', 'i18n.js', 'preview.js')
 # List-wide notes appended to /agent and /agent.md on the list and on each canvas.
 # One file, both languages, fixed name in the runtime root (never a caller-supplied path).
 # app/ sync and ensure-list do not touch it. A canvas reads it and does not write it.
@@ -3373,9 +3375,11 @@ class Handler(RequestMixin, SimpleHTTPRequestHandler):
                 self.end_headers()
                 return
             return self.send_page(BUNDLE / 'assets/canvas.html')
+        if path in ('/favicon.svg', '/favicon.ico'):
+            return self.send_file(BUNDLE / 'assets' / 'favicon.svg')
         if path.startswith('/tool/'):
             name = path.removeprefix('/tool/')
-            if name not in ('canvas.js', 'canvas.css', 'i18n.js', 'preview.js'):
+            if name not in TOOL_ASSETS:
                 return self.send_error(404)
             return self.send_file(BUNDLE / 'assets' / name)
         try:
@@ -4083,9 +4087,11 @@ class ListHandler(Handler):
                 return self.reply(200, preview_hosts_payload(self._list_ctx.get('listeners') or [], self._list_ctx.get('port')))
             if path == '/api/update-check':
                 return self.reply(200, update_check_payload())
+            if path in ('/favicon.svg', '/favicon.ico'):
+                return self.send_file(BUNDLE / 'assets' / 'favicon.svg')
             if path.startswith('/tool/'):
                 name = path.removeprefix('/tool/')
-                if name not in ('canvas.js', 'canvas.css', 'i18n.js', 'preview.js'):
+                if name not in TOOL_ASSETS:
                     return self.send_error(404)
                 return self.send_file(BUNDLE / 'assets' / name)
             if path == '/api/canvases':

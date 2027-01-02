@@ -89,7 +89,7 @@ First fetch and follow the Easy UI Canvas instructions at <origin>/agent.md, the
 
 ### 4. Continue from someone else's exported UI handoff ZIP
 
-Drop the ZIP from **Export UI handoff** on the assistant. `HANDOFF.md` inside the ZIP already includes a default handoff instruction.
+Drop the ZIP from **Export UI handoff** in the canvas More menu on the assistant. `HANDOFF.md` inside the ZIP already includes a default handoff instruction.
 
 ```text
 Continue from this exported UI handoff ZIP <path to the zip>.
@@ -117,7 +117,7 @@ Real captures from a running instance, using the bundled example project (a thre
 
 ![Comment mode: the primary button is selected and the comment box is open](docs/images/canvas-add-comment.png)
 
-**Comments panel**: all feedback in one place, with status and "copy for AI".
+**Comments panel**: all feedback in one place, with "copy for AI".
 
 ![Comments panel with two comments](docs/images/canvas-comments-panel.png)
 
@@ -128,10 +128,10 @@ Real captures from a running instance, using the bundled example project (a thre
 ## 🧩 Features
 
 - 🗂️ **Multi-frame canvas**: tile view with zoom, pan, minimap and fit-to-window; frames are plain HTML/CSS fragments you or an agent write.
-- 💬 **Element comments**: click any element (or the whole frame, a frame title, a group title bar, or a free-standing note on the board), write feedback, track it as pending / changed / needs discussion, copy it for an AI, and reply from the command line.
+- 💬 **Element comments**: click any element (or the whole frame, a frame title, a group title bar, or a free-standing note on the board), write feedback, copy it for an AI, and reply from the command line.
 - 📱 **Flow view and phone preview**: mark buttons with `data-goto` to make a prototype clickable inside the canvas and at `/m/` on a phone (QR code included). In the canvas Flow view you can also turn on comment mode and comment on the screen you are looking at (clicks select instead of jumping); `/m/` stays read-only. Give the scrolling element of several states of one page the same `data-keep-scroll="name"` to keep the scroll position when jumping between them.
 - ⚡ **Large canvases open fast**: only the frames near the view are fetched (a few at a time, nearest first) and HTML/JS/CSS/JSON are gzip-compressed; the board starts at a readable zoom instead of shrinking everything to fit.
-- 📝 **Design notes**: put a `DESIGN.md` next to `project.json` and a "Design notes" button shows it read-only (also the copy kept in a history version).
+- 📝 **Design notes**: put a `DESIGN.md` next to `project.json`. The Design notes button is always on the desktop canvas bar and shows the file read-only (also the copy kept in a history version). If the file is missing, the click shows a short notice.
 - 🔗 **Copy frame reference**: one click on a frame's title bar (or in the Flow view) copies its canvas address, snapshot, frame id and title and a direct link, ready to paste into a chat or an AI conversation.
 - 🕘 **Snapshots**: keep earlier revisions with their comments and look back at them read-only.
 - 📋 **Many canvases, one list page**: one process serves the list and every canvas on the same port.

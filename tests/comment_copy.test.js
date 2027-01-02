@@ -49,7 +49,8 @@ t('the page wires each card button to this text, and history uses the snapshot r
  assert(src.includes("b.className='copy-comment'"),'per-card button missing');
  assert(src.includes('copyFeedbackRows([c])'),'button must copy that one comment');
  assert(src.includes('actions.append(commentCopyButton(c),locate)'),'history cards must offer copy');
- assert(src.includes('actions.append(commentCopyButton(c),locate,status,edit,remove)'),'live cards must offer copy');
+ assert(src.includes('actions.append(commentCopyButton(c),locate,edit,remove)'),'live cards must offer copy');
+ assert(!src.includes("$('comment-filter')"),'status filter must be gone');
  assert(src.includes("toast(tr('c.copied',{n:rows.length}))"),'successful copy must toast');
 });
 const region={kind:'region',frame:'\u767b\u5f55\u9875',element:'\u6846\u9009\u533a\u57df\uff08\u542b 2 \u4e2a\u5143\u7d20\uff09',target:'~board~region',region:{x:120,y:340,w:260,h:140},targets:[{target:'login--title',element:'\u6807\u9898'},{target:'login--submit-btn',element:'\u63d0\u4ea4\u6309\u94ae'}],text:'\u8fd9\u4e24\u4e2a\u5143\u7d20\u95f4\u8ddd\u592a\u6324\u4e86'};

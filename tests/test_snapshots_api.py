@@ -342,8 +342,8 @@ class StaticAssetTest(unittest.TestCase):
         self.assertEqual(dictionary['zh']['h.back_to_current_version'], '\u56de\u5230\u6700\u65b0\u7248\u672c')
         self.assertIn('Read-only snapshot', dictionary['en']['c.sameRev'])
         self.assertIn('\u53ea\u8bfb\u5feb\u7167', dictionary['zh']['c.sameRev'])
-        self.assertIn('{rev}', dictionary['en']['c.histLiveMeta'])
-        self.assertIn('{rev}', dictionary['zh']['c.histLiveMeta'])
+        self.assertIn('{rev}', dictionary['en']['h.hist_editable'])
+        self.assertIn('{rev}', dictionary['zh']['h.hist_editable'])
         self.assertNotIn('c.leaveHist', dictionary['en'])
         self.assertNotIn('h.leave_history_title', dictionary['en'])
 

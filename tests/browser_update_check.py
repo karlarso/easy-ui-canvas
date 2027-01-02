@@ -139,7 +139,7 @@ class UpdateCheckBrowser(ServerTest):
         page = self.open_list(1100, 800, self.fulfill(NO_UPDATE))
         page.wait_for_timeout(300)
         self.assertTrue(page.locator('#app-update').is_hidden())
-        self.assertEqual(page.locator('#msg').inner_text().strip(), '')
+        self.assertEqual(page.locator('#msg').count(), 0)
 
         def fail_500(route):
             route.fulfill(status=500, content_type='text/plain', body='nope')
@@ -147,7 +147,7 @@ class UpdateCheckBrowser(ServerTest):
         page = self.open_list(1100, 800, fail_500)
         page.wait_for_timeout(300)
         self.assertTrue(page.locator('#app-update').is_hidden())
-        self.assertEqual(page.locator('#msg').inner_text().strip(), '')
+        self.assertEqual(page.locator('#msg').count(), 0)
 
         def abort(route):
             route.abort()
@@ -155,7 +155,7 @@ class UpdateCheckBrowser(ServerTest):
         page = self.open_list(390, 844, abort)
         page.wait_for_timeout(300)
         self.assertTrue(page.locator('#app-update').is_hidden())
-        self.assertEqual(page.locator('#msg').inner_text().strip(), '')
+        self.assertEqual(page.locator('#msg').count(), 0)
         self.assert_no_overflow(page)
 
 

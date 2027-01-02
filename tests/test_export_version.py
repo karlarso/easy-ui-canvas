@@ -187,6 +187,7 @@ def history_export_keeps_the_open_snapshot(page, root, shots):
         assert 'HOME-R1' in board and 'HOME-R2' not in board
 
     still_on_r1()
+    page.click('#canvas-more')
     page.click('#export-ui')
     page.wait_for_function("() => !document.querySelector('#export-confirm').disabled")
     selected = page.locator('#export-versions [aria-selected="true"]').inner_text()
@@ -209,12 +210,14 @@ def history_export_keeps_the_open_snapshot(page, root, shots):
     if shots.is_dir():
         page.screenshot(path=str(shots / 'export-while-history-stays.png'))
     sent = len(exports)
+    page.click('#canvas-more')
     page.click('#export-ui')
     page.wait_for_function("() => !document.querySelector('#export-confirm').disabled")
     page.click('#export-cancel')
     page.wait_for_selector('#export-dialog', state='hidden')
     assert len(exports) == sent
     still_on_r1()
+    page.click('#canvas-more')
     page.click('#export-ui')
     page.wait_for_selector('#export-dialog[open]')
     page.keyboard.press('Escape')
@@ -234,6 +237,7 @@ def browser(base, root):
         browser = pw.chromium.launch(executable_path=str(chrome), args=['--no-sandbox', '--disable-dev-shm-usage'])
         page = browser.new_page(viewport={'width': 1100, 'height': 800}, locale='zh-CN')
         page.goto(base + '/', wait_until='domcontentloaded')
+        page.click('#canvas-more')
         page.click('#export-ui')
         page.wait_for_selector('#export-dialog[open] #export-versions [role=option]')
         page.wait_for_function("() => !document.querySelector('#export-confirm').disabled")
@@ -257,12 +261,14 @@ def browser(base, root):
         assert project['flow_start'] == 'home'
         page.wait_for_selector('#export-dialog', state='hidden')
         assert page.locator('#history-banner').get_attribute('hidden') is not None or not page.locator('body').evaluate('b => b.classList.contains("history-mode")')
+        page.click('#canvas-more')
         page.click('#export-ui')
         page.wait_for_function("() => !document.querySelector('#export-confirm').disabled")
         again = page.locator('#export-versions [aria-selected="true"]').inner_text()
         assert 'r2' in again and '\u6700\u65b0' in again, again
         page.click('#export-cancel')
         page.wait_for_selector('#export-dialog', state='hidden')
+        page.click('#canvas-more')
         page.click('#export-ui')
         page.wait_for_selector('#export-dialog[open]')
         page.keyboard.press('Escape')
